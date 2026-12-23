@@ -15,7 +15,7 @@
     "prepare": "command -v git >/dev/null 2>&1 && husky || true"
   },
   "devDependencies": {
-    "@trivago/prettier-plugin-sort-imports": "^6.0.2",
+    "@trivago/prettier-plugin-sort-imports": "^7.0.0",
     "husky": "^9.1.7",
     "prettier": "^3.9.10",
     "turbo": "^2.11.10",
