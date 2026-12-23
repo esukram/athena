@@ -95,11 +95,15 @@ function createBackend() {
         },
       ),
       deleteQuestion: vi.fn(
-        ({ id }: In['questions']['deleteQuestion']): Promise<void> | void => {
-          questions.splice(
-            questions.findIndex((q) => q.id === id),
-            1,
-          );
+        ({
+          id,
+        }: In['questions']['deleteQuestion']):
+          | Out['questions']['deleteQuestion']
+          | Promise<Out['questions']['deleteQuestion']> => {
+          const index = questions.findIndex((q) => q.id === id);
+          if (index === -1) return false;
+          questions.splice(index, 1);
+          return true;
         },
       ),
     },

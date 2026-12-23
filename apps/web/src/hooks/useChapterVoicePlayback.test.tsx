@@ -296,7 +296,7 @@ describe('useChapterVoicePlayback', () => {
           enabled: props.enabled,
           chapterId: 'c1',
         }),
-      { initialProps: { language: 'en' as const, enabled: true } },
+      { initialProps: { language: 'en', enabled: true } },
     );
 
     const firstToggle = result.current.toggle;
@@ -319,7 +319,7 @@ describe('useChapterVoicePlayback', () => {
           chapterId: 'c1',
         }),
       {
-        initialProps: { questions: makeQuestions(1), language: 'en' as const },
+        initialProps: { questions: makeQuestions(1), language: 'en' },
       },
     );
 
