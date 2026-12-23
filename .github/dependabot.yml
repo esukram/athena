@@ -9,14 +9,26 @@ updates:
     directory: "/.github/workflows"
     schedule:
       interval: "weekly"
+    # Give new releases 7 days to prove themselves. Cooldowns apply to version
+    # updates only, so security updates are not delayed.
+    cooldown:
+      default-days: 7
+    groups:
+      github-actions:
+        patterns:
+          - "*"
   - package-ecosystem: "docker" # See documentation for possible values
     directory: "/" # Location of package manifests
     schedule:
       interval: "weekly"
+    cooldown:
+      default-days: 7
   - package-ecosystem: "npm" # See documentation for possible values
     directory: "/" # Location of package manifests
     schedule:
       interval: "weekly"
+    cooldown:
+      default-days: 7
     groups:
       # Validate compatible ESLint toolchain updates together; review majors separately.
       eslint-toolchain:
@@ -43,6 +55,34 @@ updates:
       trpc:
         patterns:
           - "@trpc/*"
+      # @tailwindcss/vite depends on the exact same version of tailwindcss
+      tailwind:
+        patterns:
+          - "tailwindcss"
+          - "@tailwindcss/*"
+      # react-i18next majors require a recent i18next major as peer
+      i18next:
+        patterns:
+          - "i18next"
+          - "react-i18next"
+      # @vitejs/plugin-react majors are tied to specific vite majors as peer
+      vite:
+        patterns:
+          - "vite"
+          - "@vitejs/plugin-react"
+      # @fastify/static only registers on the fastify major it was built for
+      fastify:
+        patterns:
+          - "fastify"
+          - "@fastify/*"
+      # Everything else. Keep this last, a dependency goes to the first matching group.
+      # Majors are left out so that each gets its own PR.
+      minor-and-patch:
+        patterns:
+          - "*"
+        update-types:
+          - "minor"
+          - "patch"
     ignore:
       # typescript-eslint does not support TS 7 yet, drop once resolved:
       # https://github.com/typescript-eslint/typescript-eslint/issues/10940
