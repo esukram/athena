@@ -18,7 +18,7 @@
   },
   "dependencies": {
     "@athena/domain": "workspace:*",
-    "@trpc/server": "^11.19.0",
+    "@trpc/server": "^11.37.2",
     "zod": "^4.6.6"
   },
   "devDependencies": {

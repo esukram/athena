@@ -39,6 +39,10 @@ updates:
           - "react-dom"
           - "@types/react"
           - "@types/react-dom"
+      # tRPC packages pin each other to the exact same version as peers
+      trpc:
+        patterns:
+          - "@trpc/*"
     ignore:
       # typescript-eslint does not support TS 7 yet, drop once resolved:
       # https://github.com/typescript-eslint/typescript-eslint/issues/10940
