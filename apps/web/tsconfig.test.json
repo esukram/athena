@@ -4,6 +4,7 @@
     "types": ["vitest/globals", "@testing-library/jest-dom"]
   },
   "include": [
+    "src/declarations.d.ts",
     "src/**/*.test.ts",
     "src/**/*.test.tsx",
     "src/**/*.spec.ts",

@@ -100,6 +100,10 @@ jobs:
       - name: Run Unit Tests
         run: pnpm test
 
+      # `pnpm test` has already built the workspace packages this needs.
+      - name: Type-check Web Unit Tests
+        run: pnpm --filter web type-check:test
+
   lint:
     needs: build
     runs-on: ubuntu-latest
