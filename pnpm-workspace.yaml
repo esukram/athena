@@ -5,7 +5,6 @@ packages:
 onlyBuiltDependencies:
   - better-sqlite3
   - esbuild
-  - "@parcel/watcher"
 
 overrides:
   eslint-plugin-react-hooks: 7.1.1
@@ -13,12 +12,14 @@ overrides:
   # pins 6.0.10 exactly. Remove once a typography release depends on a patched version
   # (6.x >=6.1.6 or 7.x >=7.1.8).
   "@tailwindcss/typography>postcss-selector-parser": 6.1.6
-  # GHSA-3g3m-2fjr-6pw4 / GHSA-g3hv-75wg-m249 (#292): fixed only in new majors that
-  # @fastify/static (glob@^13), eslint and the sort-imports plugin don't allow yet.
-  # Their call sites only use glob() and minimatch()/Minimatch#match(), unchanged in
-  # these majors. Remove once those parents' ranges exclude the vulnerable versions
-  # (e.g. glob@^14.0.2): pnpm matches declared ranges, so ^14.0.0 still triggers it.
+  # GHSA-3g3m-2fjr-6pw4 (#292): @fastify/static@10.1.12 declares glob@^14.0.0, which
+  # still allows the vulnerable 14.0.0 and 14.0.1. Remove once its range excludes them
+  # (e.g. ^14.0.2): pnpm matches declared ranges, so ^14.0.0 still triggers this.
   "glob@<14.0.2": ^14.0.3
+  # GHSA-g3hv-75wg-m249 (#292): @trivago/prettier-plugin-sort-imports@6.0.2 declares
+  # minimatch@^9.0.0, but the first patched version is 11.0.1. It only calls minimatch(),
+  # unchanged in 11.x. ESLint's packages already require patched versions. Remove once
+  # the plugin is on 7.x (7.0.0 declares ^11.0.8).
   "minimatch@<11.0.1": ^11.0.3
 
 peerDependencyRules:
