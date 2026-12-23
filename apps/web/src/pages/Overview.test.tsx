@@ -96,6 +96,9 @@ const cardOf = (title: string) =>
     .getByRole('heading', { level: 2, name: title })
     .closest('.grid > div') as HTMLElement;
 
+// jsdom has no DataTransfer, so drag events only carry one if we supply it.
+const createDataTransfer = () => ({ effectAllowed: 'uninitialized' });
+
 const renderOverview = () =>
   render(
     <MemoryRouter>
@@ -113,7 +116,9 @@ describe('Overview drag and drop', () => {
   it('reverts to the server order when the drag is cancelled without a drop', () => {
     renderOverview();
 
-    fireEvent.dragStart(gripOf('Alpha'));
+    fireEvent.dragStart(gripOf('Alpha'), {
+      dataTransfer: createDataTransfer(),
+    });
     fireEvent.dragOver(cardOf('Gamma'));
     expect(titles()).toEqual(['Beta', 'Gamma', 'Alpha']);
 
@@ -126,8 +131,10 @@ describe('Overview drag and drop', () => {
 
   it('persists the new order when the drag ends in a drop', () => {
     renderOverview();
+    const dataTransfer = createDataTransfer();
 
-    fireEvent.dragStart(gripOf('Alpha'));
+    fireEvent.dragStart(gripOf('Alpha'), { dataTransfer });
+    expect(dataTransfer.effectAllowed).toBe('move');
     fireEvent.dragOver(cardOf('Gamma'));
     fireEvent.drop(cardOf('Gamma'));
     fireEvent.dragEnd(cardOf('Alpha'));
