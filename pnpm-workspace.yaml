@@ -16,11 +16,6 @@ overrides:
   # still allows the vulnerable 14.0.0 and 14.0.1. Remove once its range excludes them
   # (e.g. ^14.0.2): pnpm matches declared ranges, so ^14.0.0 still triggers this.
   "glob@<14.0.2": ^14.0.3
-  # GHSA-g3hv-75wg-m249 (#292): @trivago/prettier-plugin-sort-imports@6.0.2 declares
-  # minimatch@^9.0.0, but the first patched version is 11.0.1. It only calls minimatch(),
-  # unchanged in 11.x. ESLint's packages already require patched versions. Remove once
-  # the plugin is on 7.x (7.0.0 declares ^11.0.8).
-  "minimatch@<11.0.1": ^11.0.3
 
 peerDependencyRules:
   allowedVersions:
