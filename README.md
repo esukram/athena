@@ -75,31 +75,9 @@ See [ARCHITECTURE.md](ARCHITECTURE.md) for more information on the architecture 
 
 ## **🔒 Deployment**
 
-Athena has no built-in login. Every API route is public, and the server listens on `0.0.0.0:4000`. Anyone who can reach it can read, change, and delete all lectures and, if a text-to-speech provider is configured, use that paid service. Always run Athena behind a reverse proxy that requires a login, over HTTPS.
+Athena has no built-in login. Every API route is public, and the server listens on `0.0.0.0:4000`. Anyone who can reach it can read, change, and delete all lectures and, if a text-to-speech provider is configured, use that paid service. Always run Athena behind a reverse proxy that requires a login, over HTTPS. The login must cover every path, including `/api/`.
 
 Never publish port `4000` directly, because that bypasses the proxy and its login. With Docker, bind it to loopback (`-p 127.0.0.1:4000:4000`) or keep it on an internal container network that the proxy shares.
-
-Make sure the login covers every path, including `/api/`. Here is a minimal nginx example using HTTP Basic Auth:
-
-```nginx
-server {
-    listen 443 ssl;
-    server_name athena.example.com;
-
-    ssl_certificate     /etc/letsencrypt/live/athena.example.com/fullchain.pem;
-    ssl_certificate_key /etc/letsencrypt/live/athena.example.com/privkey.pem;
-
-    location / {
-        auth_basic           "Athena";
-        auth_basic_user_file /etc/nginx/.htpasswd;
-
-        proxy_pass           http://127.0.0.1:4000;
-        proxy_set_header     Host              $host;
-        proxy_set_header     X-Forwarded-For   $proxy_add_x_forwarded_for;
-        proxy_set_header     X-Forwarded-Proto $scheme;
-    }
-}
-```
 
 ## **📄 License**
 
