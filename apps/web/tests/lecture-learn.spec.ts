@@ -486,35 +486,26 @@ test.describe('Lecture Learn', () => {
 
     await page.goto(`/#/learn/${lectureId}`);
 
-    // Verify search input
-    // Sidebar defaults to closed, click to open. Targeting last because Header might have one too.
-    await page.getByRole('button', { name: 'Open search' }).last().click();
+    // The header has its own <nav> and search input, so scope to <main>.
+    const main = page.getByRole('main');
+    const chapterButtons = main.getByRole('navigation').getByRole('button');
+    await expect(chapterButtons).toHaveText([
+      '1. Alpha Chapter',
+      '2. Beta Chapter',
+    ]);
 
-    // The header GlobalSearch also uses this placeholder, so scope to the
-    // sidebar input (rendered last) — mirrors the `.last()` button click above.
-    const searchInput = page.getByPlaceholder('Search chapters...').last();
-    await expect(searchInput).toBeVisible();
+    // Sidebar search defaults to closed, click to open.
+    await main.getByRole('button', { name: 'Open search' }).click();
+    const searchInput = main.getByPlaceholder('Search chapters...');
 
-    // Type "Beta"
-    await searchInput.pressSequentially('Beta', { delay: 100 });
-    await expect(searchInput).toHaveValue('Beta');
-
-    // Wait for the list to update
-    await page.waitForTimeout(1000);
-
-    // "Alpha Chapter" should disappear (from sidebar), "Beta Chapter" should remain
-    // "Alpha Chapter" should disappear, "Beta Chapter" should remain
-    // Verify by checking count of buttons in nav
-    // FIXME: Flaky in CI/Test environment. Search input is filled but list filtering logic
-    // seems to have race condition with mock data or state update.
-    // await expect(page.locator('nav button')).toHaveCount(1);
-    // await expect(page.locator('nav').getByText('Beta Chapter')).toBeVisible();
-    // await expect(page.locator('nav').getByText('Alpha Chapter')).not.toBeVisible();
+    await searchInput.fill('Beta');
+    await expect(chapterButtons).toHaveText(['2. Beta Chapter']);
 
     // Clear search
     await searchInput.fill('');
-    await expect(
-      page.getByRole('heading', { name: 'Alpha Chapter' }),
-    ).toBeVisible();
+    await expect(chapterButtons).toHaveText([
+      '1. Alpha Chapter',
+      '2. Beta Chapter',
+    ]);
   });
 });

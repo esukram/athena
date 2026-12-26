@@ -216,7 +216,6 @@ test.describe('Lecture Overview', () => {
     await deleteButton.click();
 
     // Wait for the mutation to be called
-    await page.waitForTimeout(500);
-    expect(deleteWasCalled).toBe(true);
+    await expect.poll(() => deleteWasCalled).toBe(true);
   });
 });
