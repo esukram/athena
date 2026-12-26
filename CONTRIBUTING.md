@@ -70,13 +70,14 @@ Testing is essential for maintaining a stable application.
 
 ### Docker Image Build
 
-The production Docker image is built and validated automatically on every pull
-request by the CI `docker-build` job. If you change the `Dockerfile`, base
-image, or a native dependency (e.g. `better-sqlite3`), verify the image builds
-locally before pushing:
+On every pull request, the CI `docker-build` job builds the production Docker
+image, starts it and runs a smoke test. If you change the `Dockerfile`, base
+image, or a native dependency (e.g. `better-sqlite3`), do the same locally
+before pushing:
 
 ```bash
 pnpm docker:build
+scripts/docker-smoke-test.sh athena:local
 ```
 
 ## 🔢 Versioning Policy
