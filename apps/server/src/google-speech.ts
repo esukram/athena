@@ -20,6 +20,12 @@ const TTS_SCOPE = 'https://www.googleapis.com/auth/cloud-platform';
  */
 const MAX_INPUT_BYTES = 4800;
 
+/**
+ * Limit for a whole synthesis, i.e. the token request and all chunks together,
+ * because that is how long the user waits. Usual calls take up to 2 seconds.
+ */
+const SYNTHESIS_TIMEOUT_MS = 30_000;
+
 const LANGUAGE_CODE: Record<'de' | 'en', string> = {
   de: 'de-DE',
   en: 'en-GB',
@@ -57,7 +63,10 @@ function base64url(input: Buffer | string): string {
  * Mints a short-lived OAuth2 access token from the service account by signing
  * a JWT bearer assertion (RFC 7523) and exchanging it at the token endpoint.
  */
-async function fetchAccessToken(sa: ServiceAccount): Promise<{
+async function fetchAccessToken(
+  sa: ServiceAccount,
+  signal: AbortSignal,
+): Promise<{
   token: string;
   expiresAt: number;
 }> {
@@ -85,6 +94,7 @@ async function fetchAccessToken(sa: ServiceAccount): Promise<{
       grant_type: 'urn:ietf:params:oauth:grant-type:jwt-bearer',
       assertion,
     }),
+    signal,
   });
 
   if (!response.ok) {
@@ -132,10 +142,10 @@ export function createGoogleSpeechService(): SpeechService | undefined {
 
   // Cached access token, refreshed shortly before it expires.
   let cached: { token: string; expiresAt: number } | undefined;
-  async function getAccessToken(): Promise<string> {
+  async function getAccessToken(signal: AbortSignal): Promise<string> {
     const now = Math.floor(Date.now() / 1000);
     if (!cached || cached.expiresAt - 60 <= now) {
-      cached = await fetchAccessToken(serviceAccount);
+      cached = await fetchAccessToken(serviceAccount, signal);
     }
     return cached.token;
   }
@@ -167,7 +177,7 @@ export function createGoogleSpeechService(): SpeechService | undefined {
         chunks.length,
       );
 
-      const accessToken = await getAccessToken();
+      const signal = AbortSignal.timeout(SYNTHESIS_TIMEOUT_MS);
 
       // Route by `format`, not by per-chunk content: `ssmlToChirp3Markup` is
       // the only producer of `[pause …]` markers we trust, so SSML input goes
@@ -176,7 +186,10 @@ export function createGoogleSpeechService(): SpeechService | undefined {
       // otherwise be silenced instead of spoken.
       const useMarkup = format === 'ssml';
 
-      async function synthesizeChunk(chunk: string): Promise<Buffer> {
+      async function synthesizeChunk(
+        chunk: string,
+        accessToken: string,
+      ): Promise<Buffer> {
         const inputField = useMarkup ? { markup: chunk } : { text: chunk };
         const response = await fetch(GOOGLE_TTS_ENDPOINT, {
           method: 'POST',
@@ -189,6 +202,7 @@ export function createGoogleSpeechService(): SpeechService | undefined {
             voice: { languageCode: LANGUAGE_CODE[language], name: voice },
             audioConfig: { audioEncoding: 'MP3' },
           }),
+          signal,
         });
 
         if (!response.ok) {
@@ -207,8 +221,19 @@ export function createGoogleSpeechService(): SpeechService | undefined {
 
       // MP3 frame streams concatenate cleanly into a single playable clip.
       const parts: Buffer[] = [];
-      for (const chunk of chunks) {
-        parts.push(await synthesizeChunk(chunk));
+      try {
+        const accessToken = await getAccessToken(signal);
+        for (const chunk of chunks) {
+          parts.push(await synthesizeChunk(chunk, accessToken));
+        }
+      } catch (error) {
+        if (signal.aborted) {
+          throw new Error(
+            `Google speech synthesis timed out after ${SYNTHESIS_TIMEOUT_MS / 1000} seconds`,
+            { cause: error },
+          );
+        }
+        throw error;
       }
 
       return {
