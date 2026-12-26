@@ -73,6 +73,12 @@ See [ARCHITECTURE.md](ARCHITECTURE.md) for more information on the architecture 
 5. Start the development server:
    pnpm dev
 
+## **🔒 Deployment**
+
+Athena has no built-in login. Every API route is public, and the server listens on `0.0.0.0:4000`. Anyone who can reach it can read, change, and delete all lectures and, if a text-to-speech provider is configured, use that paid service. Always run Athena behind a reverse proxy that requires a login, over HTTPS. The login must cover every path, including `/api/`.
+
+Never publish port `4000` directly, because that bypasses the proxy and its login. With Docker, bind it to loopback (`-p 127.0.0.1:4000:4000`) or keep it on an internal container network that the proxy shares.
+
 ## **📄 License**
 
 Distributed under the GNU Affero General Public License v3.0. See [LICENSE](LICENSE) for more information.
