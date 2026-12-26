@@ -2,7 +2,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { act, fireEvent, render, screen } from '@testing-library/react';
 
-import { createTrpcTestWrapper } from '../test/trpcTestLink';
+import { createTrpcTestWrapper, deferred } from '../test/trpcTestLink';
+import { FlashCard } from './FlashCard';
 import { SpeechPlayButton } from './SpeechPlayButton';
 
 vi.mock('react-i18next', () => ({
@@ -44,11 +45,21 @@ function renderButton() {
   const { Wrapper } = createTrpcTestWrapper({
     speech: { isConfigured: () => true, synthesize },
   });
-  const button = (text: string) => (
-    <SpeechPlayButton text={text} language="en" />
+  const card = (text: string, flipped = false) => (
+    <FlashCard
+      question={text}
+      answer="Answer"
+      flipped={flipped}
+      onFlip={() => {}}
+      flipping={false}
+      voice={<SpeechPlayButton text={text} language="en" />}
+    />
   );
-  const { rerender } = render(button('Question 1'), { wrapper: Wrapper });
-  return { showQuestion: (text: string) => rerender(button(text)) };
+  const { rerender } = render(card('Question 1'), { wrapper: Wrapper });
+  return {
+    showQuestion: (text: string) => rerender(card(text)),
+    flipCard: () => rerender(card('Question 1', true)),
+  };
 }
 
 const clickButton = async (name: string) =>
@@ -116,5 +127,32 @@ describe('SpeechPlayButton', () => {
     expect(
       screen.getByRole('button', { name: 'speech.playQuestion' }),
     ).toBeEnabled();
+  });
+
+  it('stops the audio when the card is flipped', async () => {
+    const { flipCard } = renderButton();
+    await clickButton('speech.playQuestion');
+    await screen.findByRole('button', { name: 'speech.stopPlayback' });
+
+    flipCard();
+
+    expect(audio.pause).toHaveBeenCalled();
+  });
+
+  it('does not start playing when the card is flipped during preparation', async () => {
+    const synthesis = deferred<{ audioData: string; duration: number }>();
+    synthesize.mockReturnValue(synthesis.promise);
+    const { flipCard } = renderButton();
+    await clickButton('speech.playQuestion');
+    await vi.waitFor(() => expect(synthesize).toHaveBeenCalled());
+
+    flipCard();
+    await act(async () => {
+      synthesis.resolve({ audioData: '', duration: 0 });
+      // Let the response travel through the tRPC link and the mutation.
+      await new Promise((resolve) => setTimeout(resolve, 20));
+    });
+
+    expect(play).not.toHaveBeenCalled();
   });
 });

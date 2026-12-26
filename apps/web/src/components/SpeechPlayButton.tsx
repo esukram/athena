@@ -1,7 +1,7 @@
 import { AlertCircle, AudioLines, Loader2, Square } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 
-import { useCallback, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 
 import { audioUrlFromBase64 } from '../utils/audioFromBase64';
 import { trpc } from '../utils/trpc';
@@ -25,6 +25,20 @@ export const SpeechPlayButton = ({
   // to the next question, which must not show the error of the previous one.
   const [failedText, setFailedText] = useState<string | null>(null);
   const audioRef = useRef<HTMLAudioElement | null>(null);
+  const mountedRef = useRef(false);
+
+  // Flipping the card or leaving the page removes the only stop button, so the
+  // audio must not outlive it.
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+      if (audioRef.current) {
+        audioRef.current.pause();
+        URL.revokeObjectURL(audioRef.current.src);
+      }
+    };
+  }, []);
 
   const synthesizeMutation = trpc.speech.synthesize.useMutation();
   const isConfiguredQuery = trpc.speech.isConfigured.useQuery();
@@ -51,6 +65,7 @@ export const SpeechPlayButton = ({
 
     try {
       const result = await synthesizeMutation.mutateAsync({ text, language });
+      if (!mountedRef.current) return;
 
       // Create audio from base64 data
       const audioUrl = audioUrlFromBase64(result.audioData);
