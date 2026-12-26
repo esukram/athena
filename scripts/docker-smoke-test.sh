@@ -60,6 +60,11 @@ type=$(content_type "$url/$script") || fail "/$script is not served"
 [[ $type == *javascript* ]] || fail "/$script is served as '$type'"
 echo 'ok: web app is served'
 
+status=$(curl --silent --show-error --max-time 5 --output /dev/null \
+  --write-out '%{http_code}' "$url/assets/missing.js")
+[ "$status" = 404 ] || fail "a missing asset returns $status instead of 404"
+echo 'ok: missing assets return 404'
+
 docker stop "$container" >/dev/null
 exit_code=$(docker inspect --format '{{.State.ExitCode}}' "$container")
 [ "$exit_code" = 0 ] || fail "the server exited with code $exit_code on SIGTERM"
