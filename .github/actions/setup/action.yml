@@ -6,10 +6,6 @@ inputs:
     description: Node.js version to install
     required: false
     default: '26'
-  ignore-scripts:
-    description: Skip lifecycle scripts (e.g. better-sqlite3 native build) for jobs that do not execute native addons
-    required: false
-    default: 'false'
   turbo-cache-key:
     description: Job-specific namespace for .turbo/cache (empty disables Turborepo caching)
     required: false
@@ -39,13 +35,8 @@ runs:
           ${{ runner.os }}-node-${{ steps.node.outputs.node-version }}-turbo-${{ inputs.turbo-cache-key }}-
           ${{ runner.os }}-node-${{ steps.node.outputs.node-version }}-turbo-build-
 
+    # No dependency needs its install scripts here: better-sqlite3 and esbuild
+    # ship prebuilt binaries.
     - name: Install dependencies
       shell: bash
-      env:
-        HUSKY: '0'
-      run: |
-        if [ "${{ inputs.ignore-scripts }}" = "true" ]; then
-          pnpm install --frozen-lockfile --prefer-offline --ignore-scripts
-        else
-          pnpm install --frozen-lockfile --prefer-offline
-        fi
+      run: pnpm install --frozen-lockfile --prefer-offline --ignore-scripts
