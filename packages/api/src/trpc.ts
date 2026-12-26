@@ -46,6 +46,12 @@ const t = initTRPC.context<Context>().create({
   errorFormatter({ shape, error }) {
     return {
       ...shape,
+      // Unexpected errors can carry upstream response bodies (e.g. from the TTS
+      // providers). The server logs the original; clients get a constant.
+      message:
+        error.code === 'INTERNAL_SERVER_ERROR'
+          ? 'Internal server error'
+          : shape.message,
       data: {
         ...shape.data,
         zodError:

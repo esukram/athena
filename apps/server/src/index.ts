@@ -5,9 +5,12 @@ import { fileURLToPath } from 'url';
 import './env.js';
 
 import staticPlugin from '@fastify/static';
-import { fastifyTRPCPlugin } from '@trpc/server/adapters/fastify';
+import {
+  type FastifyTRPCPluginOptions,
+  fastifyTRPCPlugin,
+} from '@trpc/server/adapters/fastify';
 
-import { appRouter, createContext } from '@athena/api';
+import { type AppRouter, appRouter, createContext } from '@athena/api';
 
 import { createDatabase } from './db.js';
 import { waitForResponsesOnClose } from './graceful-close.js';
@@ -63,7 +66,13 @@ async function main() {
         unitOfWork,
         speechService,
       }),
-    },
+      onError({ error, path, req }) {
+        // Clients only get a generic message for these (see `errorFormatter`).
+        if (error.code === 'INTERNAL_SERVER_ERROR') {
+          req.log.error({ err: error, path }, 'tRPC procedure failed');
+        }
+      },
+    } satisfies FastifyTRPCPluginOptions<AppRouter>['trpcOptions'],
   });
 
   const __filename = fileURLToPath(import.meta.url);
