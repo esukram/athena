@@ -12,7 +12,7 @@
   "dependencies": {
     "@athena/api": "workspace:*",
     "@athena/domain": "workspace:*",
-    "@fastify/static": "^10.1.12",
+    "@fastify/static": "^11.0.0",
     "@trpc/server": "^11.37.2",
     "better-sqlite3": "^13.0.3",
     "dotenv": "^18.0.1",
