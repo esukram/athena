@@ -14,10 +14,10 @@
     "@athena/domain": "workspace:*",
     "@fastify/static": "^11.0.0",
     "@trpc/server": "^11.37.2",
-    "better-sqlite3": "^13.0.3",
-    "dotenv": "^18.0.1",
+    "better-sqlite3": "^13.2.0",
+    "dotenv": "^18.0.10",
     "fastify": "^5.12.10",
-    "microsoft-cognitiveservices-speech-sdk": "^1.52.0"
+    "microsoft-cognitiveservices-speech-sdk": "^1.53.0"
   },
   "devDependencies": {
     "@athena/eslint-config": "workspace:*",
@@ -25,8 +25,8 @@
     "@types/better-sqlite3": "^9.6.0",
     "@types/node": "^26.6.6",
     "eslint": "^10.17.0",
-    "tsx": "^4.23.11",
+    "tsx": "^4.23.16",
     "typescript": "~6.0.3",
-    "vitest": "^5.0.5"
+    "vitest": "^5.1.2"
   }
 }
