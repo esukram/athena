@@ -12,7 +12,7 @@ overrides:
   # pins 6.0.10 exactly. Remove once a typography release depends on a patched version
   # (6.x >=6.1.6 or 7.x >=7.1.8).
   "@tailwindcss/typography>postcss-selector-parser": 6.1.6
-  # GHSA-3g3m-2fjr-6pw4 (#292): @fastify/static@10.1.12 declares glob@^14.0.0, which
+  # GHSA-3g3m-2fjr-6pw4 (#292): @fastify/static@11.0.0 declares glob@^14.0.0, which
   # still allows the vulnerable 14.0.0 and 14.0.1. Remove once its range excludes them
   # (e.g. ^14.0.2): pnpm matches declared ranges, so ^14.0.0 still triggers this.
   "glob@<14.0.2": ^14.0.3
