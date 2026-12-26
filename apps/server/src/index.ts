@@ -10,6 +10,7 @@ import { fastifyTRPCPlugin } from '@trpc/server/adapters/fastify';
 import { appRouter, createContext } from '@athena/api';
 
 import { createDatabase } from './db.js';
+import { waitForResponsesOnClose } from './graceful-close.js';
 import { runMigrations } from './migration.js';
 import {
   createChapterSearchQuery,
@@ -24,9 +25,15 @@ import {
 import { createConfiguredSpeechService } from './tts-provider.js';
 import { createUnitOfWork } from './unit-of-work.js';
 
+// Leaves time to close the database before Docker's default 10-second stop
+// timeout ends in SIGKILL.
+const DRAIN_TIMEOUT_MS = 8_000;
+
 const server = Fastify({
   logger: true,
+  forceCloseConnections: true,
 });
+waitForResponsesOnClose(server, DRAIN_TIMEOUT_MS);
 
 async function main() {
   // Open the database and run migrations
@@ -84,9 +91,36 @@ async function main() {
 
   await server.listen({ port: 4000, host: '0.0.0.0' });
   console.log('Server running on http://localhost:4000');
+
+  return db;
 }
 
-main().catch((err) => {
+let shuttingDown = false;
+
+async function shutdown(signal: NodeJS.Signals) {
+  if (shuttingDown) return;
+  shuttingDown = true;
+  server.log.info(`Received ${signal}, shutting down`);
+
+  try {
+    const db = await startup;
+    await server.close();
+    db.close();
+    server.log.info('Shutdown complete');
+    process.exit(0);
+  } catch (err) {
+    server.log.error(err);
+    process.exit(1);
+  }
+}
+
+// Listen before main() starts, because the migrations block until they are done.
+process.on('SIGTERM', shutdown);
+process.on('SIGINT', shutdown);
+
+const startup = main();
+
+startup.catch((err) => {
   server.log.error(err);
   process.exit(1);
 });
