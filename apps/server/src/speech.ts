@@ -16,6 +16,12 @@ const LOCALE_MAP: Record<'de' | 'en', string> = {
 const SPEECH_REGION = 'germanywestcentral';
 
 /**
+ * Limit for a whole synthesis, i.e. connecting and receiving all audio. The
+ * SDK has no limit of its own for speech output.
+ */
+const SYNTHESIS_TIMEOUT_MS = 30_000;
+
+/**
  * Tags `markdownToSsml` is allowed to emit. Anything else in a client-supplied
  * body is treated as an attempt to break out of the server-owned envelope.
  */
@@ -114,7 +120,18 @@ export function createSpeechService(): SpeechService | undefined {
 
       const synthesizer = new sdk.SpeechSynthesizer(speechConfig);
 
-      return new Promise((resolve, reject) => {
+      let timeout: NodeJS.Timeout | undefined;
+
+      return new Promise<SpeechResult>((resolve, reject) => {
+        timeout = setTimeout(() => {
+          synthesizer.close();
+          reject(
+            new Error(
+              `Azure speech synthesis timed out after ${SYNTHESIS_TIMEOUT_MS / 1000} seconds`,
+            ),
+          );
+        }, SYNTHESIS_TIMEOUT_MS);
+
         const onResult = (result: sdk.SpeechSynthesisResult) => {
           if (result.reason === sdk.ResultReason.SynthesizingAudioCompleted) {
             const audioData = Buffer.from(result.audioData).toString('base64');
@@ -154,7 +171,7 @@ export function createSpeechService(): SpeechService | undefined {
         } else {
           synthesizer.speakTextAsync(text, onResult, onError);
         }
-      });
+      }).finally(() => clearTimeout(timeout));
     },
   };
 }
