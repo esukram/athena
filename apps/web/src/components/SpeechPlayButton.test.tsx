@@ -18,10 +18,9 @@ class FakeAudio {
   onended: (() => void) | null = null;
   onerror: (() => void) | null = null;
   error = null;
-  currentTime = 0;
   play = play;
   pause = vi.fn();
-  constructor() {
+  constructor(readonly src: string) {
     // eslint-disable-next-line @typescript-eslint/no-this-alias
     audio = this;
   }
@@ -86,6 +85,7 @@ describe('SpeechPlayButton', () => {
     await clickButton('speech.playQuestion');
 
     expect(await screen.findByRole('alert')).toBeInTheDocument();
+    expect(URL.revokeObjectURL).toHaveBeenCalledWith('blob:audio');
   });
 
   it('shows an error when the audio breaks during playback', async () => {
@@ -98,13 +98,15 @@ describe('SpeechPlayButton', () => {
     expect(screen.getByRole('alert')).toBeInTheDocument();
   });
 
-  it('shows no error when the user stops before playback has started', async () => {
+  it('frees the audio and shows no error when the user stops before playback has started', async () => {
     let rejectPlay!: (reason: unknown) => void;
     play.mockReturnValue(new Promise((_, reject) => (rejectPlay = reject)));
     renderButton();
     await clickButton('speech.playQuestion');
 
     await clickButton('speech.stopPlayback');
+    expect(audio.pause).toHaveBeenCalled();
+    expect(URL.revokeObjectURL).toHaveBeenCalledWith('blob:audio');
     await act(async () =>
       rejectPlay(new DOMException('interrupted by pause()', 'AbortError')),
     );

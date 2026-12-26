@@ -14,6 +14,13 @@ interface SpeechPlayButtonProps {
 
 type PlaybackState = 'idle' | 'loading' | 'playing';
 
+/** Stops the audio for good and frees the data behind its object URL. */
+const discardAudio = (audio: HTMLAudioElement | null) => {
+  if (!audio) return;
+  audio.pause();
+  URL.revokeObjectURL(audio.src);
+};
+
 export const SpeechPlayButton = ({
   text,
   language,
@@ -33,10 +40,7 @@ export const SpeechPlayButton = ({
     mountedRef.current = true;
     return () => {
       mountedRef.current = false;
-      if (audioRef.current) {
-        audioRef.current.pause();
-        URL.revokeObjectURL(audioRef.current.src);
-      }
+      discardAudio(audioRef.current);
     };
   }, []);
 
@@ -45,11 +49,7 @@ export const SpeechPlayButton = ({
 
   const handlePlay = useCallback(async () => {
     if (playbackState === 'playing') {
-      // Stop playback
-      if (audioRef.current) {
-        audioRef.current.pause();
-        audioRef.current.currentTime = 0;
-      }
+      discardAudio(audioRef.current);
       setPlaybackState('idle');
       return;
     }
@@ -88,6 +88,7 @@ export const SpeechPlayButton = ({
     } catch (error) {
       // Stopping while `play()` is still pending rejects it with an AbortError.
       if (error instanceof DOMException && error.name === 'AbortError') return;
+      discardAudio(audioRef.current);
       fail(error);
     }
   }, [playbackState, synthesizeMutation, text, language]);
