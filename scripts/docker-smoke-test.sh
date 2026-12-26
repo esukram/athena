@@ -51,8 +51,8 @@ lectures=$(curl --silent --show-error --fail --max-time 5 \
 [[ $lectures == '{"result":'* ]] || fail "unexpected API response: $lectures"
 echo 'ok: API reads the database'
 
-# Unknown paths fall back to index.html with a 200, so the status code alone
-# would not reveal a missing bundle. The content type does.
+# Check the content type too: a server that answers unknown paths with
+# index.html would return a 200 for a missing bundle.
 script=$(curl --silent --show-error --fail --max-time 5 "$url/" |
   grep --only-matching --extended-regexp 'assets/[^"]+\.js' | head -n 1) ||
   fail 'index.html does not reference a script'
