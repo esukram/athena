@@ -80,22 +80,10 @@ async function main() {
 
   // Serve static files from the 'public' directory
   // In Docker, we will copy the React build to 'public' relative to this script's execution context
+  // Unknown paths get a 404: the web app uses hash routes, so it only ever loads from '/'
   await server.register(staticPlugin, {
     root: path.join(__dirname, '../public'),
     prefix: '/',
-  });
-
-  // SPA fallback: Send index.html for any request that doesn't match an API route or static file
-  server.setNotFoundHandler((req, reply) => {
-    if (req.raw.url?.startsWith('/api')) {
-      reply.code(404).send({
-        message: 'Endpoint not found',
-        error: 'Not Found',
-        statusCode: 404,
-      });
-      return;
-    }
-    reply.sendFile('index.html');
   });
 
   await server.listen({ port: 4000, host: '0.0.0.0' });
