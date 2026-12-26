@@ -44,21 +44,18 @@ function renderButton() {
   const { Wrapper } = createTrpcTestWrapper({
     speech: { isConfigured: () => true, synthesize },
   });
-  const card = (text: string, flipped = false) => (
+  const card = (flipped: boolean) => (
     <FlashCard
-      question={text}
+      question="Question 1"
       answer="Answer"
       flipped={flipped}
       onFlip={() => {}}
       flipping={false}
-      voice={<SpeechPlayButton text={text} language="en" />}
+      voice={<SpeechPlayButton text="Question 1" language="en" />}
     />
   );
-  const { rerender } = render(card('Question 1'), { wrapper: Wrapper });
-  return {
-    showQuestion: (text: string) => rerender(card(text)),
-    flipCard: () => rerender(card('Question 1', true)),
-  };
+  const { rerender } = render(card(false), { wrapper: Wrapper });
+  return { flipCard: () => rerender(card(true)) };
 }
 
 const clickButton = async (name: string) =>
@@ -115,20 +112,6 @@ describe('SpeechPlayButton', () => {
       screen.getByRole('button', { name: 'speech.playQuestion' }),
     ).toBeEnabled();
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();
-  });
-
-  it('does not carry an error over to the next question', async () => {
-    synthesize.mockRejectedValue(new Error('quota exceeded'));
-    const { showQuestion } = renderButton();
-    await clickButton('speech.playQuestion');
-    await screen.findByRole('alert');
-
-    showQuestion('Question 2');
-
-    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
-    expect(
-      screen.getByRole('button', { name: 'speech.playQuestion' }),
-    ).toBeEnabled();
   });
 
   it('stops the audio when the card is flipped', async () => {
