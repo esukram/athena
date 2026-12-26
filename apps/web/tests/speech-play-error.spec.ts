@@ -12,9 +12,10 @@ test('a failed read-aloud shows an error on the card and can be retried', async 
     'questions.getAnnotatedChapterIdsByLecture': [],
     'questions.getQuestions': [
       { id: 'q1', chapterId: 'c1', question: 'Q1', answer: 'A1', order: 0 },
+      { id: 'q2', chapterId: 'c1', question: 'Q2', answer: 'A2', order: 1 },
     ],
-    'questions.getQuestionCountsByLecture': 1,
-    'questions.getQuestionCountsPerChapter': { c1: 1 },
+    'questions.getQuestionCountsByLecture': 2,
+    'questions.getQuestionCountsPerChapter': { c1: 2 },
     'speech.isConfigured': true,
   };
   for (const [procedure, result] of Object.entries(data)) {
@@ -47,4 +48,12 @@ test('a failed read-aloud shows an error on the card and can be retried', async 
   await expect.poll(() => attempts).toBe(2);
   await expect(page.getByRole('alert')).toHaveText('Speech unavailable');
   await expect(page.getByRole('button', { name: 'Flip card' })).toBeVisible();
+
+  // The next question starts with a fresh button.
+  await page.getByRole('button', { name: 'Next', exact: true }).click();
+  await expect(page.getByText('Q2')).toBeVisible();
+  await expect(
+    page.getByRole('button', { name: 'Read question aloud' }),
+  ).toBeEnabled();
+  await expect(page.getByRole('alert')).toBeHidden();
 });

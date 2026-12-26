@@ -326,6 +326,8 @@ const TrainingSessionContent = ({
                           }
                           voice={
                             <SpeechPlayButton
+                              // Remounting stops the previous question's audio.
+                              key={question.id}
                               text={question.question}
                               language={
                                 (

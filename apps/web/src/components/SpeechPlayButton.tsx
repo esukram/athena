@@ -12,7 +12,7 @@ interface SpeechPlayButtonProps {
   className?: string;
 }
 
-type PlaybackState = 'idle' | 'loading' | 'playing';
+type PlaybackState = 'idle' | 'loading' | 'playing' | 'error';
 
 /** Stops the audio for good and frees the data behind its object URL. */
 const discardAudio = (audio: HTMLAudioElement | null) => {
@@ -28,9 +28,6 @@ export const SpeechPlayButton = ({
 }: SpeechPlayButtonProps) => {
   const { t } = useTranslation();
   const [playbackState, setPlaybackState] = useState<PlaybackState>('idle');
-  // The text rather than a flag: the button stays mounted when the user moves on
-  // to the next question, which must not show the error of the previous one.
-  const [failedText, setFailedText] = useState<string | null>(null);
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const mountedRef = useRef(false);
 
@@ -56,12 +53,10 @@ export const SpeechPlayButton = ({
 
     const fail = (error: unknown) => {
       console.error('Reading the question aloud failed:', error);
-      setPlaybackState('idle');
-      setFailedText(text);
+      setPlaybackState('error');
     };
 
     setPlaybackState('loading');
-    setFailedText(null);
 
     try {
       const result = await synthesizeMutation.mutateAsync({ text, language });
@@ -98,7 +93,7 @@ export const SpeechPlayButton = ({
     return null;
   }
 
-  const isError = playbackState === 'idle' && failedText === text;
+  const isError = playbackState === 'error';
 
   const getIcon = () => {
     if (isError) return <AlertCircle size={18} />;
