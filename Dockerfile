@@ -7,11 +7,6 @@ ENV PATH="$PNPM_HOME:$PATH"
 RUN npm install -g corepack@0.36.0 --force
 RUN corepack enable
 
-# Build tools for native modules (e.g. better-sqlite3) that lack prebuilt
-# binaries for the current Node version and fall back to node-gyp.
-RUN apt-get update && \
-    apt-get install -y --no-install-recommends python3 make g++ && \
-    rm -rf /var/lib/apt/lists/*
 WORKDIR /app
 
 # Copy only manifests first so the install layer caches across source changes.
@@ -23,11 +18,13 @@ COPY packages/api/package.json ./packages/api/
 COPY packages/eslint-config/package.json ./packages/eslint-config/
 COPY packages/typescript-config/package.json ./packages/typescript-config/
 
-RUN CI=true pnpm install --frozen-lockfile
+# better-sqlite3 and esbuild ship prebuilt binaries. Without --ignore-scripts,
+# pnpm runs node-gyp for better-sqlite3, which needs Python and a C++ toolchain.
+RUN CI=true pnpm install --frozen-lockfile --ignore-scripts
 
 COPY . .
 RUN pnpm build
-RUN pnpm deploy --filter-prod=server --prod --legacy /prod/server
+RUN pnpm deploy --filter-prod=server --prod --legacy --ignore-scripts /prod/server
 
 FROM base AS runner
 RUN groupadd --system --gid 1001 nodejs && \
