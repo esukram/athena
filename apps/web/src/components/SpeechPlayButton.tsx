@@ -1,4 +1,4 @@
-import { AudioLines, Loader2, Square } from 'lucide-react';
+import { AlertCircle, AudioLines, Loader2, Square } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 
 import { useCallback, useRef, useState } from 'react';
@@ -21,6 +21,9 @@ export const SpeechPlayButton = ({
 }: SpeechPlayButtonProps) => {
   const { t } = useTranslation();
   const [playbackState, setPlaybackState] = useState<PlaybackState>('idle');
+  // The text rather than a flag: the button stays mounted when the user moves on
+  // to the next question, which must not show the error of the previous one.
+  const [failedText, setFailedText] = useState<string | null>(null);
   const audioRef = useRef<HTMLAudioElement | null>(null);
 
   const synthesizeMutation = trpc.speech.synthesize.useMutation();
@@ -37,7 +40,14 @@ export const SpeechPlayButton = ({
       return;
     }
 
+    const fail = (error: unknown) => {
+      console.error('Reading the question aloud failed:', error);
+      setPlaybackState('idle');
+      setFailedText(text);
+    };
+
     setPlaybackState('loading');
+    setFailedText(null);
 
     try {
       const result = await synthesizeMutation.mutateAsync({ text, language });
@@ -54,14 +64,16 @@ export const SpeechPlayButton = ({
       };
 
       audio.onerror = () => {
-        setPlaybackState('idle');
+        fail(audio.error);
         URL.revokeObjectURL(audioUrl);
       };
 
       setPlaybackState('playing');
       await audio.play();
-    } catch {
-      setPlaybackState('idle');
+    } catch (error) {
+      // Stopping while `play()` is still pending rejects it with an AbortError.
+      if (error instanceof DOMException && error.name === 'AbortError') return;
+      fail(error);
     }
   }, [playbackState, synthesizeMutation, text, language]);
 
@@ -70,7 +82,10 @@ export const SpeechPlayButton = ({
     return null;
   }
 
+  const isError = playbackState === 'idle' && failedText === text;
+
   const getIcon = () => {
+    if (isError) return <AlertCircle size={18} />;
     switch (playbackState) {
       case 'loading':
         return <Loader2 size={18} className="animate-spin" />;
@@ -82,6 +97,7 @@ export const SpeechPlayButton = ({
   };
 
   const getAriaLabel = () => {
+    if (isError) return t('speech.error');
     switch (playbackState) {
       case 'loading':
         return t('speech.loading');
@@ -92,21 +108,38 @@ export const SpeechPlayButton = ({
     }
   };
 
+  const stateClasses = isError
+    ? 'text-error'
+    : playbackState === 'playing'
+      ? 'text-primary-600 bg-primary-100'
+      : 'text-on-surface-variant';
+
   return (
-    <button
-      onClick={(e) => {
-        e.stopPropagation();
-        handlePlay();
-      }}
-      disabled={playbackState === 'loading'}
-      className={`p-2 rounded-full transition-all hover:scale-110 hover:bg-primary-50 
-        ${playbackState === 'playing' ? 'text-primary-600 bg-primary-100' : 'text-on-surface-variant'}
-        ${playbackState === 'loading' ? 'opacity-50 cursor-wait' : ''}
-        ${className}`}
-      aria-label={getAriaLabel()}
-      title={getAriaLabel()}
-    >
-      {getIcon()}
-    </button>
+    <span className="inline-flex items-center">
+      <button
+        onClick={(e) => {
+          e.stopPropagation();
+          handlePlay();
+        }}
+        disabled={playbackState === 'loading'}
+        className={`p-2 rounded-full transition-all hover:scale-110 hover:bg-primary-50 
+          ${stateClasses}
+          ${playbackState === 'loading' ? 'opacity-50 cursor-wait' : ''}
+          ${className}`}
+        aria-label={getAriaLabel()}
+        title={getAriaLabel()}
+      >
+        {getIcon()}
+      </button>
+      {isError && (
+        // Phones have no room for the text next to the card's other labels.
+        <span
+          role="alert"
+          className="sr-only sm:not-sr-only text-sm font-medium text-error"
+        >
+          {t('speech.error')}
+        </span>
+      )}
+    </span>
   );
 };
