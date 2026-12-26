@@ -13,16 +13,27 @@
   "tasks": {
     "build": {
       "dependsOn": ["^build"],
-      "outputs": ["dist/**", ".next/**", "build/**"],
-      "cache": false
+      "inputs": [
+        "$TURBO_DEFAULT$",
+        "!**/*.test.ts",
+        "!**/*.test.tsx",
+        "!**/*.spec.ts",
+        "!**/*.spec.tsx",
+        "!tests/**"
+      ],
+      "outputs": ["dist/**"]
     },
     "dev": {
       "dependsOn": ["^build"],
       "cache": false,
       "persistent": true
     },
+    "transit": {
+      "dependsOn": ["^transit"]
+    },
     "lint": {
-      "cache": false
+      "dependsOn": ["transit"],
+      "outputs": []
     },
     "format": {
       "cache": false
@@ -32,7 +43,11 @@
     },
     "test": {
       "dependsOn": ["^build"],
-      "cache": false
+      "outputs": []
+    },
+    "type-check:test": {
+      "dependsOn": ["^build"],
+      "outputs": []
     },
     "test:e2e": {
       "dependsOn": ["^build"],

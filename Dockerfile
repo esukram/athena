@@ -1,11 +1,12 @@
 # syntax=docker/dockerfile:1.7
 FROM node:26-slim@sha256:a74d637856659a6f5bb7e8e815a0c9c0be1901711ae0d0279c1e8a53e8d0c27e AS base
+
+FROM base AS builder
 ENV PNPM_HOME="/pnpm"
 ENV PATH="$PNPM_HOME:$PATH"
 RUN npm install -g corepack@0.36.0 --force
 RUN corepack enable
 
-FROM base AS builder
 # Build tools for native modules (e.g. better-sqlite3) that lack prebuilt
 # binaries for the current Node version and fall back to node-gyp.
 RUN apt-get update && \

@@ -17,3 +17,17 @@
 athena.db
 *.md
 LICENSE
+skills
+apps/web/tests
+apps/web/playwright.config.ts
+apps/web/vitest.config.ts
+apps/web/vitest.setup.ts
+apps/web/tsconfig.test.json
+packages/domain/vitest.config.ts
+**/*.test.ts
+**/*.test.tsx
+**/*.spec.ts
+**/*.spec.tsx
+**/eslint.config.*
+.prettierrc.js
+.prettierignore

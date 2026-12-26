@@ -6,7 +6,9 @@
 version: 2
 updates:
   - package-ecosystem: "github-actions"
-    directory: "/.github/workflows"
+    directories:
+      - "/.github/workflows"
+      - "/.github/actions/setup"
     schedule:
       interval: "weekly"
     # Give new releases 7 days to prove themselves. Cooldowns apply to version
