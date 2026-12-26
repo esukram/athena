@@ -7,6 +7,7 @@ export default defineConfig({
   plugins: [react() as any],
   test: {
     globals: true,
+    pool: 'vmThreads',
     environment: 'jsdom',
     setupFiles: './vitest.setup.ts',
     css: true,
