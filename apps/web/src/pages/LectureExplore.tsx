@@ -169,7 +169,12 @@ const Explorer = () => {
                 className="flex items-center gap-2"
               >
                 <Sparkles size={16} />
-                {t('explorer.toReview', { count: toReview.length })}
+                <span className="max-sm:sr-only">
+                  {t('explorer.toReview', { count: toReview.length })}
+                </span>
+                <span aria-hidden className="sm:hidden">
+                  {toReview.length}
+                </span>
               </Button>
             )}
             <ChapterMenu chapter={chapter} lectureId={lectureId} />
@@ -179,7 +184,9 @@ const Explorer = () => {
               className="flex items-center gap-2 bg-surface"
             >
               <ListTree size={18} />
-              {t('explorer.learningPath')}
+              <span className="max-sm:sr-only">
+                {t('explorer.learningPath')}
+              </span>
             </Button>
           </div>
         </div>
