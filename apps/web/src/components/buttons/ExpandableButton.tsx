@@ -99,12 +99,14 @@ export const ExpandableButton = ({
     }
   };
 
-  // Variant-specific styling for dropdown
-  const dropdownBorderClasses: Record<ButtonVariant, string> = {
-    primary: 'border-primary-400/30',
-    secondary: 'border-primary-300',
-    ghost: 'border-primary-200',
-    danger: 'border-red-400/30',
+  // Divider between the two halves: a tint of the variant's own ink, so it stays
+  // visible but quiet on that variant's fill in both themes. The primary-* scale
+  // can't do this, as most of it resolves to the accent fill itself.
+  const dividerClasses: Record<ButtonVariant, string> = {
+    primary: 'border-accent-ink/30',
+    secondary: 'border-accent-soft-ink/25',
+    ghost: 'border-border',
+    danger: 'border-danger-ink/30',
   };
 
   // Hovering either half highlights both. These reuse each variant's main-button
@@ -162,7 +164,7 @@ export const ExpandableButton = ({
           aria-expanded={isOpen}
           className={`
             flex items-center justify-center px-2
-            border-l-2 ${dropdownBorderClasses[variant]}
+            border-l-2 ${dividerClasses[variant]}
             rounded-r-lg transition-all duration-200
             ${splitHover}
             ${
