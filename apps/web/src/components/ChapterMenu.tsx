@@ -1,12 +1,16 @@
+import { NotebookPen } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
+import { useNavigate } from 'react-router-dom';
 
 import { useEffect } from 'react';
 
 import type { Chapter } from '@athena/api';
 
 import { useChapterEditor } from '../hooks/useChapterEditor';
+import { useExplorerStatus } from '../hooks/useExplorerStatus';
 import { trpc } from '../utils/trpc';
 import { EditChapterModal } from './EditChapterModal';
+import { IconButton } from './buttons/IconButton';
 import { IconButtonEdit } from './buttons/IconButtonEdit';
 
 interface ChapterMenuProps {
@@ -18,6 +22,8 @@ export const ChapterMenu = ({ chapter, lectureId }: ChapterMenuProps) => {
   const { t } = useTranslation();
   const { edit, openExisting } = useChapterEditor({ lectureId });
   const isEditing = edit !== null;
+  const navigate = useNavigate();
+  const { isAvailable: hasExplorer } = useExplorerStatus();
 
   // Fetch distinct associations for autocomplete
   const associationsQuery = trpc.chapters.getDistinctAssociations.useQuery();
@@ -46,6 +52,14 @@ export const ChapterMenu = ({ chapter, lectureId }: ChapterMenuProps) => {
         aria-label={t('chapterMenu.editChapter')}
         data-testid="chapter-edit-button"
       />
+
+      {hasExplorer && (
+        <IconButton
+          icon={NotebookPen}
+          onClick={() => navigate(`/explore/${lectureId}/${chapter.id}/edit`)}
+          aria-label={t('chapterMenu.editLesson')}
+        />
+      )}
 
       {/* Chapter Edit Modal */}
       {edit && (

@@ -11,6 +11,7 @@ import { LectureExplore } from './pages/LectureExplore';
 import { LectureLearn } from './pages/LectureLearn';
 import { LectureTrain } from './pages/LectureTrain';
 import { LectureTrainRandomized } from './pages/LectureTrainRandomized';
+import { LessonEdit } from './pages/LessonEdit';
 import { Overview } from './pages/Overview';
 import { trpc } from './utils/trpc';
 
@@ -45,6 +46,10 @@ export default function App() {
             <Route
               path="/explore/:id/:chapterId?"
               element={<LectureExplore />}
+            />
+            <Route
+              path="/explore/:id/:chapterId/edit"
+              element={<LessonEdit />}
             />
             <Route path="/learn/:id/:chapterId?" element={<LectureLearn />} />
           </Routes>

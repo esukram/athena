@@ -13,6 +13,7 @@ import {
 import { type AppRouter, appRouter, createContext } from '@athena/api';
 
 import { createDatabase } from './db.js';
+import { createExplorerLessonRepository } from './explorer-repositories.js';
 import { waitForResponsesOnClose } from './graceful-close.js';
 import { runMigrations } from './migration.js';
 import { createOpenAiAccess } from './openai-access.js';
@@ -52,6 +53,7 @@ async function main() {
   const lectureOverviewQuery = createLectureOverviewQuery(db);
   const chapterSearchQuery = createChapterSearchQuery(db);
   const questionStatsQuery = createQuestionStatsQuery(db);
+  const lessonRepository = createExplorerLessonRepository(db);
   const unitOfWork = createUnitOfWork(db);
   const speechService = createConfiguredSpeechService();
 
@@ -69,6 +71,7 @@ async function main() {
         unitOfWork,
         speechService,
         explorerAccess,
+        lessonRepository,
       }),
       onError({ error, path, req }) {
         // Clients only get a generic message for these (see `errorFormatter`).

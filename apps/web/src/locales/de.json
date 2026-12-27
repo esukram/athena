@@ -117,7 +117,8 @@
     "openSearch": "Suche öffnen"
   },
   "chapterMenu": {
-    "editChapter": "Kapitel bearbeiten"
+    "editChapter": "Kapitel bearbeiten",
+    "editLesson": "Einstieg bearbeiten"
   },
   "accordion": {
     "readMore": "Mehr lesen",
@@ -186,6 +187,25 @@
     "recallAgain": "Noch einmal",
     "nextChapter": "Weiter: {{title}}",
     "explored": "Abgeschlossen",
-    "loadFailed": "Das Kapitel konnte nicht geladen werden."
+    "loadFailed": "Das Kapitel konnte nicht geladen werden.",
+    "listen": "Einstieg vorlesen"
+  },
+  "lessonEdit": {
+    "back": "Zurück zum Kapitel",
+    "title": "Einstieg bearbeiten",
+    "subtitle": "Der Einstieg steht im Explorer am Anfang des Kapitels. Er soll nur sagen, was auf deinen Karten steht.",
+    "stale": "Deine Karten haben sich geändert, seit du diesen Einstieg übernommen hast. Lernende sehen ihn erst wieder, wenn du ihn erneut übernimmst.",
+    "cards": "Deine Karten",
+    "titleLabel": "Titel",
+    "titlePlaceholder": "Zum Beispiel: Embolie",
+    "introLabel": "Einstieg",
+    "introPlaceholder": "Zwei bis drei kurze Sätze",
+    "introHint": "{{count}} von 600 Zeichen. Am besten wirken bis zu 200.",
+    "accept": "Übernehmen",
+    "remove": "Einstieg entfernen",
+    "confirmRemove": "Möchtest du diesen Einstieg wirklich entfernen?",
+    "confirmDiscard": "Du hast ungespeicherte Änderungen. Verwerfen?",
+    "conflict": "Die Karten haben sich gerade geändert. Prüfe deinen Text noch einmal und übernimm ihn dann.",
+    "saveFailed": "Speichern fehlgeschlagen. Bitte erneut versuchen."
   }
 }

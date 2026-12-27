@@ -10,6 +10,8 @@ interface SpeechPlayButtonProps {
   text: string;
   language: 'de' | 'en';
   className?: string;
+  /** Accessible label while idle; defaults to reading a question aloud. */
+  playLabel?: string;
 }
 
 type PlaybackState = 'idle' | 'loading' | 'playing' | 'error';
@@ -25,6 +27,7 @@ export const SpeechPlayButton = ({
   text,
   language,
   className = '',
+  playLabel,
 }: SpeechPlayButtonProps) => {
   const { t } = useTranslation();
   const [playbackState, setPlaybackState] = useState<PlaybackState>('idle');
@@ -115,7 +118,7 @@ export const SpeechPlayButton = ({
       case 'playing':
         return t('speech.stopPlayback');
       default:
-        return t('speech.playQuestion');
+        return playLabel ?? t('speech.playQuestion');
     }
   };
 

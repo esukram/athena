@@ -41,6 +41,7 @@ async function mockApi(
   ...statuses: ('checking' | 'off' | 'paused' | 'ready')[]
 ) {
   const updates: unknown[] = [];
+  let lesson: { title: string; intro: string; isStale: boolean } | null = null;
   const lecture = { id: lectureId, title: 'Pathologie', description: 'A & B' };
   await page.route('**/api/trpc/**', async (route) => {
     const url = new URL(route.request().url());
@@ -51,6 +52,18 @@ async function mockApi(
     switch (procedure) {
       case 'explorer.getStatus':
         return reply(statuses.length > 1 ? statuses.shift() : statuses[0]);
+      case 'explorer.getLesson':
+        return reply(input.chapterId === 'c1' ? lesson : null);
+      case 'explorer.getLessonTitles':
+        return reply(lesson ? { c1: lesson.title } : {});
+      case 'explorer.saveLesson': {
+        const { title, intro } = route.request().postDataJSON();
+        lesson = { title, intro, isStale: false };
+        return reply(null);
+      }
+      case 'questions.deleteQuestion':
+        lesson = lesson && { ...lesson, isStale: true };
+        return reply(true);
       case 'lectures.getLectures':
         return reply([{ ...lecture, chapterCount: 2, questionCount: 3 }]);
       case 'lectures.getLecture':
@@ -147,4 +160,40 @@ test('leads through a chapter: discover, read, recall', async ({ page }) => {
 
   await page.keyboard.press('ArrowLeft');
   await expect(page).toHaveURL(new RegExp(`#/explore/${lectureId}/c1$`));
+});
+
+test('an accepted intro opens the chapter until its cards change', async ({
+  page,
+}) => {
+  await mockApi(page, 'ready');
+  await page.goto(`/#/explore/${lectureId}/c1`);
+  await page.getByRole('button', { name: 'Edit intro' }).click();
+
+  const accept = page.getByRole('button', { name: 'Accept' });
+  await expect(accept).toBeDisabled();
+  await page.getByLabel('Title').fill('Blutgerinnsel im Gefäß');
+  await page
+    .getByLabel('Intro', { exact: true })
+    .fill('Ein Thrombus entsteht.');
+  await accept.click();
+
+  await expect(
+    page.getByRole('heading', { level: 1, name: 'Blutgerinnsel im Gefäß' }),
+  ).toBeVisible();
+  await expect(page.getByText('Ein Thrombus entsteht.')).toBeVisible();
+
+  // Changing the cards right here must hide the intro, but keep the title.
+  await page.getByTestId('chapter-edit-button').click();
+  await page.getByRole('button', { name: 'Delete question' }).last().click();
+  await page.getByRole('button', { name: 'Cancel' }).click();
+  await expect(page.getByText('Ein Thrombus entsteht.')).toHaveCount(0);
+  await expect(
+    page.getByRole('heading', { level: 1, name: 'Blutgerinnsel im Gefäß' }),
+  ).toBeVisible();
+
+  await page.getByRole('button', { name: 'Edit intro' }).click();
+  await expect(page.getByText('Your cards have changed')).toBeVisible();
+  await expect(page.getByLabel('Intro', { exact: true })).toHaveValue(
+    'Ein Thrombus entsteht.',
+  );
 });

@@ -5,7 +5,9 @@ import { TRPCError, initTRPC } from '@trpc/server';
 import {
   type ChapterRepository,
   type ChapterSearchQuery,
+  ConflictError,
   type ExplorerAccess,
+  type ExplorerLessonRepository,
   type LectureOverviewQuery,
   type LectureRepository,
   NotFoundError,
@@ -36,6 +38,7 @@ export interface AppContext {
   unitOfWork: UnitOfWork;
   speechService?: SpeechService;
   explorerAccess: ExplorerAccess;
+  lessonRepository: ExplorerLessonRepository;
 }
 
 export const createContext = (deps: AppContext) => async () => {
@@ -68,8 +71,8 @@ export const router = t.router;
 /**
  * Translates domain errors thrown by use cases into the matching tRPC
  * transport codes, in one place, so a missing aggregate surfaces as
- * `NOT_FOUND` and an invariant violation as `BAD_REQUEST` instead of leaking
- * as `INTERNAL_SERVER_ERROR`. Non-domain errors pass through unchanged.
+ * `NOT_FOUND`, an invariant violation as `BAD_REQUEST` and outdated data as
+ * `CONFLICT` instead of leaking as `INTERNAL_SERVER_ERROR`. Non-domain errors pass through unchanged.
  */
 const domainErrorMapper = t.middleware(async ({ next }) => {
   const result = await next();
@@ -86,6 +89,13 @@ const domainErrorMapper = t.middleware(async ({ next }) => {
   if (error instanceof ValidationError) {
     throw new TRPCError({
       code: 'BAD_REQUEST',
+      message: error.message,
+      cause: error,
+    });
+  }
+  if (error instanceof ConflictError) {
+    throw new TRPCError({
+      code: 'CONFLICT',
       message: error.message,
       cause: error,
     });

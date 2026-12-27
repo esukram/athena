@@ -121,6 +121,18 @@ export function runMigrations(db: Database) {
         );
       }
     },
+    // Migration 6: Explorer lessons
+    (db: Database) => {
+      db.exec(`
+        CREATE TABLE explorer_lessons (
+          chapterId TEXT PRIMARY KEY,
+          title TEXT NOT NULL,
+          intro TEXT NOT NULL,
+          sourceText TEXT NOT NULL,
+          FOREIGN KEY (chapterId) REFERENCES chapters(id) ON DELETE CASCADE
+        )
+      `);
+    },
   ];
 
   for (let i = currentVersion; i < migrations.length; i++) {
