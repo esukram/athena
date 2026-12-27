@@ -2,13 +2,17 @@ import type { Question } from '../curriculum/types.js';
 
 /**
  * Formatting and line breaks differ between a card and a quote of it. Only
- * markers that can format are removed: the star in "2*3" is content.
+ * markers that come in pairs around words are removed: a star that stands for
+ * itself, as in "2*3", is content.
  */
 const normalize = (text: string): string =>
   text
     .replace(/^\s*#{1,6}\s+/gm, '')
-    .replace(/\*\*|__/g, '')
-    .replace(/(?<![\p{L}\p{N}])[*_`]|[*_`](?![\p{L}\p{N}])/gu, '')
+    .replace(/(\*\*|__)(?=\S)(.+?)(?<=\S)\1/g, '$2')
+    .replace(
+      /(?<![\p{L}\p{N}])([*_`])(?=\S)(.+?)(?<=\S)\1(?![\p{L}\p{N}])/gu,
+      '$2',
+    )
     .replace(/\s+/g, ' ')
     .trim();
 
@@ -22,7 +26,7 @@ export function isOnCards(
 ): boolean {
   const wanted = normalize(quote);
   return (
-    wanted !== '' &&
+    /[\p{L}\p{N}]/u.test(wanted) &&
     questions.some((card) =>
       [card.question, card.answer].some((text) =>
         normalize(text).includes(wanted),
