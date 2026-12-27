@@ -98,10 +98,15 @@ export async function paintDuePicture(
   }
 }
 
-/** After a start: what was being painted when the server stopped is lost. */
-export function settleInterruptedPictures({
+/**
+ * After a start: what was being painted when the server stopped is lost, and
+ * pictures that no longer belong to anything are deleted.
+ */
+export async function tidyUpPictures({
   proposalRepository,
-}: Pick<PictureDeps, 'proposalRepository'>): void {
+  illustrationRepository,
+  pictureFiles,
+}: Omit<PictureDeps, 'lessonRepository' | 'unitOfWork'>): Promise<void> {
   for (const proposal of proposalRepository.getPainting()) {
     proposalRepository.save({
       ...proposal,
@@ -110,5 +115,9 @@ export function settleInterruptedPictures({
       // With an illustration, only its labels are missing.
       error: proposal.illustrationId ? null : 'interrupted',
     });
+  }
+  for (const id of illustrationRepository.getOrphanedIds()) {
+    await pictureFiles.delete(id);
+    illustrationRepository.delete(id);
   }
 }

@@ -130,6 +130,15 @@ export function createIllustrationRepository(
           )
           .all() as IllustrationRow[]
       ).map(toIllustration),
+    getOrphanedIds: () =>
+      db
+        .prepare(
+          `SELECT id FROM explorer_illustrations WHERE isAccepted = 0
+           AND id NOT IN (SELECT illustrationId FROM explorer_picture_proposals
+                          WHERE illustrationId IS NOT NULL)`,
+        )
+        .pluck()
+        .all() as string[],
     countLessons: (id) =>
       db
         .prepare(

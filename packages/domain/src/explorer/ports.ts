@@ -44,6 +44,8 @@ export interface IllustrationRepository {
   getById: (id: string) => Illustration | undefined;
   /** The pictures that may be proposed for further Chapters. */
   getAccepted: () => Illustration[];
+  /** Pictures nobody accepted whose proposal has gone, e.g. with its Chapter. */
+  getOrphanedIds: () => string[];
   countLessons: (id: string) => number;
   save: (illustration: Illustration) => void;
   delete: (id: string) => boolean;

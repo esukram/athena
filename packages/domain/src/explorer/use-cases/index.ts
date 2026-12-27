@@ -12,7 +12,7 @@ export {
 export { getLesson, type GetLessonDeps } from './get-lesson.js';
 export {
   paintDuePicture,
-  settleInterruptedPictures,
+  tidyUpPictures,
   type PaintDuePictureDeps,
 } from './paint-due-picture.js';
 export {

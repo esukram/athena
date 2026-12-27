@@ -8,7 +8,7 @@ import {
   type PauseReason,
   type WriteDueDraftDeps,
   paintDuePicture,
-  settleInterruptedPictures,
+  tidyUpPictures,
   writeDueDraft,
 } from '@athena/domain';
 
@@ -92,7 +92,9 @@ export function createExplorerWorker(
       access.status() === 'paused' ? 'provider' : pause[kind],
     start: () => {
       if (isStopped()) return;
-      settleInterruptedPictures(deps);
+      tidyUpPictures(deps).catch((err: unknown) =>
+        log.error({ err }, 'Tidying up Explorer pictures failed'),
+      );
       const timer = setInterval(wake, LOOK_EVERY_MS);
       stopped.addEventListener('abort', () => clearInterval(timer));
       wake();

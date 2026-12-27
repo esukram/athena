@@ -20,6 +20,7 @@ import { Button } from '../components/buttons/Button';
 import { DraftPanel } from '../components/explorer/DraftPanel';
 import { ExplorerGate } from '../components/explorer/ExplorerGate';
 import { PictureSection } from '../components/explorer/PictureSection';
+import { useConfirmLeave } from '../hooks/useConfirmLeave';
 import { useLoadedFresh } from '../hooks/useLoadedFresh';
 import { useReviewList } from '../hooks/useReviewList';
 import { trpc } from '../utils/trpc';
@@ -151,6 +152,10 @@ const LessonForm = ({
     intro.length <= INTRO_MAX &&
     !cardsChanged;
 
+  const confirmLeave = useConfirmLeave(
+    isDirty || isPictureDirty,
+    t('lessonEdit.confirmDiscard'),
+  );
   const chapterUrl = `/explore/${lectureId}/${chapterId}`;
   const [searchParams] = useSearchParams();
   const isReview = searchParams.has('review');
@@ -218,7 +223,7 @@ const LessonForm = ({
     'w-full rounded-lg border border-border bg-bg px-4 py-3 text-ink';
 
   return (
-    <div className="min-h-screen bg-background">
+    <div className="min-h-screen bg-background" onClickCapture={confirmLeave}>
       <AppHeader back={{ to: chapterUrl, label: t('lessonEdit.back') }} />
       <main className="container mx-auto px-4 py-8 md:py-10">
         <h1 className="text-3xl md:text-4xl">{t('lessonEdit.title')}</h1>

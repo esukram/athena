@@ -544,4 +544,13 @@ describe('Explorer pictures', () => {
       error: 'interrupted',
     });
   });
+
+  it('deletes an unaccepted picture whose chapter is gone after a restart', async () => {
+    await accept();
+    await settled();
+    await api.chapters.deleteChapter({ id: chapterId });
+    expect(files.size).toBe(1);
+    worker.start();
+    await vi.waitFor(() => expect(files.size).toBe(0));
+  });
 });

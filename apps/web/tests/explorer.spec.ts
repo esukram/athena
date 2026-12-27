@@ -388,6 +388,9 @@ test('a picture is corrected and accepted, then explains its parts', async ({
   // Saving the picture must not lose a text that is not saved yet.
   const intro = page.getByLabel('Intro', { exact: true });
   await intro.fill('Ein neuer Text.');
+  page.once('dialog', (dialog) => dialog.dismiss());
+  await page.getByRole('link', { name: 'Back to chapter' }).click();
+  await expect(intro).toHaveValue('Ein neuer Text.');
   await page.getByRole('button', { name: 'Accept picture' }).click();
   await expect(page.getByText('Saved. There are more changes')).toBeVisible();
   await expect(intro).toHaveValue('Ein neuer Text.');
