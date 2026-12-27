@@ -196,6 +196,7 @@ describe('Explorer drafts', () => {
     sentences: [
       { text: 'Steht auf der Karte.', quote: 'Was?' },
       { text: 'Frei erfunden.', quote: 'Steht nirgends' },
+      { text: 'Ohne Beleg.', quote: '' },
     ],
   };
   const getDraft = () => api.explorer.getDraft({ chapterId });
@@ -219,6 +220,7 @@ describe('Explorer drafts', () => {
         sentences: [
           { text: 'Steht auf der Karte.', quote: 'Was?' },
           { text: 'Frei erfunden.', quote: null },
+          { text: 'Ohne Beleg.', quote: null },
         ],
       },
     });
@@ -228,7 +230,7 @@ describe('Explorer drafts', () => {
     status = 'ready';
     expect((await getDraft()).draft).toMatchObject({
       isStale: true,
-      text: { sentences: [{ quote: null }, { quote: null }] },
+      text: { sentences: [{ quote: null }, { quote: null }, { quote: null }] },
     });
     expect(await api.explorer.getReviewList({ lectureId })).toEqual({
       chapterIds: [chapterId],
@@ -317,6 +319,14 @@ describe('Imported intros', () => {
       text: { title: 'Import', sentences: [{ text: 'Alt' }] },
     });
     expect(importIntro('Neu')).toBe('kept-existing');
+
+    // A changed card marks it as outdated, but must not take it away.
+    await api.questions.updateQuestion({ id: first.id, answer: 'neu' });
+    expect((await api.explorer.getDraft({ chapterId })).draft).toMatchObject({
+      state: 'ready',
+      isStale: true,
+      text: { sentences: [{ text: 'Alt' }] },
+    });
 
     await api.explorer.saveLesson({
       chapterId,
