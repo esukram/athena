@@ -212,7 +212,8 @@
     "cardsReviewed": "Checked",
     "skip": "Skip",
     "toReview_one": "1 draft left to review",
-    "toReview_other": "{{count}} drafts left to review"
+    "toReview_other": "{{count}} drafts left to review",
+    "savedPartly": "Saved. There are more changes on this page that are not saved yet."
   },
   "lessonDraft": {
     "title": "AI draft",

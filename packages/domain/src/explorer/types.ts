@@ -148,6 +148,7 @@ export interface PictureView {
 
 export interface PictureProposalView {
   state: 'waiting' | 'ready' | 'failed';
+  isNewWanted: boolean;
   picture: PictureView | null;
   error: PictureFailure | null;
 }

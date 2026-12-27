@@ -1,7 +1,13 @@
 import { Plus, Trash2 } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 
-import { type KeyboardEvent, type PointerEvent, useRef, useState } from 'react';
+import {
+  type KeyboardEvent,
+  type PointerEvent,
+  useEffect,
+  useRef,
+  useState,
+} from 'react';
 
 import type { PictureLabel, PictureView } from '@athena/domain/explorer';
 
@@ -23,6 +29,7 @@ interface PictureFormProps {
   picture: PictureView;
   saveLabel: string;
   isBusy: boolean;
+  onDirtyChange: (isDirty: boolean) => void;
   onSave: (changes: { alt: string; labels: PictureLabel[] }) => void;
   /** Further actions, next to Save. */
   children?: React.ReactNode;
@@ -36,6 +43,7 @@ export const PictureForm = ({
   picture,
   saveLabel,
   isBusy,
+  onDirtyChange,
   onSave,
   children,
 }: PictureFormProps) => {
@@ -45,6 +53,25 @@ export const PictureForm = ({
   const [labels, setLabels] = useState(() =>
     picture.labels.map((label) => ({ ...label, key: newClientKey() })),
   );
+  const changes = {
+    alt,
+    labels: labels.map(({ x, y, name, text }) => ({ x, y, name, text })),
+  };
+  const isDirty =
+    JSON.stringify(changes) !==
+    JSON.stringify({
+      alt: picture.alt,
+      labels: picture.labels.map(({ x, y, name, text }) => ({
+        x,
+        y,
+        name,
+        text,
+      })),
+    });
+  useEffect(() => {
+    onDirtyChange(isDirty);
+    return () => onDirtyChange(false);
+  }, [isDirty, onDirtyChange]);
   const canSave =
     alt.trim() !== '' && labels.every((label) => label.name.trim() !== '');
 
@@ -83,10 +110,7 @@ export const PictureForm = ({
       onSubmit={(event) => {
         event.preventDefault();
         if (!canSave || isBusy) return;
-        onSave({
-          alt,
-          labels: labels.map(({ x, y, name, text }) => ({ x, y, name, text })),
-        });
+        onSave(changes);
       }}
     >
       <div className="grid items-start gap-6 lg:grid-cols-[1.25fr_1fr]">

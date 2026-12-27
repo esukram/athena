@@ -24,8 +24,8 @@ export interface SaveLessonDeps {
 }
 
 /**
- * Accepts a lesson, which settles a draft for it and starts the way to a
- * picture if the Chapter has none. `sourceText` is what the author had on screen; if the
+ * Accepts a lesson, which settles a draft for it and starts, the
+ * first time, the way to a picture. `sourceText` is what the author had on screen; if the
  * Questions changed meanwhile, nothing is saved.
  */
 export function saveLesson(
@@ -49,13 +49,14 @@ export function saveLesson(
     ) {
       throw new LessonOutdatedError(chapterId);
     }
-    const illustrationId =
-      lessonRepository.getByChapterId(chapterId)?.illustrationId ?? null;
-    lessonRepository.save({ ...lesson, illustrationId });
+    const accepted = lessonRepository.getByChapterId(chapterId);
+    lessonRepository.save({
+      ...lesson,
+      illustrationId: accepted?.illustrationId ?? null,
+    });
     draftRepository.delete(chapterId);
-    // Accepting a text again must not buy another picture.
-    if (!illustrationId && !proposalRepository.getByChapterId(chapterId)) {
-      proposalRepository.save(newProposal(chapterId, now));
-    }
+    // Only the first time: accepting a text again must not buy a picture, also
+    // not where the author has decided against one.
+    if (!accepted) proposalRepository.save(newProposal(chapterId, now));
   });
 }

@@ -15,6 +15,7 @@
 .agent
 .env*
 athena.db
+/explorer/
 *.md
 LICENSE
 skills

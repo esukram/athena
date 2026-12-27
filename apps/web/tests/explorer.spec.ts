@@ -359,6 +359,7 @@ test('a picture is corrected and accepted, then explains its parts', async ({
   await page.getByLabel('Intro', { exact: true }).fill('Ein Thrombus.');
   picture.proposal = {
     state: 'ready',
+    isNewWanted: false,
     error: null,
     picture: {
       id: 'p1',
@@ -384,7 +385,13 @@ test('a picture is corrected and accepted, then explains its parts', async ({
   await page.mouse.down();
   await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2 + 60);
   await page.mouse.up();
+  // Saving the picture must not lose a text that is not saved yet.
+  const intro = page.getByLabel('Intro', { exact: true });
+  await intro.fill('Ein neuer Text.');
   await page.getByRole('button', { name: 'Accept picture' }).click();
+  await expect(page.getByText('Saved. There are more changes')).toBeVisible();
+  await expect(intro).toHaveValue('Ein neuer Text.');
+  await page.getByRole('button', { name: 'Accept', exact: true }).click();
 
   await expect(page.getByRole('img', { name: 'Eine Vene' })).toBeVisible();
   const [label] = picture.current!.labels;

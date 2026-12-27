@@ -414,7 +414,12 @@ describe('Explorer pictures', () => {
     await accept();
     const { proposal } = await settled();
     const picture = { id: expect.any(String), alt: 'Eine Arterie', labels };
-    expect(proposal).toEqual({ state: 'ready', picture, error: null });
+    expect(proposal).toEqual({
+      state: 'ready',
+      isNewWanted: false,
+      picture,
+      error: null,
+    });
     expect([...files]).toEqual([[proposal?.picture?.id, image]]);
     expect(await shown()).toBeNull();
     expect(
@@ -483,6 +488,12 @@ describe('Explorer pictures', () => {
     await api.explorer.discardPicture({ chapterId });
     expect(files.size).toBe(0);
     expect(await getPicture()).toMatchObject({ current: null, proposal: null });
+
+    // The author has decided: accepting the text again asks for no other one.
+    await accept();
+    await new Promise(setImmediate);
+    expect((await getPicture()).proposal).toBeNull();
+    expect(illustrator.paint).toHaveBeenCalledTimes(1);
   });
 
   it('keeps nothing of a picture that was dropped while being painted', async () => {
@@ -511,6 +522,7 @@ describe('Explorer pictures', () => {
     await accept();
     expect((await settled()).proposal).toEqual({
       state: 'failed',
+      isNewWanted: false,
       picture: null,
       error: 'refused',
     });

@@ -212,7 +212,8 @@
     "cardsReviewed": "Geprüft",
     "skip": "Überspringen",
     "toReview_one": "Noch 1 Entwurf zu prüfen",
-    "toReview_other": "Noch {{count}} Entwürfe zu prüfen"
+    "toReview_other": "Noch {{count}} Entwürfe zu prüfen",
+    "savedPartly": "Gespeichert. Auf dieser Seite gibt es noch weitere Änderungen, die nicht gespeichert sind."
   },
   "lessonDraft": {
     "title": "KI-Entwurf",

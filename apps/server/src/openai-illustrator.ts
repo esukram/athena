@@ -46,6 +46,18 @@ const labelSchema = z.object({
 
 const clamp = (value: number) => Math.min(100, Math.max(0, value));
 
+/**
+ * Without a status the connection broke, maybe after the work was begun and
+ * charged. So that is not a case for quietly trying again.
+ */
+const fail = (cause: unknown): never => {
+  const isBroken =
+    APICallError.isInstance(cause) && cause.statusCode === undefined;
+  throw isBroken
+    ? new GenerationError('failed', undefined, { cause })
+    : toGenerationError(cause);
+};
+
 export function createOpenAiIllustrator(
   access: Pick<OpenAiAccess, 'apiKey'>,
   log: Pick<FastifyBaseLogger, 'info'>,
@@ -88,9 +100,7 @@ export function createOpenAiIllustrator(
         },
       ],
       providerOptions: { openai: { reasoningEffort: 'low', store: false } },
-    }).catch((cause: unknown) => {
-      throw toGenerationError(cause);
-    });
+    }).catch(fail);
     const { usage, finishReason } = result;
     log.info(
       {
@@ -139,15 +149,7 @@ export function createOpenAiIllustrator(
             outputCompression: 80,
           },
         },
-      }).catch((cause: unknown) => {
-        // The connection broke, maybe after the picture was begun and charged.
-        // So this is not a case for quietly trying again.
-        const isBroken =
-          APICallError.isInstance(cause) && cause.statusCode === undefined;
-        throw isBroken
-          ? new GenerationError('failed', undefined, { cause })
-          : toGenerationError(cause);
-      });
+      }).catch(fail);
       log.info(
         {
           model: IMAGE_MODEL,

@@ -20,6 +20,7 @@ import { Button } from '../components/buttons/Button';
 import { DraftPanel } from '../components/explorer/DraftPanel';
 import { ExplorerGate } from '../components/explorer/ExplorerGate';
 import { PictureSection } from '../components/explorer/PictureSection';
+import { useLoadedFresh } from '../hooks/useLoadedFresh';
 import { useReviewList } from '../hooks/useReviewList';
 import { trpc } from '../utils/trpc';
 
@@ -61,18 +62,10 @@ const LessonEditor = ({
   );
   const queries = [lessonQuery, questionsQuery, draftQuery];
 
-  // The form starts from the server's answer, never from an older cached one.
-  // Once it is open, a failed refetch must not take away what was written.
-  const [isOpen, setIsOpen] = useState(false);
-  if (
-    !isOpen &&
-    queries.every((query) => query.isFetchedAfterMount && query.isSuccess)
-  ) {
-    setIsOpen(true);
-  }
+  const isLoaded = useLoadedFresh(queries);
 
   if (
-    isOpen &&
+    isLoaded &&
     questionsQuery.data &&
     draftQuery.data &&
     lessonQuery.data !== undefined
@@ -140,7 +133,11 @@ const LessonForm = ({
     setTitle(start.title);
     setIntro(start.intro);
   };
-  if (hasNewStart && !isDirty) startOver();
+  const isStart = title.trim() === start.title && intro.trim() === start.intro;
+  if (hasNewStart && (!isDirty || isStart)) startOver();
+  // Text and picture are saved apart. Saving one must not lose the other.
+  const [isPictureDirty, setIsPictureDirty] = useState(false);
+  const [isSaved, setIsSaved] = useState(false);
 
   // The cards can change while the author writes. What they accept must rest on
   // the cards they have seen.
@@ -182,7 +179,8 @@ const LessonForm = ({
       utils.explorer.getPicture.invalidate({ chapterId }),
       refreshDraft(),
     ]);
-    goOn();
+    if (isPictureDirty) setIsSaved(true);
+    else goOn();
   };
   const requestDraft = trpc.explorer.requestDraft.useMutation({
     onSuccess: refreshDraft,
@@ -357,7 +355,10 @@ const LessonForm = ({
                 variant="ghost"
                 size="lg"
                 onClick={() => {
-                  if (!isDirty || confirm(t('lessonEdit.confirmDiscard'))) {
+                  if (
+                    (!isDirty && !isPictureDirty) ||
+                    confirm(t('lessonEdit.confirmDiscard'))
+                  ) {
                     goOn();
                   }
                 }}
@@ -383,11 +384,20 @@ const LessonForm = ({
           </form>
         </div>
 
+        {isSaved && (
+          <p
+            role="status"
+            className="mt-5 rounded-lg bg-success-soft px-4 py-3 text-sm font-medium"
+          >
+            {t('lessonEdit.savedPartly')}
+          </p>
+        )}
         {lesson && (
           <PictureSection
             lectureId={lectureId}
             chapterId={chapterId}
-            onAccepted={goOn}
+            onAccepted={() => (isDirty ? setIsSaved(true) : goOn())}
+            onDirtyChange={setIsPictureDirty}
           />
         )}
       </main>

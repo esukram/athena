@@ -1,6 +1,7 @@
 import { ImagePlus, Loader2 } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 
+import { useLoadedFresh } from '../../hooks/useLoadedFresh';
 import { trpc } from '../../utils/trpc';
 import { Button } from '../buttons/Button';
 import { PictureForm } from './PictureForm';
@@ -10,6 +11,8 @@ interface PictureSectionProps {
   chapterId: string;
   /** The picture of the Chapter was accepted. */
   onAccepted: () => void;
+  /** Whether there are corrections that have not been saved. */
+  onDirtyChange: (isDirty: boolean) => void;
 }
 
 /** The picture of a Chapter with an accepted lesson: ask, follow, check. */
@@ -17,6 +20,7 @@ export const PictureSection = ({
   lectureId,
   chapterId,
   onAccepted,
+  onDirtyChange,
 }: PictureSectionProps) => {
   const { t } = useTranslation();
   const utils = trpc.useUtils();
@@ -27,6 +31,7 @@ export const PictureSection = ({
         state.data?.proposal?.state === 'waiting' ? 3_000 : false,
     },
   );
+  const isLoaded = useLoadedFresh([query]);
   const onSuccess = () =>
     Promise.all([
       utils.explorer.getPicture.invalidate({ chapterId }),
@@ -46,7 +51,7 @@ export const PictureSection = ({
   const mutations = [request, discard, remove, save];
   const isBusy = mutations.some((mutation) => mutation.isPending);
 
-  if (!query.data) return null;
+  if (!isLoaded || !query.data) return null;
   const { current, proposal, pauseReason, usedInChapters } = query.data;
 
   const requestButton = (label: string, isNewWanted: boolean) => (
@@ -108,7 +113,7 @@ export const PictureSection = ({
             {t(`pictureEdit.failed.${proposal.error ?? 'failed'}`)}
           </p>
           <div className="flex flex-wrap gap-3">
-            {requestButton(t('common.retry'), false)}
+            {requestButton(t('common.retry'), proposal.isNewWanted)}
             {discardButton(t('pictureEdit.without'))}
           </div>
         </>
@@ -124,6 +129,7 @@ export const PictureSection = ({
             picture={proposal.picture}
             saveLabel={t('pictureEdit.accept')}
             isBusy={isBusy}
+            onDirtyChange={onDirtyChange}
             onSave={(changes) =>
               save.mutate({
                 chapterId,
@@ -146,6 +152,7 @@ export const PictureSection = ({
             picture={current}
             saveLabel={t('common.save')}
             isBusy={isBusy}
+            onDirtyChange={onDirtyChange}
             onSave={(changes) =>
               save.mutate({ chapterId, illustrationId: current.id, ...changes })
             }

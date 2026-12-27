@@ -73,6 +73,7 @@ export function getChapterPicture(
     current,
     proposal: {
       state: !isDone ? 'waiting' : picture ? 'ready' : 'failed',
+      isNewWanted: proposal.isNewWanted,
       picture,
       error: proposal.error,
     },
@@ -82,20 +83,22 @@ export function getChapterPicture(
   };
 }
 
-/** Removes a proposal, and its picture if no author ever accepted that. */
-async function dropProposal(
-  deps: PictureDeps,
+/**
+ * Removes a proposal, and its picture if no author ever accepted that. Returns
+ * the id of a picture whose file is to be deleted once the change is stored.
+ */
+function dropProposal(
+  {
+    proposalRepository,
+    illustrationRepository,
+  }: Pick<PictureDeps, 'proposalRepository' | 'illustrationRepository'>,
   chapterId: string,
-): Promise<void> {
-  const unwantedId = deps.unitOfWork.run(() => {
-    const id =
-      deps.proposalRepository.getByChapterId(chapterId)?.illustrationId;
-    deps.proposalRepository.delete(chapterId);
-    if (!id || deps.illustrationRepository.getById(id)?.isAccepted) return null;
-    deps.illustrationRepository.delete(id);
-    return id;
-  });
-  if (unwantedId) await deps.pictureFiles.delete(unwantedId);
+): string | null {
+  const id = proposalRepository.getByChapterId(chapterId)?.illustrationId;
+  proposalRepository.delete(chapterId);
+  if (!id || illustrationRepository.getById(id)?.isAccepted) return null;
+  illustrationRepository.delete(id);
+  return id;
 }
 
 export async function requestPicture(
@@ -106,17 +109,24 @@ export async function requestPicture(
     now,
   }: { chapterId: string; isNewWanted: boolean; now: number },
 ): Promise<void> {
-  if (!deps.lessonRepository.getByChapterId(chapterId)) {
-    throw new LessonNotFoundError(chapterId);
-  }
-  await dropProposal(deps, chapterId);
-  deps.proposalRepository.save(newProposal(chapterId, now, isNewWanted));
+  const unwantedId = deps.unitOfWork.run(() => {
+    if (!deps.lessonRepository.getByChapterId(chapterId)) {
+      throw new LessonNotFoundError(chapterId);
+    }
+    const id = dropProposal(deps, chapterId);
+    deps.proposalRepository.save(newProposal(chapterId, now, isNewWanted));
+    return id;
+  });
+  if (unwantedId) await deps.pictureFiles.delete(unwantedId);
 }
 
-export const discardPicture = (
+export async function discardPicture(
   deps: PictureDeps,
   { chapterId }: { chapterId: string },
-): Promise<void> => dropProposal(deps, chapterId);
+): Promise<void> {
+  const unwantedId = deps.unitOfWork.run(() => dropProposal(deps, chapterId));
+  if (unwantedId) await deps.pictureFiles.delete(unwantedId);
+}
 
 /**
  * Accepts the proposed picture for this Chapter, or corrects the current one.
@@ -180,6 +190,9 @@ export async function deleteLesson(
   deps: PictureDeps,
   { chapterId }: { chapterId: string },
 ): Promise<void> {
-  await dropProposal(deps, chapterId);
-  deps.lessonRepository.delete(chapterId);
+  const unwantedId = deps.unitOfWork.run(() => {
+    deps.lessonRepository.delete(chapterId);
+    return dropProposal(deps, chapterId);
+  });
+  if (unwantedId) await deps.pictureFiles.delete(unwantedId);
 }
