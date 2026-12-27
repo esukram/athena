@@ -2,10 +2,7 @@ import { APICallError, NoObjectGeneratedError } from 'ai';
 
 import { GenerationError } from '@athena/domain';
 
-function retryAfterMs(error: APICallError): number | undefined {
-  const seconds = Number(error.responseHeaders?.['retry-after'] ?? NaN);
-  return Number.isFinite(seconds) ? seconds * 1000 : undefined;
-}
+import { parseRetryAfter } from './retry-after.js';
 
 /** What a failed call means for the draft it was made for. */
 export function toGenerationError(cause: unknown): GenerationError {
@@ -16,7 +13,11 @@ export function toGenerationError(cause: unknown): GenerationError {
     }
     // Without a status the request never got an answer.
     if (statusCode === undefined || statusCode === 429 || statusCode >= 500) {
-      return new GenerationError('unavailable', retryAfterMs(cause), { cause });
+      return new GenerationError(
+        'unavailable',
+        parseRetryAfter(cause.responseHeaders?.['retry-after']),
+        { cause },
+      );
     }
     if (/safety system|moderation_blocked/.test(cause.responseBody ?? '')) {
       return new GenerationError('refused', undefined, { cause });

@@ -41,7 +41,7 @@ export function createOpenAiLessonDrafter(
   return {
     draft: async (questions) => {
       const openai = createOpenAI({ apiKey: access.apiKey() });
-      const { output, usage } = await generateText({
+      const result = await generateText({
         model: openai(TEXT_MODEL),
         output: Output.object({ schema: draftSchema }),
         instructions: INSTRUCTIONS,
@@ -56,15 +56,24 @@ export function createOpenAiLessonDrafter(
       }).catch((cause: unknown) => {
         throw toGenerationError(cause);
       });
+      const { usage, finishReason } = result;
       log.info(
         {
           model: TEXT_MODEL,
           inputTokens: usage.inputTokens,
           outputTokens: usage.outputTokens,
+          finishReason,
         },
-        'Explorer draft written',
+        'Explorer draft answered',
       );
 
+      if (finishReason === 'content-filter') {
+        throw new GenerationError('refused');
+      }
+      // Reading an output that is missing throws as well.
+      if (finishReason !== 'stop') throw new GenerationError('failed');
+
+      const { output } = result;
       const title = output.title.trim();
       const sentences = output.sentences
         .map(({ text, quote }) => ({ text: text.trim(), quote: quote.trim() }))

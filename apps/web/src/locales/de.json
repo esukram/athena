@@ -234,6 +234,7 @@
     "again": "Neu schreiben",
     "discard": "Entwurf verwerfen",
     "arrived": "Ein neuer Entwurf ist fertig. Dein eigener Text steht noch im Formular.",
-    "use": "Durch Entwurf ersetzen"
+    "use": "Durch Entwurf ersetzen",
+    "noAnswers": "Dieses Kapitel hat noch keine Antworten, aus denen ein Entwurf entstehen kann."
   }
 }

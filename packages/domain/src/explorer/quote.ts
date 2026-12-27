@@ -1,9 +1,14 @@
 import type { Question } from '../curriculum/types.js';
 
-/** Markdown markers and line breaks differ between a card and a quote of it. */
+/**
+ * Formatting and line breaks differ between a card and a quote of it. Only
+ * markers that can format are removed: the star in "2*3" is content.
+ */
 const normalize = (text: string): string =>
   text
-    .replace(/[*_#`]/g, '')
+    .replace(/^\s*#{1,6}\s+/gm, '')
+    .replace(/\*\*|__/g, '')
+    .replace(/(?<![\p{L}\p{N}])[*_`]|[*_`](?![\p{L}\p{N}])/gu, '')
     .replace(/\s+/g, ' ')
     .trim();
 

@@ -17,7 +17,11 @@ export type {
   LessonDraftRepository,
   LessonDrafter,
 } from './ports.js';
-export { GenerationError, LessonOutdatedError } from './errors.js';
+export {
+  GenerationError,
+  LessonOutdatedError,
+  NothingToDraftError,
+} from './errors.js';
 export { layoutAnswer, type AnswerLayout, type Fact } from './answer-layout.js';
 export { cardTitle, isImportant } from './card-title.js';
 export { isOnCards } from './quote.js';

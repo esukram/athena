@@ -175,6 +175,12 @@ describe('Explorer drafts', () => {
         ],
       },
     });
+    // A passage that has gone from the cards no longer counts as found.
+    await api.questions.updateQuestion({ id: first.id, question: 'Wer?' });
+    expect((await getDraft()).draft).toMatchObject({
+      isStale: true,
+      text: { sentences: [{ quote: null }, { quote: null }] },
+    });
     expect(await api.explorer.listDrafts({ lectureId })).toEqual([
       { chapterId, state: 'ready' },
     ]);
@@ -186,6 +192,15 @@ describe('Explorer drafts', () => {
       sourceText: await cards(),
     });
     expect((await getDraft()).draft).toBeNull();
+  });
+
+  it('refuses to draft from cards without answers', async () => {
+    for (const { id } of await api.questions.getQuestions({ chapterId })) {
+      await api.questions.updateQuestion({ id, answer: ' ' });
+    }
+    await expect(
+      api.explorer.requestDraft({ chapterId }),
+    ).rejects.toMatchObject({ code: 'BAD_REQUEST' });
   });
 
   it('drops an answer that comes after the draft was discarded', async () => {

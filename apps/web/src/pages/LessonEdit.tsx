@@ -197,6 +197,7 @@ const LessonForm = ({
           (cached) => cached && { ...cached, isStale: true },
         );
         void utils.explorer.getLesson.invalidate({ chapterId });
+        void utils.explorer.getDraft.invalidate({ chapterId });
       }
     },
   });
@@ -264,6 +265,7 @@ const LessonForm = ({
             <DraftPanel
               draft={draft}
               pauseReason={pauseReason}
+              canRequest={questions.some((q) => q.answer.trim() !== '')}
               isBusy={isBusy}
               onRequest={() => requestDraft.mutate({ chapterId })}
               onDiscard={() => discardDraft.mutate({ chapterId })}

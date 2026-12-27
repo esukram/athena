@@ -8,6 +8,8 @@ import { Button } from '../buttons/Button';
 interface DraftPanelProps {
   draft: DraftView | null;
   pauseReason: PauseReason | null;
+  /** False without an answer on any card. */
+  canRequest: boolean;
   isBusy: boolean;
   onRequest: () => void;
   onDiscard: () => void;
@@ -17,6 +19,7 @@ interface DraftPanelProps {
 export const DraftPanel = ({
   draft,
   pauseReason,
+  canRequest,
   isBusy,
   onRequest,
   onDiscard,
@@ -27,7 +30,7 @@ export const DraftPanel = ({
     <Button
       variant="secondary"
       onClick={onRequest}
-      disabled={isBusy}
+      disabled={isBusy || !canRequest}
       className="flex items-center gap-2"
     >
       <Sparkles size={16} />
@@ -44,7 +47,9 @@ export const DraftPanel = ({
     return (
       <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
         {request(t('lessonDraft.request'))}
-        <p className="text-sm text-ink-soft">{t('lessonDraft.requestHint')}</p>
+        <p className="text-sm text-ink-soft">
+          {t(canRequest ? 'lessonDraft.requestHint' : 'lessonDraft.noAnswers')}
+        </p>
       </div>
     );
   }

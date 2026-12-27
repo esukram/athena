@@ -234,6 +234,7 @@
     "again": "Write again",
     "discard": "Discard draft",
     "arrived": "A new draft is ready. Your own text is still in the form.",
-    "use": "Replace with draft"
+    "use": "Replace with draft",
+    "noAnswers": "This chapter has no answers yet to write a draft from."
   }
 }

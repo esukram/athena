@@ -3,6 +3,8 @@ import fs from 'node:fs/promises';
 
 import type { ExplorerAccess, ExplorerStatus } from '@athena/domain';
 
+import { parseRetryAfter } from './retry-after.js';
+
 export const TEXT_MODEL = 'gpt-6.3-astra';
 export const IMAGE_MODEL = 'gpt-image-2.6-sunburst';
 
@@ -52,11 +54,6 @@ async function safeReason(response: Response): Promise<string | undefined> {
   return (typeof error === 'object' && error?.code) || undefined;
 }
 
-function retryAfterMs(response: Response): number | undefined {
-  const seconds = Number(response.headers.get('retry-after') ?? NaN);
-  return Number.isFinite(seconds) ? seconds * 1000 : undefined;
-}
-
 /** Looks a model up. This checks the key and costs nothing. */
 async function lookUp(
   model: string,
@@ -82,7 +79,7 @@ async function lookUp(
           model,
           status,
           reason,
-          retryAfterMs: retryAfterMs(response),
+          retryAfterMs: parseRetryAfter(response.headers.get('retry-after')),
         };
   } catch (err) {
     const reason = err instanceof Error ? err.name : undefined;

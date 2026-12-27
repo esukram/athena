@@ -94,6 +94,20 @@ describe('OpenAI lesson drafter', () => {
     });
   });
 
+  it('reports refused when the answer was filtered, although it is empty', async () => {
+    answer(200, {
+      id: 'r1',
+      created_at: 1,
+      model: 'gpt-6.3-astra',
+      incomplete_details: { reason: 'content_filter' },
+      output: [],
+      usage: { input_tokens: 300, output_tokens: 0 },
+    });
+    await expect(drafter.draft(questions)).rejects.toMatchObject({
+      reason: 'refused',
+    });
+  });
+
   it('reports failed for an empty draft', async () => {
     written({ title: '', sentences: [] });
     await expect(drafter.draft(questions)).rejects.toMatchObject({

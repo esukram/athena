@@ -7,7 +7,6 @@ import type {
   LessonDraftRepository,
   LessonDrafter,
 } from '../ports.js';
-import { isOnCards } from '../quote.js';
 import { sourceTextOf } from '../source-text.js';
 import type { LessonDraft } from '../types.js';
 
@@ -78,13 +77,7 @@ export async function writeDueDraft(
       attempts: 0,
       error: null,
       sourceText,
-      text: {
-        ...text,
-        sentences: text.sentences.map(({ text, quote }) => ({
-          text,
-          quote: quote && isOnCards(quote, questions) ? quote : null,
-        })),
-      },
+      text,
     });
     return { result: 'done' };
   } catch (cause) {
