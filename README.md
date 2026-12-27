@@ -103,6 +103,15 @@ AI can write a draft of a chapter's intro from the cards of that chapter, and no
 
 A draft is written when an author asks for one, and automatically ten minutes after the last change to the questions or answers of a chapter. Existing chapters are left alone until someone edits them. Marking, sorting, moving or tagging does not count as a change.
 
+Intros written elsewhere can be loaded as drafts. Each still has to be accepted, and a chapter that already has an intro or a draft is skipped:
+
+```sh
+docker cp intros.json athena:/tmp/intros.json
+docker exec athena node dist/import-drafts.js /tmp/intros.json
+```
+
+`intros.json` holds a list of `{ "chapterId", "title", "intro", "cards": [{ "question", "answer" }] }`. `cards` are the cards the intro was written for, so that Athena can say if they have changed since.
+
 ### Pictures
 
 When someone accepts an intro and the chapter has no picture yet, Athena looks for one. AI first checks whether an accepted picture of another chapter fits. If not, it describes a new one, has it painted and labels it. Someone then corrects the labels and accepts the picture, for each chapter separately. Accepting an intro again never starts another picture; a new one takes a click.

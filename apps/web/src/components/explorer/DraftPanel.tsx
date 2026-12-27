@@ -108,12 +108,13 @@ export const DraftPanel = ({
             {draft.text.sentences.map((sentence) => (
               <li key={sentence.text} className="py-2.5">
                 <p className="text-sm">{sentence.text}</p>
-                {sentence.quote ? (
+                {sentence.quote && (
                   <p className="mt-1 flex gap-1.5 text-sm text-ink-soft">
                     <Check size={15} className="mt-0.5 shrink-0 text-success" />
                     {t('lessonDraft.quoteFound', { quote: sentence.quote })}
                   </p>
-                ) : (
+                )}
+                {sentence.quote === null && (
                   <p className="mt-1 flex gap-1.5 text-sm font-medium text-error">
                     <TriangleAlert size={15} className="mt-0.5 shrink-0" />
                     {t('lessonDraft.quoteMissing')}

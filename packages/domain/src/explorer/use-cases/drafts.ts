@@ -44,7 +44,7 @@ export function getDraft(
       ...text,
       sentences: text.sentences.map(({ text, quote }) => ({
         text,
-        quote: quote && isOnCards(quote, questions) ? quote : null,
+        quote: quote && !isOnCards(quote, questions) ? null : quote,
       })),
     },
     isStale: text !== null && sourceText !== sourceTextOf(questions),

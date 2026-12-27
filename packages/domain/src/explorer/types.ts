@@ -39,8 +39,11 @@ export interface ExplorerLessonView {
 /** One sentence of a drafted intro and the words on the cards it rests on. */
 export interface DraftSentence {
   text: string;
-  /** Verbatim from the cards, or null if no such passage was found. */
-  quote: string | null;
+  /**
+   * Verbatim from the cards, or null if no such passage was found. Missing for
+   * an imported intro, which names no sources.
+   */
+  quote?: string | null;
 }
 
 /** What the AI proposes. Learners never see it before an author accepts it. */
