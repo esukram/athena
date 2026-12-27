@@ -22,44 +22,57 @@ const TITLE_MAX = 80;
 const INTRO_MAX = 600;
 
 /** `#/explore/:id/:chapterId/edit`: writes the way into one Chapter. */
-export const LessonEdit = () => (
-  <ExplorerGate>
-    <LessonEditor />
-  </ExplorerGate>
-);
-
-const LessonEditor = () => {
-  const { t } = useTranslation();
+export const LessonEdit = () => {
   const { id, chapterId } = useParams<{ id: string; chapterId: string }>();
-  const input = { chapterId: chapterId! };
-  const lessonQuery = trpc.explorer.getLesson.useQuery(input);
-  const questionsQuery = trpc.questions.getQuestions.useQuery(input);
+  return (
+    <ExplorerGate>
+      <LessonEditor key={chapterId} lectureId={id!} chapterId={chapterId!} />
+    </ExplorerGate>
+  );
+};
+
+const LessonEditor = ({
+  lectureId,
+  chapterId,
+}: {
+  lectureId: string;
+  chapterId: string;
+}) => {
+  const { t } = useTranslation();
+  const lessonQuery = trpc.explorer.getLesson.useQuery({ chapterId });
+  const questionsQuery = trpc.questions.getQuestions.useQuery({ chapterId });
+  const queries = [lessonQuery, questionsQuery];
 
   // The form starts from the server's answer, never from an older cached one.
-  if (!lessonQuery.isFetchedAfterMount || !questionsQuery.isFetchedAfterMount) {
-    return <LoadingState />;
+  // Once it is open, a failed refetch must not take away what was written.
+  const [isOpen, setIsOpen] = useState(false);
+  if (
+    !isOpen &&
+    queries.every((query) => query.isFetchedAfterMount && query.isSuccess)
+  ) {
+    setIsOpen(true);
   }
-  if (!questionsQuery.data || lessonQuery.data === undefined) {
+
+  if (isOpen && questionsQuery.data && lessonQuery.data !== undefined) {
+    return (
+      <LessonForm
+        lectureId={lectureId}
+        chapterId={chapterId}
+        lesson={lessonQuery.data}
+        questions={questionsQuery.data}
+      />
+    );
+  }
+  if (queries.some((query) => query.isError)) {
     return (
       <ErrorState
         message={t('explorer.loadFailed')}
         actionLabel={t('common.retry')}
-        onAction={() => {
-          void lessonQuery.refetch();
-          void questionsQuery.refetch();
-        }}
+        onAction={() => queries.forEach((query) => void query.refetch())}
       />
     );
   }
-  return (
-    <LessonForm
-      key={chapterId}
-      lectureId={id!}
-      chapterId={chapterId!}
-      lesson={lessonQuery.data}
-      questions={questionsQuery.data}
-    />
-  );
+  return <LoadingState />;
 };
 
 interface LessonFormProps {
@@ -100,9 +113,15 @@ const LessonForm = ({
   const save = trpc.explorer.saveLesson.useMutation({
     onSuccess: finish,
     onError: (error) => {
-      // Show the cards as they are now; what the author wrote stays.
+      // Show the cards as they are now, and no accepted intro for the old ones.
+      // What the author wrote stays.
       if (error.data?.code === 'CONFLICT') {
         void utils.questions.getQuestions.invalidate({ chapterId });
+        utils.explorer.getLesson.setData(
+          { chapterId },
+          (cached) => cached && { ...cached, isStale: true },
+        );
+        void utils.explorer.getLesson.invalidate({ chapterId });
       }
     },
   });
