@@ -8,7 +8,9 @@
     "SPEECH_REGION",
     "TTS_PROVIDER",
     "GOOGLE_APPLICATION_CREDENTIALS",
-    "GOOGLE_TTS_VOICE"
+    "GOOGLE_TTS_VOICE",
+    "OPENAI_API_KEY",
+    "OPENAI_API_KEY_FILE"
   ],
   "tasks": {
     "build": {

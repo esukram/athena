@@ -84,6 +84,7 @@
   /* Fonts */
   --font-sans: 'Hanken Grotesk', ui-sans-serif, system-ui, sans-serif;
   --font-display: 'Hanken Grotesk', ui-sans-serif, system-ui, sans-serif;
+  --font-explorer: 'Source Serif 4', Georgia, serif;
 
   /* --- New semantic utilities --- */
   --color-ink: var(--ink);
@@ -313,6 +314,72 @@
   /* Tiles jump straight to their new slot instead of gliding. */
   ::view-transition-group(*) {
     animation-duration: 0s;
+  }
+}
+
+/* ---------------------------------------------------------------------------
+   Explorer — one Chapter as a full page. Serif headings are used only here.
+--------------------------------------------------------------------------- */
+@utility explorer-title {
+  font-family: var(--font-explorer);
+  font-weight: 460;
+  line-height: 1.06;
+  letter-spacing: -0.04em;
+  text-wrap: balance;
+  overflow-wrap: break-word;
+  hyphens: auto;
+}
+
+@utility explorer-heading {
+  font-family: var(--font-explorer);
+  font-weight: 520;
+  font-size: clamp(1.7rem, 3.3vw, 2.6rem);
+  line-height: 1.15;
+  letter-spacing: -0.03em;
+  text-wrap: balance;
+  overflow-wrap: break-word;
+}
+
+@utility explorer-lead {
+  margin-top: 1.1rem;
+  max-width: 34em;
+  font-size: clamp(1rem, 1.5vw, 1.2rem);
+  line-height: 1.6;
+  color: var(--ink-soft);
+  text-wrap: pretty;
+}
+
+/* Without a picture, the Chapter's first letter stands large in the back. */
+.explorer-backdrop {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  overflow: hidden;
+  background: radial-gradient(
+    90% 120% at 95% 10%,
+    var(--accent-soft),
+    transparent 60%
+  );
+  display: grid;
+  place-items: center end;
+  font: 800 min(62vw, 46rem) / 0.8 var(--font-sans);
+  color: color-mix(in oklab, var(--accent) 13%, transparent);
+  user-select: none;
+}
+
+.explorer-enter {
+  animation: explorer-enter 0.35s var(--ease);
+}
+
+@keyframes explorer-enter {
+  from {
+    transform: translateY(8px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .explorer-enter {
+    animation: none;
   }
 }
 

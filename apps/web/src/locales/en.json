@@ -36,6 +36,7 @@
     "reorderFailed": "Reordering failed"
   },
   "lectureCard": {
+    "explore": "Explore",
     "learn": "Learn",
     "train": "Train",
     "trainRandomized": "Randomized",
@@ -153,5 +154,38 @@
     "autoPlayError": "Auto-play failed — tap to retry",
     "autoAdvance": "Auto-advance to next chapter",
     "autoAdvanceShort": "Auto-advance"
+  },
+  "explorer": {
+    "learningPath": "Learning path",
+    "closeLearningPath": "Close learning path",
+    "steps": "Steps in this chapter",
+    "step": {
+      "discover": "Discover",
+      "read": "Exam knowledge",
+      "recall": "Recall"
+    },
+    "important": "Marked as important",
+    "questionCount_one": "One question is waiting for you in this chapter.",
+    "questionCount_other": "These {{count}} questions belong to the chapter.",
+    "questionCount_zero": "This chapter has no questions yet.",
+    "startReading": "Read exam knowledge",
+    "questionsInChapter": "Questions in this chapter",
+    "nextQuestion": "Next question",
+    "startRecall": "Recall now",
+    "recallHint": "Answer the question in your head first. Then compare with your card.",
+    "reveal": "Reveal answer",
+    "readAgain": "Read again",
+    "known": "Got it",
+    "flagFailed": "The card could not be marked. Please try again.",
+    "flagged": "{{count}} of {{total}} marked for practice",
+    "flaggedHint": "Marked cards come first in training.",
+    "allKnown": "You knew everything",
+    "allKnownHint": "You could answer every question in this chapter.",
+    "nothingToRecall": "Nothing to recall here yet",
+    "nothingToRecallHint": "The questions in this chapter have no answers yet.",
+    "recallAgain": "Once more",
+    "nextChapter": "Next: {{title}}",
+    "explored": "Completed",
+    "loadFailed": "The chapter could not be loaded."
   }
 }

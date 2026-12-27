@@ -5,6 +5,7 @@ import { TRPCError, initTRPC } from '@trpc/server';
 import {
   type ChapterRepository,
   type ChapterSearchQuery,
+  type ExplorerAccess,
   type LectureOverviewQuery,
   type LectureRepository,
   NotFoundError,
@@ -34,6 +35,7 @@ export interface AppContext {
   questionStatsQuery: QuestionStatsQuery;
   unitOfWork: UnitOfWork;
   speechService?: SpeechService;
+  explorerAccess: ExplorerAccess;
 }
 
 export const createContext = (deps: AppContext) => async () => {

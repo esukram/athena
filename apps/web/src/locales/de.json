@@ -36,6 +36,7 @@
     "reorderFailed": "Neuordnung fehlgeschlagen"
   },
   "lectureCard": {
+    "explore": "Entdecken",
     "learn": "Lernen",
     "train": "Trainieren",
     "trainRandomized": "Zufällig",
@@ -153,5 +154,38 @@
     "autoPlayError": "Vorlesen fehlgeschlagen – zum Wiederholen tippen",
     "autoAdvance": "Automatisch zum nächsten Kapitel",
     "autoAdvanceShort": "Automatisch weiter"
+  },
+  "explorer": {
+    "learningPath": "Lernpfad",
+    "closeLearningPath": "Lernpfad schließen",
+    "steps": "Schritte dieses Kapitels",
+    "step": {
+      "discover": "Entdecken",
+      "read": "Prüfungswissen",
+      "recall": "Abrufen"
+    },
+    "important": "Als wichtig markiert",
+    "questionCount_one": "In diesem Kapitel wartet eine Frage auf dich.",
+    "questionCount_other": "Diese {{count}} Fragen gehören zum Kapitel.",
+    "questionCount_zero": "Dieses Kapitel hat noch keine Fragen.",
+    "startReading": "Prüfungswissen lesen",
+    "questionsInChapter": "Fragen in diesem Kapitel",
+    "nextQuestion": "Nächste Frage",
+    "startRecall": "Jetzt abrufen",
+    "recallHint": "Beantworte die Frage zuerst im Kopf. Vergleiche dann mit deiner Karte.",
+    "reveal": "Antwort aufdecken",
+    "readAgain": "Nachlesen",
+    "known": "Sitzt",
+    "flagFailed": "Die Karte konnte nicht markiert werden. Bitte erneut versuchen.",
+    "flagged": "{{count}} von {{total}} zum Üben markiert",
+    "flaggedHint": "Markierte Karten kommen im Training zuerst dran.",
+    "allKnown": "Alles gewusst",
+    "allKnownHint": "Du konntest jede Frage dieses Kapitels beantworten.",
+    "nothingToRecall": "Hier gibt es noch nichts abzurufen",
+    "nothingToRecallHint": "Die Fragen dieses Kapitels haben noch keine Antwort.",
+    "recallAgain": "Noch einmal",
+    "nextChapter": "Weiter: {{title}}",
+    "explored": "Abgeschlossen",
+    "loadFailed": "Das Kapitel konnte nicht geladen werden."
   }
 }

@@ -1,0 +1,134 @@
+import { type Page, expect, test } from '@playwright/test';
+
+const lectureId = 'lecture-1';
+const chapters = [
+  { id: 'c1', lectureId, order: 0, association: '12 Kreislauf' },
+  { id: 'c2', lectureId, order: 1, association: '' },
+];
+const questions = [
+  {
+    id: 'q1',
+    chapterId: 'c1',
+    question: '! Thrombose',
+    answer: '**Definition:** Blutgerinnsel\n\n**Ursache:** Stase',
+    order: 0,
+    isAnnotated: false,
+  },
+  {
+    id: 'q2',
+    chapterId: 'c1',
+    question: 'Virchow-Trias',
+    answer: 'Drei Faktoren',
+    order: 1,
+    isAnnotated: false,
+  },
+  {
+    id: 'q3',
+    chapterId: 'c2',
+    question: 'Embolie',
+    answer: '',
+    order: 0,
+    isAnnotated: false,
+  },
+];
+
+/** Mocks the API. Returns the input of every `updateQuestion` call. */
+async function mockApi(page: Page, status: 'off' | 'paused' | 'ready') {
+  const updates: unknown[] = [];
+  const lecture = { id: lectureId, title: 'Pathologie', description: 'A & B' };
+  await page.route('**/api/trpc/**', async (route) => {
+    const url = new URL(route.request().url());
+    const procedure = url.pathname.split('/').at(-1);
+    const input = JSON.parse(url.searchParams.get('input') ?? '{}');
+    const reply = (data: unknown) =>
+      route.fulfill({ json: { result: { data } } });
+    switch (procedure) {
+      case 'explorer.getStatus':
+        return reply(status);
+      case 'lectures.getLectures':
+        return reply([{ ...lecture, chapterCount: 2, questionCount: 3 }]);
+      case 'lectures.getLecture':
+        return reply(lecture);
+      case 'chapters.getChapters':
+        return reply(chapters);
+      case 'chapters.getDistinctAssociations':
+        return reply([]);
+      case 'questions.getFirstQuestionsByLecture':
+        return reply({ c1: questions[0], c2: questions[2] });
+      case 'questions.getQuestions':
+        return reply(questions.filter((q) => q.chapterId === input.chapterId));
+      case 'questions.updateQuestion':
+        updates.push(route.request().postDataJSON());
+        return reply(questions[0]);
+      default:
+        return route.abort();
+    }
+  });
+  return updates;
+}
+
+test('without a valid key there is no Explorer, and its links open Learn', async ({
+  page,
+}) => {
+  await mockApi(page, 'off');
+  await page.goto('/');
+  await expect(page.getByRole('button', { name: 'Learn' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Explore' })).toHaveCount(0);
+
+  await page.goto(`/#/explore/${lectureId}/c2?step=recall`);
+  await expect(page).toHaveURL(new RegExp(`#/learn/${lectureId}/c2$`));
+  await expect(page.getByRole('heading', { name: 'Embolie' })).toBeVisible();
+});
+
+test('leads through a chapter: discover, read, recall', async ({ page }) => {
+  const updates = await mockApi(page, 'paused');
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Explore' }).click();
+
+  await expect(
+    page.getByRole('heading', { level: 1, name: 'Thrombose', exact: true }),
+  ).toBeVisible();
+  await expect(page.getByText('Marked as important')).toBeVisible();
+
+  await page.getByRole('button', { name: 'Read exam knowledge' }).click();
+  await expect(page.getByRole('term').first()).toHaveText('Definition');
+  await expect(page.getByRole('definition').nth(1)).toHaveText('Stase');
+  await page.getByRole('button', { name: 'Next question' }).click();
+  await expect(page.getByText('Drei Faktoren')).toBeVisible();
+
+  await page.getByRole('button', { name: 'Recall now' }).click();
+  await expect(page).toHaveURL(/step=recall$/);
+  await expect(page.getByText('Blutgerinnsel')).toHaveCount(0);
+  await page.getByRole('button', { name: 'Reveal answer' }).click();
+  await expect(page.getByText('Blutgerinnsel')).toBeVisible();
+  await page.getByRole('button', { name: 'Review again' }).click();
+  await page.getByRole('button', { name: 'Reveal answer' }).click();
+  await page.getByRole('button', { name: 'Got it' }).click();
+  await expect(
+    page.getByRole('heading', { name: '1 of 2 marked for practice' }),
+  ).toBeVisible();
+  // "Got it" must not touch a flag the author may have set.
+  expect(updates).toEqual([{ id: 'q1', isAnnotated: true }]);
+
+  await page.getByRole('button', { name: 'Learning path' }).click();
+  const path = page.getByRole('dialog', { name: 'Learning path' });
+  await expect(path.getByLabel('Completed')).toHaveCount(1);
+  await path.getByRole('button', { name: /Embolie/ }).click();
+  await expect(path).toBeHidden();
+  await expect(
+    page.getByRole('heading', { level: 1, name: 'Embolie' }),
+  ).toBeVisible();
+
+  // A chapter without answers has nothing to recall and never counts as done.
+  await page.getByRole('button', { name: 'Recall', exact: true }).click();
+  await expect(
+    page.getByRole('heading', { name: 'Nothing to recall here yet' }),
+  ).toBeVisible();
+  await page.getByRole('button', { name: 'Learning path' }).click();
+  await expect(path.getByLabel('Completed')).toHaveCount(1);
+  await page.keyboard.press('Escape');
+  await expect(path).toBeHidden();
+
+  await page.keyboard.press('ArrowLeft');
+  await expect(page).toHaveURL(new RegExp(`#/explore/${lectureId}/c1$`));
+});

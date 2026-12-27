@@ -1,0 +1,18 @@
+/**
+ * Explorer bounded context — the guided way through one Chapter: discover it,
+ * read the exam content, recall it. The exam content always comes live from the
+ * Questions; Explorer only adds to it.
+ */
+
+/**
+ * - `off`: no API key, or the provider rejected it. Explorer does not exist for
+ *   the user.
+ * - `paused`: the key could not be checked right now. Explorer works, AI waits.
+ * - `ready`: the key is valid.
+ */
+export type ExplorerStatus = 'off' | 'paused' | 'ready';
+
+/** Access to the AI provider, which decides whether Explorer is offered. */
+export interface ExplorerAccess {
+  status(): ExplorerStatus;
+}
