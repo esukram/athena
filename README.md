@@ -114,7 +114,7 @@ docker exec athena node dist/import-drafts.js /tmp/intros.json
 
 ### Pictures
 
-When someone accepts an intro and the chapter has no picture yet, Athena looks for one. AI first checks whether an accepted picture of another chapter fits. If not, it describes a new one, has it painted and labels it. Someone then corrects the labels and accepts the picture, for each chapter separately. Accepting an intro again never starts another picture; a new one takes a click.
+When someone accepts an intro and the chapter has no picture yet, Athena looks for one. AI first checks whether an accepted picture of another chapter already shows this topic; a healthy organ is not enough for a disease. If not, it describes a new one, has it painted and labels it. Where a chapter compares two things, the picture shows both side by side. Someone then corrects the labels and accepts the picture, for each chapter separately. Accepting an intro again never starts another picture; a new one takes a click.
 
 Pictures are stored in the `explorer` folder next to the database, in Docker on the `/data` volume. Back up the whole folder, not only `athena.db`.
 
