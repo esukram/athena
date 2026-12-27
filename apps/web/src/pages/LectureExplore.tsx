@@ -89,7 +89,12 @@ const Explorer = ({
   useEffect(() => {
     const handleKeyDown = (event: KeyboardEvent) => {
       // The learning path is a dialog with a search field of its own.
-      if (isPathOpen || event.target instanceof HTMLInputElement) return;
+      if (
+        document.querySelector('dialog[open]') ||
+        event.target instanceof HTMLInputElement
+      ) {
+        return;
+      }
       const target =
         event.key === 'ArrowRight'
           ? next
@@ -100,7 +105,7 @@ const Explorer = ({
     };
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [isPathOpen, lectureId, navigate, next, previous]);
+  }, [lectureId, navigate, next, previous]);
 
   // Each step starts at its top, also when the last one was scrolled.
   const activeId = chapter?.id;
