@@ -8,7 +8,7 @@ export type AnswerLayout =
   { kind: 'markdown'; text: string } | { kind: 'facts'; facts: Fact[] };
 
 // The colon is required: "**Abduktion** und ..." is a sentence, not a label.
-const LABEL = /^\*\*([^*:]{2,40})(?::\*\*|\*\*:)\s*(.*)$/;
+const LABEL = /^\*\*([^*:]{2,40})(?::\*\*|\*\*:)(.*)$/;
 
 // Standing alone, a text can turn into other Markdown: "> 140 mm Hg" into a
 // quote without its sign, "[Na+]: 140" into nothing. So only plain beginnings.
@@ -27,9 +27,10 @@ export function layoutAnswer(answer: string): AnswerLayout {
 
   for (const line of answer.split('\n')) {
     const isBlank = !line.trim();
-    const [, label, text] = LABEL.exec(line) ?? [];
+    const [, label, rest] = LABEL.exec(line) ?? [];
     const last = facts.at(-1);
     if (label !== undefined) {
+      const text = rest.trimStart();
       if (text && !PLAIN_START.test(text)) return plain;
       facts.push({ label: label.trim(), text });
     } else if (last) {
