@@ -154,6 +154,31 @@ export function runMigrations(db: Database) {
         );
       `);
     },
+    // Migration 8: Explorer pictures. The image files live next to the database.
+    (db: Database) => {
+      db.exec(`
+        CREATE TABLE explorer_illustrations (
+          id TEXT PRIMARY KEY,
+          alt TEXT NOT NULL,
+          labels TEXT NOT NULL,
+          prompt TEXT NOT NULL,
+          isAccepted INTEGER NOT NULL
+        );
+        CREATE TABLE explorer_picture_proposals (
+          chapterId TEXT PRIMARY KEY,
+          dueAt INTEGER,
+          isNewWanted INTEGER NOT NULL,
+          plan TEXT,
+          isPainting INTEGER NOT NULL,
+          illustrationId TEXT,
+          error TEXT,
+          FOREIGN KEY (chapterId) REFERENCES chapters(id) ON DELETE CASCADE,
+          FOREIGN KEY (illustrationId) REFERENCES explorer_illustrations(id)
+        );
+        ALTER TABLE explorer_lessons
+          ADD COLUMN illustrationId TEXT REFERENCES explorer_illustrations(id);
+      `);
+    },
   ];
 
   for (let i = currentVersion; i < migrations.length; i++) {

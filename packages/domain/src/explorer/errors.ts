@@ -1,4 +1,8 @@
-import { ConflictError, ValidationError } from '../shared/errors.js';
+import {
+  ConflictError,
+  NotFoundError,
+  ValidationError,
+} from '../shared/errors.js';
 import type { GenerationFailure } from './types.js';
 
 /** The Questions changed after the author last saw them. */
@@ -12,6 +16,20 @@ export class LessonOutdatedError extends ConflictError {
 export class NothingToDraftError extends ValidationError {
   constructor(public readonly chapterId: string) {
     super(`The chapter has no answered question: ${chapterId}`);
+  }
+}
+
+/** The Chapter has no accepted lesson that could carry a picture. */
+export class LessonNotFoundError extends NotFoundError {
+  constructor(public readonly chapterId: string) {
+    super(`Lesson not found: ${chapterId}`);
+  }
+}
+
+/** The picture is not, or no longer, the one of this Chapter. */
+export class PictureNotFoundError extends NotFoundError {
+  constructor(public readonly illustrationId: string) {
+    super(`Picture not found: ${illustrationId}`);
   }
 }
 

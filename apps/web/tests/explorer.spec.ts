@@ -1,6 +1,11 @@
 import { type Page, expect, test } from '@playwright/test';
 
-import { type DraftView, sourceTextOf } from '@athena/domain/explorer';
+import {
+  type ChapterPictureView,
+  type DraftView,
+  type ExplorerLessonView,
+  sourceTextOf,
+} from '@athena/domain/explorer';
 
 const lectureId = 'lecture-1';
 const chapters = [
@@ -34,6 +39,11 @@ const questions = [
   },
 ];
 
+const PIXEL = Buffer.from(
+  'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==',
+  'base64',
+);
+
 /**
  * Mocks the API. The status changes with every request until the last one is
  * reached. Returns the input of every `updateQuestion` call.
@@ -45,7 +55,15 @@ async function mockApi(
   const updates: unknown[] = [];
   const cards = questions.map((question) => ({ ...question }));
   const drafts = new Map<string, DraftView>();
-  let lesson: { title: string; intro: string; isStale: boolean } | null = null;
+  let lesson: ExplorerLessonView | null = null;
+  const picture: ChapterPictureView = {
+    current: null,
+    proposal: null,
+    usedInChapters: 0,
+  };
+  await page.route('**/api/explorer/pictures/*', (route) =>
+    route.fulfill({ contentType: 'image/png', body: PIXEL }),
+  );
   const lecture = { id: lectureId, title: 'Pathologie', description: 'A & B' };
   await page.route('**/api/trpc/**', async (route) => {
     const url = new URL(route.request().url());
@@ -65,10 +83,23 @@ async function mockApi(
           draft: drafts.get(input.chapterId) ?? null,
           pauseReason: null,
         });
-      case 'explorer.listDrafts':
-        return reply(
-          [...drafts].map(([chapterId, { state }]) => ({ chapterId, state })),
-        );
+      case 'explorer.getReviewList':
+        return reply({
+          chapterIds: ['c1', 'c2'].filter((id) => {
+            const state = drafts.get(id)?.state;
+            return state === 'ready' || state === 'failed';
+          }),
+          nextDueAt: null,
+        });
+      case 'explorer.getPicture':
+        return reply({ ...picture, pauseReason: null });
+      case 'explorer.savePicture': {
+        const { illustrationId, alt, labels } = route.request().postDataJSON();
+        picture.current = { id: illustrationId, alt, labels };
+        picture.proposal = null;
+        lesson = lesson && { ...lesson, picture: picture.current };
+        return reply(null);
+      }
       case 'explorer.requestDraft':
         drafts.set(route.request().postDataJSON().chapterId, {
           state: 'waiting',
@@ -88,7 +119,7 @@ async function mockApi(
             },
           });
         }
-        lesson = { title, intro, isStale: false };
+        lesson = { title, intro, isStale: false, picture: picture.current };
         drafts.delete('c1');
         return reply(null);
       }
@@ -114,7 +145,7 @@ async function mockApi(
         return route.abort();
     }
   });
-  return { updates, cards, drafts };
+  return { updates, cards, drafts, picture };
 }
 
 test('without a valid key there is no Explorer, and its links open Learn', async ({
@@ -317,4 +348,52 @@ test('reviewing goes from one draft to the next', async ({ page }) => {
   await expect(page.getByLabel('Title')).toHaveValue('Embolie');
   await page.getByRole('button', { name: 'Skip' }).click();
   await expect(page).toHaveURL(new RegExp(`#/explore/${lectureId}/c2$`));
+});
+
+test('a picture is corrected and accepted, then explains its parts', async ({
+  page,
+}) => {
+  const { picture } = await mockApi(page, 'ready');
+  await page.goto(`/#/explore/${lectureId}/c1/edit`);
+  await page.getByLabel('Title').fill('Thrombose');
+  await page.getByLabel('Intro', { exact: true }).fill('Ein Thrombus.');
+  picture.proposal = {
+    state: 'ready',
+    error: null,
+    picture: {
+      id: 'p1',
+      alt: 'Eine Vene',
+      labels: [
+        { x: 40, y: 50, name: 'Thrombos', text: 'Das Gerinnsel.' },
+        { x: 80, y: 20, name: 'Falsch', text: '' },
+      ],
+    },
+  };
+  await page.getByRole('button', { name: 'Accept', exact: true }).click();
+  await expect(page.getByText('Ein Thrombus.')).toBeVisible();
+  // Accepting the text does not accept the picture.
+  await expect(page.getByRole('img', { name: 'Eine Vene' })).toHaveCount(0);
+
+  await page.getByRole('button', { name: 'Edit intro' }).click();
+  await page.getByLabel('Name of label 1').fill('Thrombus');
+  await page.getByRole('button', { name: 'Remove label 2' }).click();
+  const handle = page.getByRole('button', { name: 'Move label 1: Thrombus' });
+  await handle.press('ArrowRight');
+  const box = (await handle.boundingBox())!;
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2 + 60);
+  await page.mouse.up();
+  await page.getByRole('button', { name: 'Accept picture' }).click();
+
+  await expect(page.getByRole('img', { name: 'Eine Vene' })).toBeVisible();
+  const [label] = picture.current!.labels;
+  expect(label.name).toBe('Thrombus');
+  expect(label.x).toBeCloseTo(41, 0);
+  expect(label.y).toBeGreaterThan(55);
+
+  await page.getByRole('button', { name: 'Thrombus' }).click();
+  await expect(page.getByText('Das Gerinnsel.')).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(page.getByText('Das Gerinnsel.')).toHaveCount(0);
 });

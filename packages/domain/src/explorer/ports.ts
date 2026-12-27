@@ -1,5 +1,14 @@
 import type { Question } from '../curriculum/types.js';
-import type { DraftedText, ExplorerLesson, LessonDraft } from './types.js';
+import type {
+  DraftedText,
+  ExplorerLesson,
+  Illustration,
+  LessonDraft,
+  PaidWork,
+  PictureLabel,
+  PicturePlan,
+  PictureProposal,
+} from './types.js';
 
 export interface ExplorerLessonRepository {
   getByChapterId: (chapterId: string) => ExplorerLesson | undefined;
@@ -11,7 +20,6 @@ export interface ExplorerLessonRepository {
 
 export interface LessonDraftRepository {
   getByChapterId: (chapterId: string) => LessonDraft | undefined;
-  /** In the order of the Chapters. */
   getByLectureId: (lectureId: string) => LessonDraft[];
   /** The draft that has been due the longest at `now`. */
   getNextDue: (now: number) => LessonDraft | undefined;
@@ -19,15 +27,55 @@ export interface LessonDraftRepository {
   delete: (chapterId: string) => boolean;
 }
 
-/** Counts paid calls per day, so that a mistake cannot become expensive. */
+/** Counts paid work per day, so that a mistake cannot become expensive. */
 export interface GenerationBudget {
-  /** Takes one call from today's budget; false if it is used up. */
-  take: (kind: 'text') => boolean;
-  /** Gives a call back that the provider turned down without charging it. */
-  giveBack: (kind: 'text') => void;
+  /** Takes one piece of work from today's budget; false if it is used up. */
+  take: (kind: PaidWork) => boolean;
+  /** Gives it back if the provider turned it down without charging it. */
+  giveBack: (kind: PaidWork) => void;
 }
 
 /** Writes a draft from the Questions alone. Throws `GenerationError`. */
 export interface LessonDrafter {
   draft: (questions: readonly Question[]) => Promise<DraftedText>;
+}
+
+export interface IllustrationRepository {
+  getById: (id: string) => Illustration | undefined;
+  /** The pictures that may be proposed for further Chapters. */
+  getAccepted: () => Illustration[];
+  countLessons: (id: string) => number;
+  save: (illustration: Illustration) => void;
+  delete: (id: string) => boolean;
+}
+
+export interface PictureProposalRepository {
+  getByChapterId: (chapterId: string) => PictureProposal | undefined;
+  getByLectureId: (lectureId: string) => PictureProposal[];
+  getNextDue: (now: number) => PictureProposal | undefined;
+  getPainting: () => PictureProposal[];
+  save: (proposal: PictureProposal) => void;
+  delete: (chapterId: string) => boolean;
+}
+
+/** The image files of the illustrations, stored on the instance. */
+export interface PictureFiles {
+  save: (illustrationId: string, image: Uint8Array) => Promise<void>;
+  delete: (illustrationId: string) => Promise<void>;
+}
+
+/** All methods throw `GenerationError`. */
+export interface Illustrator {
+  /** Picks a fitting picture from the library, or describes a new one. */
+  plan: (
+    questions: readonly Question[],
+    library: readonly Illustration[],
+  ) => Promise<{ reuseId: string } | PicturePlan>;
+  /** Paints one object on a transparent background. */
+  paint: (prompt: string) => Promise<Uint8Array>;
+  /** Names what can be seen on the finished picture. */
+  label: (
+    questions: readonly Question[],
+    image: Uint8Array,
+  ) => Promise<PictureLabel[]>;
 }

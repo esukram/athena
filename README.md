@@ -103,7 +103,15 @@ AI can write a draft of a chapter's intro from the cards of that chapter, and no
 
 A draft is written when an author asks for one, and automatically ten minutes after the last change to the questions or answers of a chapter. Existing chapters are left alone until someone edits them. Marking, sorting, moving or tagging does not count as a change.
 
-Athena makes at most 50 text calls a day (UTC). Also set a monthly limit for the key at OpenAI.
+### Pictures
+
+When someone accepts an intro and the chapter has no picture yet, Athena looks for one. AI first checks whether an accepted picture of another chapter fits. If not, it describes a new one, has it painted and labels it. Someone then corrects the labels and accepts the picture, for each chapter separately. Accepting an intro again never starts another picture; a new one takes a click.
+
+Pictures are stored in the `explorer` folder next to the database, in Docker on the `/data` volume. Back up the whole folder, not only `athena.db`.
+
+### Costs
+
+Athena drafts at most 50 texts and paints at most 20 pictures a day (UTC). In December 2026, a text cost about 1 cent and a picture with its labels about 8 cents (USD). Also set a monthly limit for the key at OpenAI.
 
 ## **📄 License**
 

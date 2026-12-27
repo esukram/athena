@@ -19,7 +19,8 @@ import { LoadingState } from '../components/LoadingState';
 import { Button } from '../components/buttons/Button';
 import { DraftPanel } from '../components/explorer/DraftPanel';
 import { ExplorerGate } from '../components/explorer/ExplorerGate';
-import { useDraftsToReview } from '../hooks/useDraftsToReview';
+import { PictureSection } from '../components/explorer/PictureSection';
+import { useReviewList } from '../hooks/useReviewList';
 import { trpc } from '../utils/trpc';
 
 const TITLE_MAX = 80;
@@ -156,7 +157,7 @@ const LessonForm = ({
   const chapterUrl = `/explore/${lectureId}/${chapterId}`;
   const [searchParams] = useSearchParams();
   const isReview = searchParams.has('review');
-  const toReview = useDraftsToReview(lectureId);
+  const toReview = useReviewList(lectureId);
   const goOn = () => {
     const position = toReview.indexOf(chapterId);
     const next = [
@@ -172,12 +173,13 @@ const LessonForm = ({
   const refreshDraft = () =>
     Promise.all([
       utils.explorer.getDraft.invalidate({ chapterId }),
-      utils.explorer.listDrafts.invalidate({ lectureId }),
+      utils.explorer.getReviewList.invalidate({ lectureId }),
     ]);
   const finish = async () => {
     await Promise.all([
       utils.explorer.getLesson.invalidate({ chapterId }),
       utils.explorer.getLessonTitles.invalidate({ lectureId }),
+      utils.explorer.getPicture.invalidate({ chapterId }),
       refreshDraft(),
     ]);
     goOn();
@@ -380,6 +382,14 @@ const LessonForm = ({
             </div>
           </form>
         </div>
+
+        {lesson && (
+          <PictureSection
+            lectureId={lectureId}
+            chapterId={chapterId}
+            onAccepted={goOn}
+          />
+        )}
       </main>
     </div>
   );

@@ -13,17 +13,21 @@ import {
 import { type AppRouter, appRouter, createContext } from '@athena/api';
 import { scheduleDraft } from '@athena/domain';
 
-import { createDatabase } from './db.js';
+import { createDatabase, dataDir } from './db.js';
 import {
   createExplorerLessonRepository,
   createGenerationBudget,
+  createIllustrationRepository,
   createLessonDraftRepository,
+  createPictureProposalRepository,
 } from './explorer-repositories.js';
 import { createExplorerWorker } from './explorer-worker.js';
 import { waitForResponsesOnClose } from './graceful-close.js';
 import { runMigrations } from './migration.js';
 import { createOpenAiAccess } from './openai-access.js';
+import { createOpenAiIllustrator } from './openai-illustrator.js';
 import { createOpenAiLessonDrafter } from './openai-lesson-drafter.js';
+import { createPictureFiles, registerPictureRoute } from './picture-files.js';
 import {
   createChapterSearchQuery,
   createLectureOverviewQuery,
@@ -64,6 +68,9 @@ async function main() {
   const questionStatsQuery = createQuestionStatsQuery(db);
   const lessonRepository = createExplorerLessonRepository(db);
   const draftRepository = createLessonDraftRepository(db);
+  const illustrationRepository = createIllustrationRepository(db);
+  const proposalRepository = createPictureProposalRepository(db);
+  const pictureFiles = createPictureFiles(path.join(dataDir(), 'explorer'));
   const unitOfWork = createUnitOfWork(db);
   const explorerWorker = createExplorerWorker(
     explorerAccess,
@@ -72,8 +79,16 @@ async function main() {
       questionRepository,
       lessonRepository,
       draftRepository,
+      illustrationRepository,
+      proposalRepository,
+      pictureFiles,
       budget: createGenerationBudget(db),
       drafter: createOpenAiLessonDrafter(
+        explorerAccess,
+        server.log,
+        explorerStop.signal,
+      ),
+      illustrator: createOpenAiIllustrator(
         explorerAccess,
         server.log,
         explorerStop.signal,
@@ -107,6 +122,9 @@ async function main() {
         explorerAccess,
         lessonRepository,
         draftRepository,
+        illustrationRepository,
+        proposalRepository,
+        pictureFiles,
         explorerWorker,
       }),
       onError({ error, path, req }) {
@@ -117,6 +135,8 @@ async function main() {
       },
     } satisfies FastifyTRPCPluginOptions<AppRouter>['trpcOptions'],
   });
+
+  registerPictureRoute(server, pictureFiles, explorerAccess);
 
   const __filename = fileURLToPath(import.meta.url);
   const __dirname = path.dirname(__filename);

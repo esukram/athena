@@ -3,11 +3,17 @@ import { z } from 'zod';
 import { TRPCError } from '@trpc/server';
 
 import {
+  deleteLesson,
+  discardPicture,
+  getChapterPicture,
   getDraft,
   getLesson,
-  listDrafts,
+  getReviewList,
+  removePicture,
   requestDraft,
+  requestPicture,
   saveLesson,
+  savePicture,
 } from '@athena/domain';
 
 import { publicProcedure, router } from '../trpc.js';
@@ -46,14 +52,17 @@ export const explorerRouter = router({
         sourceText: z.string(),
       }),
     )
-    .mutation(({ ctx, input }) => saveLesson(ctx, input)),
+    .mutation(({ ctx, input }) => {
+      saveLesson(ctx, { ...input, now: Date.now() });
+      ctx.explorerWorker.wake();
+    }),
   getDraft: explorerProcedure.input(chapterInput).query(({ ctx, input }) => ({
     draft: getDraft(ctx, { ...input, now: Date.now() }),
-    pauseReason: ctx.explorerWorker.pauseReason(),
+    pauseReason: ctx.explorerWorker.pauseReason('text'),
   })),
-  listDrafts: explorerProcedure
+  getReviewList: explorerProcedure
     .input(lectureInput)
-    .query(({ ctx, input }) => listDrafts(ctx, { ...input, now: Date.now() })),
+    .query(({ ctx, input }) => getReviewList(ctx, input)),
   requestDraft: explorerProcedure
     .input(chapterInput)
     .mutation(({ ctx, input }) => {
@@ -65,5 +74,39 @@ export const explorerRouter = router({
     .mutation(({ ctx, input }) => ctx.draftRepository.delete(input.chapterId)),
   deleteLesson: explorerProcedure
     .input(chapterInput)
-    .mutation(({ ctx, input }) => ctx.lessonRepository.delete(input.chapterId)),
+    .mutation(({ ctx, input }) => deleteLesson(ctx, input)),
+  getPicture: explorerProcedure.input(chapterInput).query(({ ctx, input }) => ({
+    ...getChapterPicture(ctx, input),
+    pauseReason: ctx.explorerWorker.pauseReason('picture'),
+  })),
+  requestPicture: explorerProcedure
+    .input(chapterInput.extend({ isNewWanted: z.boolean() }))
+    .mutation(async ({ ctx, input }) => {
+      await requestPicture(ctx, { ...input, now: Date.now() });
+      ctx.explorerWorker.wake();
+    }),
+  discardPicture: explorerProcedure
+    .input(chapterInput)
+    .mutation(({ ctx, input }) => discardPicture(ctx, input)),
+  savePicture: explorerProcedure
+    .input(
+      chapterInput.extend({
+        illustrationId: z.string(),
+        alt: z.string().trim().min(1).max(300),
+        labels: z
+          .array(
+            z.object({
+              x: z.number().min(0).max(100),
+              y: z.number().min(0).max(100),
+              name: z.string().trim().min(1).max(40),
+              text: z.string().trim().max(300),
+            }),
+          )
+          .max(8),
+      }),
+    )
+    .mutation(({ ctx, input }) => savePicture(ctx, input)),
+  removePicture: explorerProcedure
+    .input(chapterInput)
+    .mutation(({ ctx, input }) => removePicture(ctx, input)),
 });

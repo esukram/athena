@@ -15,12 +15,13 @@ import { SpeechPlayButton } from '../components/SpeechPlayButton';
 import { Button } from '../components/buttons/Button';
 import { ExplorerAnswer } from '../components/explorer/ExplorerAnswer';
 import { ExplorerGate } from '../components/explorer/ExplorerGate';
+import { ExplorerPicture } from '../components/explorer/ExplorerPicture';
 import { ExplorerRecall } from '../components/explorer/ExplorerRecall';
 import { ExplorerSteps } from '../components/explorer/ExplorerSteps';
 import { LearningPath } from '../components/explorer/LearningPath';
 import { type ExplorerStep, parseStep } from '../components/explorer/steps';
-import { useDraftsToReview } from '../hooks/useDraftsToReview';
 import { useExploredChapters } from '../hooks/useExploredChapters';
+import { useReviewList } from '../hooks/useReviewList';
 import { trpc } from '../utils/trpc';
 
 /** `#/explore/:id/:chapterId?step=` */
@@ -39,7 +40,7 @@ const Explorer = () => {
   const step = parseStep(searchParams.get('step'));
   const [isPathOpen, setIsPathOpen] = useState(false);
   const { explored, markExplored } = useExploredChapters();
-  const toReview = useDraftsToReview(lectureId);
+  const toReview = useReviewList(lectureId);
 
   const lectureQuery = trpc.lectures.getLecture.useQuery({ id: lectureId });
   const chaptersQuery = trpc.chapters.getChapters.useQuery({ lectureId });
@@ -144,13 +145,15 @@ const Explorer = () => {
   const questions = questionsQuery.data ?? [];
   const answered = questions.filter((question) => question.answer.trim());
   const title = titleOf(chapter);
+  const picture = lessonQuery.data?.picture ?? null;
 
   return (
     <div className="flex min-h-dvh flex-col bg-background">
       <AppHeader back={{ to: '/', label: t('lectureTrain.backToLectures') }} />
       <main className="relative isolate flex flex-1 flex-col overflow-hidden">
+        {/* Without a picture, the first letter stands large in its place. */}
         <div className="explorer-backdrop" aria-hidden>
-          {title.charAt(0).toUpperCase()}
+          {!picture && title.charAt(0).toUpperCase()}
         </div>
 
         <div className="container mx-auto flex items-center justify-between gap-3 px-4 pt-5">
@@ -197,12 +200,22 @@ const Explorer = () => {
         >
           <div
             className={
-              step === 'discover' ? 'my-auto max-w-3xl' : 'w-full max-w-4xl'
+              step !== 'discover'
+                ? 'w-full max-w-4xl'
+                : picture
+                  ? 'my-auto grid items-center gap-x-10 gap-y-6 lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)]'
+                  : 'my-auto max-w-3xl'
             }
           >
+            {step === 'discover' && picture && (
+              <div className="lg:order-2">
+                <ExplorerPicture key={picture.id} picture={picture} />
+              </div>
+            )}
             {step === 'discover' && (
               <Discover
                 title={title}
+                isNarrow={picture !== null}
                 // An intro for cards that have changed since may be wrong.
                 intro={
                   lessonQuery.data && !lessonQuery.data.isStale
@@ -266,26 +279,30 @@ const Explorer = () => {
 
 const Discover = ({
   title,
+  isNarrow,
   intro,
   questions,
   onContinue,
 }: {
   title: string;
+  /** Shares the width with a picture. */
+  isNarrow: boolean;
   intro?: string;
   questions: Question[];
   onContinue: () => void;
 }) => {
   const { t } = useTranslation();
   // Many Chapters are named by a whole question: the longer, the smaller.
+  const longestWord = Math.max(...title.split(/[\s-]+/).map((w) => w.length));
   const size =
-    title.length <= 20
-      ? 'text-5xl sm:text-7xl lg:text-8xl'
+    title.length <= 20 && !(isNarrow && longestWord > 12)
+      ? 'text-5xl sm:text-7xl lg:text-7xl xl:text-8xl'
       : title.length <= 45
-        ? 'text-4xl sm:text-5xl lg:text-6xl'
-        : 'text-3xl sm:text-4xl lg:text-5xl';
+        ? 'text-4xl sm:text-5xl xl:text-6xl'
+        : 'text-3xl sm:text-4xl xl:text-5xl';
 
   return (
-    <>
+    <div className="min-w-0">
       <h1 className={`explorer-title ${size}`}>{title}</h1>
       {questions[0] && isImportant(questions[0].question) && (
         <p className="mt-4 text-sm font-semibold text-accent-soft-ink">
@@ -315,7 +332,7 @@ const Discover = ({
           />
         )}
       </div>
-    </>
+    </div>
   );
 };
 
