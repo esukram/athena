@@ -36,6 +36,8 @@ export function layoutAnswer(answer: string): AnswerLayout {
       // After a blank line, a filled fact is complete. What follows may belong
       // to the whole answer.
       if (afterBlank && !isBlank && last.text.trim()) return plain;
+      // Directly below its label this is text; alone, a link definition.
+      if (last.text === '' && line.trimStart().startsWith('[')) return plain;
       last.text += `\n${line}`;
     } else if (!isBlank) {
       return plain;

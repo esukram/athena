@@ -50,6 +50,7 @@ describe('layoutAnswer', () => {
       'a value that would become a link definition',
       '**Probe:** Serum\n**Wert:** [Na+]: 140',
     ],
+    ['the same on the next line', '**Probe:** Serum\n**Wert:**\n[Na+]: 140'],
     ['repeated labels', '**Ursache:** a\n**Ursache:** b'],
     ['a single label', '**Definition:** nur eine'],
     ['no labels', 'Nur Text'],
