@@ -12,6 +12,8 @@ import { ExplorerAnswer } from './ExplorerAnswer';
 
 interface ExplorerRecallProps {
   lectureId: string;
+  chapterId: string;
+  /** The answered Questions of the Chapter. */
   questions: Question[];
   /** Title of the next Chapter, if there is one. */
   nextTitle?: string;
@@ -28,6 +30,7 @@ interface ExplorerRecallProps {
  */
 export const ExplorerRecall = ({
   lectureId,
+  chapterId,
   questions,
   nextTitle,
   onNext,
@@ -40,24 +43,31 @@ export const ExplorerRecall = ({
   const [flaggedCount, setFlaggedCount] = useState(0);
   const utils = trpc.useUtils();
 
-  const answered = questions.filter((question) => question.answer.trim());
-  const question: Question | undefined = answered[index];
-
-  const advance = () => {
-    setIsRevealed(false);
-    setIndex(index + 1);
-    if (index + 1 === answered.length) onFinished();
-  };
+  const question: Question | undefined = questions[index];
 
   const annotate = trpc.questions.updateQuestion.useMutation({
     onSuccess: () => {
+      // Training orders its Chapters from the cache as soon as it opens, so
+      // mark this one right away instead of only invalidating.
+      utils.questions.getAnnotatedChapterIdsByLecture.setData(
+        { lectureId },
+        (ids) => ids && [...new Set([...ids, chapterId])],
+      );
       void utils.questions.getAnnotatedChapterIdsByLecture.invalidate({
         lectureId,
       });
+      void utils.questions.getQuestions.invalidate({ chapterId });
       setFlaggedCount(flaggedCount + 1);
       advance();
     },
   });
+
+  const advance = () => {
+    annotate.reset();
+    setIsRevealed(false);
+    setIndex(index + 1);
+    if (index + 1 === questions.length) onFinished();
+  };
 
   const nextButton = nextTitle !== undefined && (
     <Button size="lg" onClick={onNext} className="flex items-center gap-2">
@@ -68,7 +78,7 @@ export const ExplorerRecall = ({
     </Button>
   );
 
-  if (answered.length === 0) {
+  if (questions.length === 0) {
     return (
       <>
         <h2 className="explorer-heading">{t('explorer.nothingToRecall')}</h2>
@@ -85,7 +95,7 @@ export const ExplorerRecall = ({
           {flaggedCount > 0
             ? t('explorer.flagged', {
                 count: flaggedCount,
-                total: answered.length,
+                total: questions.length,
               })
             : t('explorer.allKnown')}
         </h2>
@@ -118,7 +128,7 @@ export const ExplorerRecall = ({
       <p className="mb-2 text-sm font-semibold text-ink-soft">
         {t('lectureTrain.questionProgress', {
           current: index + 1,
-          total: answered.length,
+          total: questions.length,
         })}
       </p>
       <h2 className="explorer-heading">{cardTitle(question.question)}</h2>

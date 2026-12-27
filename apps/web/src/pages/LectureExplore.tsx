@@ -29,9 +29,9 @@ import { trpc } from '../utils/trpc';
 /** `#/explore/:id/:chapterId?step=`. Without Explorer it is the Learn page. */
 export const LectureExplore = () => {
   const { id, chapterId } = useParams<{ id: string; chapterId?: string }>();
-  const status = useExplorerStatus();
+  const { status } = useExplorerStatus();
 
-  if (status === undefined) return <LoadingState />;
+  if (status === 'checking') return <LoadingState />;
   if (status === 'off') {
     return (
       <Navigate
@@ -155,6 +155,7 @@ const Explorer = ({
   }
 
   const questions = questionsQuery.data ?? [];
+  const answered = questions.filter((question) => question.answer.trim());
   const title = titleOf(chapter);
 
   return (
@@ -202,14 +203,18 @@ const Explorer = ({
             )}
             {step === 'read' && (
               <Read
+                // Editing the cards starts the step again.
+                key={questions.map((q) => q.id).join()}
                 questions={questions}
                 onContinue={() => goTo(chapter.id, 'recall')}
               />
             )}
             {step === 'recall' && (
               <ExplorerRecall
+                key={answered.map((q) => q.id).join()}
                 lectureId={lectureId}
-                questions={questions}
+                chapterId={chapter.id}
+                questions={answered}
                 nextTitle={next && titleOf(next)}
                 onNext={() => next && goTo(next.id)}
                 onRead={() => goTo(chapter.id, 'read')}

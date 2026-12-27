@@ -32,8 +32,14 @@ const questions = [
   },
 ];
 
-/** Mocks the API. Returns the input of every `updateQuestion` call. */
-async function mockApi(page: Page, status: 'off' | 'paused' | 'ready') {
+/**
+ * Mocks the API. The status changes with every request until the last one is
+ * reached. Returns the input of every `updateQuestion` call.
+ */
+async function mockApi(
+  page: Page,
+  ...statuses: ('checking' | 'off' | 'paused' | 'ready')[]
+) {
   const updates: unknown[] = [];
   const lecture = { id: lectureId, title: 'Pathologie', description: 'A & B' };
   await page.route('**/api/trpc/**', async (route) => {
@@ -44,7 +50,7 @@ async function mockApi(page: Page, status: 'off' | 'paused' | 'ready') {
       route.fulfill({ json: { result: { data } } });
     switch (procedure) {
       case 'explorer.getStatus':
-        return reply(status);
+        return reply(statuses.length > 1 ? statuses.shift() : statuses[0]);
       case 'lectures.getLectures':
         return reply([{ ...lecture, chapterCount: 2, questionCount: 3 }]);
       case 'lectures.getLecture':
@@ -78,6 +84,16 @@ test('without a valid key there is no Explorer, and its links open Learn', async
   await page.goto(`/#/explore/${lectureId}/c2?step=recall`);
   await expect(page).toHaveURL(new RegExp(`#/learn/${lectureId}/c2$`));
   await expect(page.getByRole('heading', { name: 'Embolie' })).toBeVisible();
+});
+
+test('a page opened while the server still checks its key gets Explorer', async ({
+  page,
+}) => {
+  await mockApi(page, 'checking', 'ready');
+  await page.goto(`/#/explore/${lectureId}/c2`);
+  await expect(
+    page.getByRole('heading', { level: 1, name: 'Embolie' }),
+  ).toBeVisible();
 });
 
 test('leads through a chapter: discover, read, recall', async ({ page }) => {

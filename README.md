@@ -95,7 +95,7 @@ At startup Athena looks up the two models it uses. This checks the key and costs
 | Model capabilities → Responses     | Write   |
 | Model capabilities → Images        | Request |
 
-If OpenAI cannot be reached, Explorer still works, only its AI pauses. Athena checks again after 30 seconds, then waits up to twice as long each time, at most 15 minutes. After changing a key, restart Athena.
+If OpenAI cannot be reached, Explorer still works, only its AI pauses. Athena checks again after about 30 seconds, then waits twice as long each time, up to 15 minutes, or as long as OpenAI asks. After changing a key, restart Athena.
 
 ## **📄 License**
 

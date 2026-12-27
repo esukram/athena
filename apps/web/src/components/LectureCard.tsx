@@ -15,8 +15,7 @@ export const LectureCard = ({ lecture }: { lecture: LectureListItem }) => {
   const { t } = useTranslation();
   const navigate = useNavigate();
   const utils = trpc.useUtils();
-  const explorerStatus = useExplorerStatus();
-  const hasExplorer = explorerStatus !== undefined && explorerStatus !== 'off';
+  const { isAvailable: hasExplorer } = useExplorerStatus();
 
   const deleteLecture = trpc.lectures.deleteLecture.useMutation({
     onSuccess: () => {

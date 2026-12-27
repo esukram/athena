@@ -5,12 +5,13 @@
  */
 
 /**
+ * - `checking`: the app has just started, the answer follows within seconds.
  * - `off`: no API key, or the provider rejected it. Explorer does not exist for
  *   the user.
  * - `paused`: the key could not be checked right now. Explorer works, AI waits.
  * - `ready`: the key is valid.
  */
-export type ExplorerStatus = 'off' | 'paused' | 'ready';
+export type ExplorerStatus = 'checking' | 'off' | 'paused' | 'ready';
 
 /** Access to the AI provider, which decides whether Explorer is offered. */
 export interface ExplorerAccess {

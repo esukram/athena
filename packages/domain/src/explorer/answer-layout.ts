@@ -10,7 +10,9 @@ export type AnswerLayout =
 // The colon is required: "**Abduktion** und ..." is a sentence, not a label.
 const LABEL = /^\*\*([^*:]{2,40})(?::\*\*|\*\*:)\s*(.*)$/;
 
-const letters = (s: string): string => s.replace(/[^\p{L}\p{N}]/gu, '');
+// Standing alone, such a text would no longer be read as plain text: "> 140 mm
+// Hg" would become a quote and lose its sign.
+const BLOCK_START = /^(?:[>#+*<|`~-]|\d{1,9}[.)])/;
 
 /**
  * Lays out an answer without changing a word of it. Answers written as
@@ -28,7 +30,8 @@ export function layoutAnswer(answer: string): AnswerLayout {
     const [, label, text] = LABEL.exec(line) ?? [];
     const last = facts.at(-1);
     if (label !== undefined) {
-      facts.push({ label: label.trim(), text: text ?? '' });
+      if (BLOCK_START.test(text)) return plain;
+      facts.push({ label: label.trim(), text });
     } else if (last) {
       // After a blank line, a filled fact is complete. What follows may belong
       // to the whole answer.
@@ -42,10 +45,7 @@ export function layoutAnswer(answer: string): AnswerLayout {
 
   const hasUniqueLabels =
     new Set(facts.map((fact) => fact.label)).size === facts.length;
-  const isComplete =
-    letters(facts.map((fact) => fact.label + fact.text).join('')) ===
-    letters(answer);
-  return facts.length >= 2 && hasUniqueLabels && isComplete
+  return facts.length >= 2 && hasUniqueLabels
     ? { kind: 'facts', facts }
     : plain;
 }

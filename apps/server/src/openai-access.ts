@@ -1,5 +1,5 @@
 import type { FastifyBaseLogger } from 'fastify';
-import fs from 'node:fs';
+import fs from 'node:fs/promises';
 
 import type { ExplorerAccess, ExplorerStatus } from '@athena/domain';
 
@@ -24,14 +24,14 @@ type Lookup =
       retryAfterMs?: number;
     };
 
-function readApiKey(log: Log): string | undefined {
+async function readApiKey(log: Log): Promise<string | undefined> {
   const key = process.env.OPENAI_API_KEY?.trim();
   if (key) return key;
 
   const file = process.env.OPENAI_API_KEY_FILE;
   if (!file) return undefined;
   try {
-    return fs.readFileSync(file, 'utf8').trim() || undefined;
+    return (await fs.readFile(file, 'utf8')).trim() || undefined;
   } catch (err) {
     log.warn({ err }, 'Failed to read OPENAI_API_KEY_FILE');
     return undefined;
@@ -90,22 +90,21 @@ async function lookUp(
   }
 }
 
-/** Doubles from 30 seconds to 15 minutes, with up to half of it random. */
+/** Doubles from 30 seconds to 15 minutes, plus up to half of it at random. */
 export function retryDelayMs(attempt: number, random = Math.random): number {
-  const delay = Math.min(FIRST_RETRY_MS * 2 ** attempt, MAX_RETRY_MS);
-  return delay / 2 + (delay / 2) * random();
+  const delay = FIRST_RETRY_MS * 2 ** attempt * (1 + random() / 2);
+  return Math.min(delay, MAX_RETRY_MS);
 }
 
 /**
  * Decides from the OpenAI API key whether Explorer is offered. `start` checks
- * the key and repeats the check while OpenAI cannot be reached. Until the first
- * answer Explorer is off, so that a rejected key never shows it.
+ * the key and repeats the check while OpenAI cannot be reached.
  */
 export function createOpenAiAccess(
   log: Log,
 ): ExplorerAccess & { start(): Promise<void>; stop(): void } {
   const stopped = new AbortController();
-  let status: ExplorerStatus = 'off';
+  let status: ExplorerStatus = 'checking';
   let attempt = 0;
   let timer: NodeJS.Timeout | undefined;
 
@@ -147,8 +146,9 @@ export function createOpenAiAccess(
   return {
     status: () => status,
     start: async () => {
-      const apiKey = readApiKey(log);
+      const apiKey = await readApiKey(log);
       if (!apiKey) {
+        status = 'off';
         log.info(
           'Explorer is off: no OpenAI API key. Set OPENAI_API_KEY or OPENAI_API_KEY_FILE to use it.',
         );

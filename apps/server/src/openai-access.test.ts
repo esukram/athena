@@ -66,7 +66,7 @@ describe('OpenAI access', () => {
     fetchMock.mockImplementation(() => answer(200));
 
     const started = access.start();
-    expect(access.status()).toBe('off');
+    expect(access.status()).toBe('checking');
     await started;
     fs.rmSync(dir, { recursive: true });
 
@@ -134,7 +134,7 @@ describe('OpenAI access', () => {
     expect(access.status()).toBe('paused');
 
     fetchMock.mockImplementation(() => answer(200));
-    await vi.advanceTimersByTimeAsync(30_000);
+    await vi.advanceTimersByTimeAsync(45_000);
     expect(access.status()).toBe('ready');
   });
 
@@ -143,7 +143,7 @@ describe('OpenAI access', () => {
     await access.start();
 
     fetchMock.mockImplementation(() => answer(401));
-    await vi.advanceTimersByTimeAsync(30_000);
+    await vi.advanceTimersByTimeAsync(45_000);
     expect(access.status()).toBe('off');
   });
 
@@ -165,11 +165,10 @@ describe('OpenAI access', () => {
 });
 
 describe('retryDelayMs', () => {
-  it('doubles from 30 seconds to at most 15 minutes, half of it random', () => {
-    const longest = [0, 1, 2, 3, 4, 5, 50].map((n) => retryDelayMs(n, () => 1));
-    expect(longest).toEqual(
-      [30, 60, 120, 240, 480, 900, 900].map((s) => s * 1000),
-    );
-    expect(retryDelayMs(0, () => 0)).toBe(15_000);
+  it('doubles from 30 seconds, adds up to half, and stops at 15 minutes', () => {
+    const seconds = (random: number) =>
+      [0, 1, 2, 3, 4, 5, 50].map((n) => retryDelayMs(n, () => random) / 1000);
+    expect(seconds(0)).toEqual([30, 60, 120, 240, 480, 900, 900]);
+    expect(seconds(1)).toEqual([45, 90, 180, 360, 720, 900, 900]);
   });
 });

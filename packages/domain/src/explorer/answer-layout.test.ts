@@ -11,7 +11,7 @@ describe('layoutAnswer', () => {
       '- Husten',
       '- Auswurf',
       '',
-      '**Grenzwert**: < 100/60 mm Hg',
+      '**Grenzwert**: mehr als 100/60 mm Hg',
     ].join('\n');
 
     expect(layoutAnswer(answer)).toEqual({
@@ -19,7 +19,7 @@ describe('layoutAnswer', () => {
       facts: [
         { label: 'Definition', text: 'Entzündung der Bronchien\n' },
         { label: 'Symptome', text: '\n- Husten\n- Auswurf\n' },
-        { label: 'Grenzwert', text: '< 100/60 mm Hg' },
+        { label: 'Grenzwert', text: 'mehr als 100/60 mm Hg' },
       ],
     });
   });
@@ -37,6 +37,14 @@ describe('layoutAnswer', () => {
     [
       'bold words inside a sentence',
       '**Abduktion** und\n**Adduktion** sind Bewegungen',
+    ],
+    [
+      'a sign that would become a quote',
+      '**Ursache:** a\n**Wert:** > 140 mm Hg',
+    ],
+    [
+      'a number that would become a list',
+      '**Ursprung:** 1. Rippe\n**Ansatz:** b',
     ],
     ['repeated labels', '**Ursache:** a\n**Ursache:** b'],
     ['a single label', '**Definition:** nur eine'],
