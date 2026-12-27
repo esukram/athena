@@ -244,6 +244,30 @@ describe('ExpandableButton', () => {
     },
   );
 
+  // The divider must contrast with the fill it sits on, so it is a tint of the
+  // variant's ink and never the accent fill color.
+  it.each([
+    ['primary', 'border-accent-ink/30'],
+    ['secondary', 'border-accent-soft-ink/25'],
+    ['ghost', 'border-border'],
+    ['danger', 'border-danger-ink/30'],
+  ] as const)(
+    'separates the %s halves with a tinted divider',
+    (variant, tint) => {
+      const actions = [{ label: 'Randomized', onClick: vi.fn() }];
+      render(
+        <ExpandableButton onClick={vi.fn()} actions={actions} variant={variant}>
+          Train
+        </ExpandableButton>,
+      );
+
+      expect(screen.getByTestId('expandable-button-dropdown')).toHaveClass(
+        'border-l-2',
+        tint,
+      );
+    },
+  );
+
   it('carries the elevation shadow on the split wrapper, not the inner button', () => {
     const actions = [{ label: 'Randomized', onClick: vi.fn() }];
     render(
