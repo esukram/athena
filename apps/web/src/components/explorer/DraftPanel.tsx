@@ -71,7 +71,9 @@ export const DraftPanel = ({
 
       {draft.state === 'scheduled' && (
         <>
-          <p className="text-sm">{t('lessonDraft.scheduled')}</p>
+          <p className="text-sm">
+            {t(canRequest ? 'lessonDraft.scheduled' : 'lessonDraft.noAnswers')}
+          </p>
           <div className="mt-3 flex flex-wrap gap-3">
             {request(t('lessonDraft.now'))}
             {discard(t('common.cancel'))}
