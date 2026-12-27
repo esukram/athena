@@ -3,11 +3,12 @@ import type { Question } from '../curriculum/types.js';
 /**
  * Formatting and line breaks differ between a card and a quote of it. Only
  * markers that come in pairs around words are removed: a star that stands for
- * itself, as in "2*3", is content.
+ * itself, as in "2*3", is content, or "23" would count as found.
  */
 const normalize = (text: string): string =>
   text
     .replace(/^\s*#{1,6}\s+/gm, '')
+    .replace(/(?<=\d)[*_]+(?=\d)/g, '×')
     .replace(/(\*\*|__)(?=\S)(.+?)(?<=\S)\1/g, '$2')
     .replace(
       /(?<![\p{L}\p{N}])([*_`])(?=\S)(.+?)(?<=\S)\1(?![\p{L}\p{N}])/gu,

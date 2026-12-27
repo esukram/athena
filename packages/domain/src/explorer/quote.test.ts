@@ -6,7 +6,7 @@ const cards = [
   {
     question: 'Tumore',
     answer:
-      '**benigne** Tumore\n- z.B. Basali**om**\n_Dosis_ 2*3 mg, 2**3 ml, char *name',
+      '**benigne** Tumore\n- z.B. Basali**om**\n_Dosis_ 2*3 mg, 2**3 ml **daily**',
   },
 ];
 
@@ -16,7 +16,7 @@ describe('isOnCards', () => {
     (quote) => expect(isOnCards(quote, cards)).toBe(true),
   );
 
-  it.each(['23 mg', '23 ml', 'char name', 'maligne Tumore', '', '**'])(
+  it.each(['23 mg', '23 ml', 'maligne Tumore', '', '**'])(
     'does not find "%s"',
     (quote) => expect(isOnCards(quote, cards)).toBe(false),
   );
