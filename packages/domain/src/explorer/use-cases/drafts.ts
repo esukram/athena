@@ -17,7 +17,8 @@ const SETTLE_MS = 10 * 60_000;
 
 const stateOf = (draft: LessonDraft, now: number): DraftView['state'] => {
   if (draft.dueAt === null) return draft.text ? 'ready' : 'failed';
-  return draft.dueAt > now ? 'scheduled' : 'waiting';
+  // Another attempt that waits a minute is still the same work.
+  return draft.dueAt > now && draft.attempts === 0 ? 'scheduled' : 'waiting';
 };
 
 export interface GetDraftDeps {
@@ -100,19 +101,22 @@ export interface ScheduleDraftDeps {
 /**
  * The exam content of a Chapter changed: draft it anew once it is at rest. An
  * earlier draft was written for other cards, so it goes. Without Explorer
- * nothing is recorded, or a key added later would set off a pile of old work.
+ * nothing is recorded and pending work for these cards is dropped, or a key
+ * added later would set it off.
  */
 export function scheduleDraft(
   { explorerAccess, draftRepository }: ScheduleDraftDeps,
   { chapterId, now }: { chapterId: string; now: number },
 ): void {
-  const status = explorerAccess.status();
-  if (status === 'off' || status === 'checking') return;
+  if (explorerAccess.status() === 'off') {
+    const pending = draftRepository.getByChapterId(chapterId);
+    if (pending && pending.dueAt !== null) draftRepository.delete(chapterId);
+    return;
+  }
   draftRepository.save({
     chapterId,
     dueAt: now + SETTLE_MS,
-    isRequested:
-      draftRepository.getByChapterId(chapterId)?.isRequested ?? false,
+    isRequested: false,
     attempts: 0,
     text: null,
     sourceText: null,

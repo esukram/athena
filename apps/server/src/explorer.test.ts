@@ -309,6 +309,15 @@ describe('Automatic drafts', () => {
     expect(await state()).toBe('scheduled');
   });
 
+  it('tries again after a minute, which is not a new schedule', async () => {
+    draft.mockRejectedValueOnce(new GenerationError('failed'));
+    await api.explorer.requestDraft({ chapterId });
+    await pass(0);
+    expect(await state()).toBe('waiting');
+    await pass(1);
+    expect(await state()).toBe('ready');
+  });
+
   it('is not set off by annotating, sorting, moving or saving the same', async () => {
     await api.questions.updateQuestion({ id: first.id, isAnnotated: true });
     await api.questions.updateQuestion({
@@ -327,16 +336,21 @@ describe('Automatic drafts', () => {
       ...lesson,
       sourceText: await cards(),
     });
+    await api.explorer.requestDraft({ chapterId });
+    await pass(0);
+    expect(draft).toHaveBeenCalledTimes(1);
+
     await api.questions.updateQuestion({ id: first.id, answer: 'b' });
     await api.questions.updateQuestion({ id: first.id, answer: 'a' });
     await pass(10);
     expect(await state()).toBeUndefined();
-    expect(draft).not.toHaveBeenCalled();
+    expect(draft).toHaveBeenCalledTimes(1);
   });
 
-  it('records nothing without a valid key', async () => {
-    status = 'off';
+  it('records nothing, and drops what was pending, without a valid key', async () => {
     await api.questions.updateQuestion({ id: first.id, answer: 'b' });
+    status = 'off';
+    await api.questions.updateQuestion({ id: first.id, answer: 'c' });
     status = 'ready';
     expect(await state()).toBeUndefined();
   });
