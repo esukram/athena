@@ -1,5 +1,7 @@
 import { z } from 'zod';
 
+import { createQuestion, deleteQuestion, updateQuestion } from '@athena/domain';
+
 import { publicProcedure, router } from '../trpc.js';
 
 export const questionsRouter = router({
@@ -35,7 +37,7 @@ export const questionsRouter = router({
       }),
     )
     .mutation(({ ctx, input }) => {
-      return ctx.questionRepository.create({ ...input, isAnnotated: false });
+      return createQuestion(ctx, { ...input, isAnnotated: false });
     }),
   updateQuestion: publicProcedure
     .input(
@@ -48,13 +50,12 @@ export const questionsRouter = router({
       }),
     )
     .mutation(({ ctx, input }) => {
-      const { id, ...data } = input;
-      return ctx.questionRepository.update(id, data);
+      return updateQuestion(ctx, input);
     }),
   deleteQuestion: publicProcedure
     .input(z.object({ id: z.string() }))
     .mutation(({ ctx, input }) => {
-      return ctx.questionRepository.delete(input.id);
+      return deleteQuestion(ctx, input);
     }),
   getQuestionCountsByLecture: publicProcedure
     .input(z.object({ lectureId: z.string() }))

@@ -48,12 +48,12 @@ export const explorerRouter = router({
     )
     .mutation(({ ctx, input }) => saveLesson(ctx, input)),
   getDraft: explorerProcedure.input(chapterInput).query(({ ctx, input }) => ({
-    draft: getDraft(ctx, input),
+    draft: getDraft(ctx, { ...input, now: Date.now() }),
     pauseReason: ctx.explorerWorker.pauseReason(),
   })),
   listDrafts: explorerProcedure
     .input(lectureInput)
-    .query(({ ctx, input }) => listDrafts(ctx, input)),
+    .query(({ ctx, input }) => listDrafts(ctx, { ...input, now: Date.now() })),
   requestDraft: explorerProcedure
     .input(chapterInput)
     .mutation(({ ctx, input }) => {

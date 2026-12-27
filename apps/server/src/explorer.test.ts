@@ -1,5 +1,5 @@
 import Database from 'better-sqlite3';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { type AppContext, appRouter } from '@athena/api';
 import {
@@ -7,6 +7,7 @@ import {
   GenerationError,
   type LessonDrafter,
   type Question,
+  scheduleDraft,
   sourceTextOf,
 } from '@athena/domain';
 
@@ -25,6 +26,7 @@ import {
 import { createUnitOfWork } from './unit-of-work.js';
 
 let status: ExplorerStatus;
+let worker: ReturnType<typeof createExplorerWorker>;
 let api: ReturnType<typeof appRouter.createCaller>;
 let chapterId: string;
 let lectureId: string;
@@ -50,15 +52,23 @@ beforeEach(async () => {
     unitOfWork: createUnitOfWork(db),
   };
   const explorerAccess = { status: () => status, recheck };
+  worker = createExplorerWorker(
+    explorerAccess,
+    { warn: vi.fn(), error: vi.fn() },
+    { ...deps, drafter: { draft }, budget: createGenerationBudget(db) },
+    new AbortController().signal,
+  );
   api = appRouter.createCaller({
     ...deps,
     explorerAccess,
-    explorerWorker: createExplorerWorker(
-      explorerAccess,
-      { warn: vi.fn(), error: vi.fn() },
-      { ...deps, drafter: { draft }, budget: createGenerationBudget(db) },
-      new AbortController().signal,
-    ),
+    contentListener: {
+      contentChanged: (id) =>
+        scheduleDraft(
+          { ...deps, explorerAccess },
+          { chapterId: id, now: Date.now() },
+        ),
+    },
+    explorerWorker: worker,
     lectureRepository: createLectureRepository(db),
   } as Partial<AppContext> as AppContext);
 
@@ -70,6 +80,8 @@ beforeEach(async () => {
     api.questions.createQuestion({ chapterId, question, answer: 'a', order });
   first = await add('Was?', 0);
   await add('Wie?', 1);
+  // Adding the cards has scheduled a draft; the tests start without one.
+  await api.explorer.discardDraft({ chapterId });
 });
 
 describe('Explorer lessons', () => {
@@ -176,7 +188,9 @@ describe('Explorer drafts', () => {
       },
     });
     // A passage that has gone from the cards no longer counts as found.
+    status = 'off'; // Otherwise the change would schedule a new draft.
     await api.questions.updateQuestion({ id: first.id, question: 'Wer?' });
+    status = 'ready';
     expect((await getDraft()).draft).toMatchObject({
       isStale: true,
       text: { sentences: [{ quote: null }, { quote: null }] },
@@ -254,5 +268,76 @@ describe('Explorer drafts', () => {
     );
     expect(draft).toHaveBeenCalledTimes(50);
     expect((await getDraft()).draft?.state).toBe('waiting');
+  });
+});
+
+describe('Automatic drafts', () => {
+  const MINUTE = 60_000;
+  const text = { title: 'T', sentences: [{ text: 'S', quote: 'Was?' }] };
+  const state = async () =>
+    (await api.explorer.getDraft({ chapterId })).draft?.state;
+  const pass = async (minutes: number) => {
+    await vi.advanceTimersByTimeAsync(minutes * MINUTE);
+    worker.wake();
+    await vi.advanceTimersByTimeAsync(1);
+  };
+
+  beforeEach(() => {
+    vi.useFakeTimers();
+    draft.mockResolvedValue(text);
+  });
+  afterEach(() => vi.useRealTimers());
+
+  it('writes one draft ten minutes after the last change', async () => {
+    await api.questions.updateQuestion({ id: first.id, answer: 'b' });
+    await pass(9);
+    await api.questions.createQuestion({
+      chapterId,
+      question: 'Neu?',
+      answer: 'c',
+      order: 2,
+    });
+    await pass(9);
+    expect(await state()).toBe('scheduled');
+    expect(draft).not.toHaveBeenCalled();
+
+    await pass(1);
+    expect(await state()).toBe('ready');
+    expect(draft).toHaveBeenCalledTimes(1);
+
+    await api.questions.deleteQuestion({ id: first.id });
+    expect(await state()).toBe('scheduled');
+  });
+
+  it('is not set off by annotating, sorting, moving or saving the same', async () => {
+    await api.questions.updateQuestion({ id: first.id, isAnnotated: true });
+    await api.questions.updateQuestion({
+      id: first.id,
+      question: 'Was?',
+      answer: 'a ',
+      order: 3,
+    });
+    await api.chapters.updateChapter({ id: chapterId, association: 'Tag' });
+    expect(await state()).toBeUndefined();
+  });
+
+  it('costs nothing when the cards are back to what was accepted', async () => {
+    await api.explorer.saveLesson({
+      chapterId,
+      ...lesson,
+      sourceText: await cards(),
+    });
+    await api.questions.updateQuestion({ id: first.id, answer: 'b' });
+    await api.questions.updateQuestion({ id: first.id, answer: 'a' });
+    await pass(10);
+    expect(await state()).toBeUndefined();
+    expect(draft).not.toHaveBeenCalled();
+  });
+
+  it('records nothing without a valid key', async () => {
+    status = 'off';
+    await api.questions.updateQuestion({ id: first.id, answer: 'b' });
+    status = 'ready';
+    expect(await state()).toBeUndefined();
   });
 });

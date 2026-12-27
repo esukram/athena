@@ -74,7 +74,8 @@ export interface LessonDraft {
 export type GenerationFailure = 'denied' | 'unavailable' | 'refused' | 'failed';
 
 export interface DraftView {
-  state: 'waiting' | 'ready' | 'failed';
+  /** `scheduled` is due later, `waiting` is due now. */
+  state: 'scheduled' | 'waiting' | 'ready' | 'failed';
   text: DraftedText | null;
   /** The Questions changed after the draft was written. */
   isStale: boolean;

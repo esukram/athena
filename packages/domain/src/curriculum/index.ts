@@ -1,5 +1,6 @@
 export type { Chapter, Lecture, LectureListItem, Question } from './types.js';
 export type {
+  ChapterContentListener,
   ChapterRepository,
   LectureRepository,
   QuestionRepository,

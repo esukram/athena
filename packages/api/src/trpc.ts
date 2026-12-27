@@ -3,6 +3,7 @@ import { ZodError } from 'zod';
 import { TRPCError, initTRPC } from '@trpc/server';
 
 import {
+  type ChapterContentListener,
   type ChapterRepository,
   type ChapterSearchQuery,
   ConflictError,
@@ -39,6 +40,7 @@ export interface AppContext {
   questionStatsQuery: QuestionStatsQuery;
   unitOfWork: UnitOfWork;
   speechService?: SpeechService;
+  contentListener: ChapterContentListener;
   explorerAccess: ExplorerAccess;
   explorerWorker: ExplorerWorker;
   lessonRepository: ExplorerLessonRepository;

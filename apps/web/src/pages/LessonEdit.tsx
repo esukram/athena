@@ -51,8 +51,11 @@ const LessonEditor = ({
   const draftQuery = trpc.explorer.getDraft.useQuery(
     { chapterId },
     {
-      refetchInterval: ({ state }) =>
-        state.data?.draft?.state === 'waiting' ? 2_000 : false,
+      refetchInterval: ({ state }) => {
+        const draftState = state.data?.draft?.state;
+        if (draftState === 'waiting') return 2_000;
+        return draftState === 'scheduled' ? 30_000 : false;
+      },
     },
   );
   const queries = [lessonQuery, questionsQuery, draftQuery];

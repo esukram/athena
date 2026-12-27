@@ -7,10 +7,18 @@ import { NothingToDraftError } from '../errors.js';
 import type { LessonDraftRepository } from '../ports.js';
 import { isOnCards } from '../quote.js';
 import { sourceTextOf } from '../source-text.js';
-import type { DraftView, LessonDraft } from '../types.js';
+import type { DraftView, ExplorerAccess, LessonDraft } from '../types.js';
 
-const stateOf = (draft: LessonDraft): DraftView['state'] =>
-  draft.dueAt !== null ? 'waiting' : draft.text ? 'ready' : 'failed';
+/**
+ * An editing session saves several times, and the first Questions of a new
+ * Chapter are not all of it. So a draft waits until the cards are at rest.
+ */
+const SETTLE_MS = 10 * 60_000;
+
+const stateOf = (draft: LessonDraft, now: number): DraftView['state'] => {
+  if (draft.dueAt === null) return draft.text ? 'ready' : 'failed';
+  return draft.dueAt > now ? 'scheduled' : 'waiting';
+};
 
 export interface GetDraftDeps {
   draftRepository: LessonDraftRepository;
@@ -19,14 +27,14 @@ export interface GetDraftDeps {
 
 export function getDraft(
   { draftRepository, questionRepository }: GetDraftDeps,
-  { chapterId }: { chapterId: string },
+  { chapterId, now }: { chapterId: string; now: number },
 ): DraftView | null {
   const draft = draftRepository.getByChapterId(chapterId);
   if (!draft) return null;
   const { text, sourceText, error } = draft;
   const questions = questionRepository.getByChapterId(chapterId);
   return {
-    state: stateOf(draft),
+    state: stateOf(draft, now),
     // The cards may have changed since: a passage must be there now.
     text: text && {
       ...text,
@@ -47,11 +55,12 @@ export interface ListDraftsDeps {
 /** All drafts of a Lecture; the `ready` and `failed` ones await the author. */
 export function listDrafts(
   { draftRepository }: ListDraftsDeps,
-  { lectureId }: { lectureId: string },
+  { lectureId, now }: { lectureId: string; now: number },
 ): { chapterId: string; state: DraftView['state'] }[] {
-  return draftRepository
-    .getByLectureId(lectureId)
-    .map((draft) => ({ chapterId: draft.chapterId, state: stateOf(draft) }));
+  return draftRepository.getByLectureId(lectureId).map((draft) => ({
+    chapterId: draft.chapterId,
+    state: stateOf(draft, now),
+  }));
 }
 
 export interface RequestDraftDeps {
@@ -76,6 +85,34 @@ export function requestDraft(
     chapterId,
     dueAt: now,
     isRequested: true,
+    attempts: 0,
+    text: null,
+    sourceText: null,
+    error: null,
+  });
+}
+
+export interface ScheduleDraftDeps {
+  explorerAccess: ExplorerAccess;
+  draftRepository: LessonDraftRepository;
+}
+
+/**
+ * The exam content of a Chapter changed: draft it anew once it is at rest. An
+ * earlier draft was written for other cards, so it goes. Without Explorer
+ * nothing is recorded, or a key added later would set off a pile of old work.
+ */
+export function scheduleDraft(
+  { explorerAccess, draftRepository }: ScheduleDraftDeps,
+  { chapterId, now }: { chapterId: string; now: number },
+): void {
+  const status = explorerAccess.status();
+  if (status === 'off' || status === 'checking') return;
+  draftRepository.save({
+    chapterId,
+    dueAt: now + SETTLE_MS,
+    isRequested:
+      draftRepository.getByChapterId(chapterId)?.isRequested ?? false,
     attempts: 0,
     text: null,
     sourceText: null,

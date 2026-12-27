@@ -34,6 +34,7 @@ export interface ChapterRepository {
 }
 
 export interface QuestionRepository {
+  getById: (id: string) => Question | undefined;
   getByChapterId: (chapterId: string) => Question[];
   getFirstByChapterId: (chapterId: string) => Question | undefined;
   create: (question: Omit<Question, 'id'>) => Question;
@@ -42,4 +43,9 @@ export interface QuestionRepository {
     question: Partial<Omit<Question, 'id'>>,
   ) => Question | undefined;
   delete: (id: string) => boolean;
+}
+
+/** Told, within the same unit of work, that a Chapter's exam content changed. */
+export interface ChapterContentListener {
+  contentChanged: (chapterId: string) => void;
 }
