@@ -121,14 +121,21 @@ export function useChapterEditor({
     return run;
   };
 
-  const refresh = (chapterId: string) =>
-    Promise.all([
+  const refresh = (chapterId: string) => {
+    // Explorer must not show or read out an intro for the old cards from its
+    // cache. The server's answer brings it back if it still fits.
+    utils.explorer.getLesson.setData(
+      { chapterId },
+      (lesson) => lesson && { ...lesson, isStale: true },
+    );
+    return Promise.all([
       utils.chapters.getChapters.invalidate({ lectureId }),
       utils.chapters.getDistinctAssociations.invalidate(),
       utils.questions.getQuestions.invalidate({ chapterId }),
       utils.explorer.getLesson.invalidate({ chapterId }),
       utils.questions.getFirstQuestionsByLecture.invalidate({ lectureId }),
     ]);
+  };
 
   /**
    * Writes the current draft: creates the Chapter if needed, then the Tag and

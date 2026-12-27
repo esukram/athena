@@ -205,7 +205,8 @@
     "remove": "Remove intro",
     "confirmRemove": "Do you really want to remove this intro?",
     "confirmDiscard": "You have unsaved changes. Discard them?",
-    "conflict": "The cards have just changed. Check your text once more, then accept it.",
-    "saveFailed": "Saving failed. Please try again."
+    "saveFailed": "Saving failed. Please try again.",
+    "cardsChanged": "The cards changed while you were writing. Check whether your text still fits.",
+    "cardsReviewed": "Checked"
   }
 }

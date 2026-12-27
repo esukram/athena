@@ -205,7 +205,8 @@
     "remove": "Einstieg entfernen",
     "confirmRemove": "Möchtest du diesen Einstieg wirklich entfernen?",
     "confirmDiscard": "Du hast ungespeicherte Änderungen. Verwerfen?",
-    "conflict": "Die Karten haben sich gerade geändert. Prüfe deinen Text noch einmal und übernimm ihn dann.",
-    "saveFailed": "Speichern fehlgeschlagen. Bitte erneut versuchen."
+    "saveFailed": "Speichern fehlgeschlagen. Bitte erneut versuchen.",
+    "cardsChanged": "Die Karten haben sich geändert, während du geschrieben hast. Prüfe, ob dein Text noch passt.",
+    "cardsReviewed": "Geprüft"
   }
 }

@@ -35,7 +35,8 @@ const LessonEditor = () => {
   const lessonQuery = trpc.explorer.getLesson.useQuery(input);
   const questionsQuery = trpc.questions.getQuestions.useQuery(input);
 
-  if (lessonQuery.isLoading || questionsQuery.isLoading) {
+  // The form starts from the server's answer, never from an older cached one.
+  if (!lessonQuery.isFetchedAfterMount || !questionsQuery.isFetchedAfterMount) {
     return <LoadingState />;
   }
   if (!questionsQuery.data || lessonQuery.data === undefined) {
@@ -52,6 +53,7 @@ const LessonEditor = () => {
   }
   return (
     <LessonForm
+      key={chapterId}
       lectureId={id!}
       chapterId={chapterId!}
       lesson={lessonQuery.data}
@@ -80,7 +82,12 @@ const LessonForm = ({
   const [intro, setIntro] = useState(lesson?.intro ?? '');
   const isDirty =
     title !== (lesson?.title ?? '') || intro !== (lesson?.intro ?? '');
-  const canSave = title.trim() !== '' && intro.trim() !== '';
+  // The cards can change while the author writes. What they accept must rest on
+  // the cards they have seen.
+  const sourceText = sourceTextOf(questions);
+  const [reviewedSource, setReviewedSource] = useState(sourceText);
+  const cardsChanged = sourceText !== reviewedSource;
+  const canSave = title.trim() !== '' && intro.trim() !== '' && !cardsChanged;
 
   const chapterUrl = `/explore/${lectureId}/${chapterId}`;
   const finish = async () => {
@@ -105,12 +112,7 @@ const LessonForm = ({
   const handleSubmit = (event: FormEvent) => {
     event.preventDefault();
     if (!canSave || isBusy) return;
-    save.mutate({
-      chapterId,
-      title,
-      intro,
-      sourceText: sourceTextOf(questions),
-    });
+    save.mutate({ chapterId, title, intro, sourceText: reviewedSource });
   };
 
   const field =
@@ -197,12 +199,29 @@ const LessonForm = ({
               </p>
             </div>
 
-            {(save.isError || remove.isError) && (
-              <p role="alert" className="text-sm font-medium text-error">
-                {save.error?.data?.code === 'CONFLICT'
-                  ? t('lessonEdit.conflict')
-                  : t('lessonEdit.saveFailed')}
-              </p>
+            {cardsChanged ? (
+              <div
+                role="alert"
+                className="rounded-lg bg-accent-soft px-4 py-3 text-sm font-medium text-accent-soft-ink"
+              >
+                <p>{t('lessonEdit.cardsChanged')}</p>
+                <Button
+                  size="sm"
+                  onClick={() => {
+                    setReviewedSource(sourceText);
+                    save.reset();
+                  }}
+                  className="mt-3"
+                >
+                  {t('lessonEdit.cardsReviewed')}
+                </Button>
+              </div>
+            ) : (
+              (save.isError || remove.isError) && (
+                <p role="alert" className="text-sm font-medium text-error">
+                  {t('lessonEdit.saveFailed')}
+                </p>
+              )
             )}
 
             <div className="flex flex-wrap gap-3">
