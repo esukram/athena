@@ -46,6 +46,10 @@ describe('layoutAnswer', () => {
       'a number that would become a list',
       '**Ursprung:** 1. Rippe\n**Ansatz:** b',
     ],
+    [
+      'a value that would become a link definition',
+      '**Probe:** Serum\n**Wert:** [Na+]: 140',
+    ],
     ['repeated labels', '**Ursache:** a\n**Ursache:** b'],
     ['a single label', '**Definition:** nur eine'],
     ['no labels', 'Nur Text'],

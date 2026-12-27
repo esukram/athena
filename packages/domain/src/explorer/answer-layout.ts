@@ -10,9 +10,9 @@ export type AnswerLayout =
 // The colon is required: "**Abduktion** und ..." is a sentence, not a label.
 const LABEL = /^\*\*([^*:]{2,40})(?::\*\*|\*\*:)\s*(.*)$/;
 
-// Standing alone, such a text would no longer be read as plain text: "> 140 mm
-// Hg" would become a quote and lose its sign.
-const BLOCK_START = /^(?:[>#+*<|`~-]|\d{1,9}[.)])/;
+// Standing alone, a text can turn into other Markdown: "> 140 mm Hg" into a
+// quote without its sign, "[Na+]: 140" into nothing. So only plain beginnings.
+const PLAIN_START = /^(?!\d{1,9}[.)])[\p{L}\p{N}("„]/u;
 
 /**
  * Lays out an answer without changing a word of it. Answers written as
@@ -30,7 +30,7 @@ export function layoutAnswer(answer: string): AnswerLayout {
     const [, label, text] = LABEL.exec(line) ?? [];
     const last = facts.at(-1);
     if (label !== undefined) {
-      if (BLOCK_START.test(text)) return plain;
+      if (text && !PLAIN_START.test(text)) return plain;
       facts.push({ label: label.trim(), text });
     } else if (last) {
       // After a blank line, a filled fact is complete. What follows may belong
