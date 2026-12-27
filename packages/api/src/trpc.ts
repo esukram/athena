@@ -8,8 +8,10 @@ import {
   ConflictError,
   type ExplorerAccess,
   type ExplorerLessonRepository,
+  type ExplorerWorker,
   type LectureOverviewQuery,
   type LectureRepository,
+  type LessonDraftRepository,
   NotFoundError,
   type QuestionRepository,
   type QuestionStatsQuery,
@@ -38,7 +40,9 @@ export interface AppContext {
   unitOfWork: UnitOfWork;
   speechService?: SpeechService;
   explorerAccess: ExplorerAccess;
+  explorerWorker: ExplorerWorker;
   lessonRepository: ExplorerLessonRepository;
+  draftRepository: LessonDraftRepository;
 }
 
 export const createContext = (deps: AppContext) => async () => {

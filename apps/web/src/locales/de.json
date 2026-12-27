@@ -188,7 +188,8 @@
     "nextChapter": "Weiter: {{title}}",
     "explored": "Abgeschlossen",
     "loadFailed": "Das Kapitel konnte nicht geladen werden.",
-    "listen": "Einstieg vorlesen"
+    "listen": "Einstieg vorlesen",
+    "toReview": "Zu prüfen ({{count}})"
   },
   "lessonEdit": {
     "back": "Zurück zum Kapitel",
@@ -207,6 +208,32 @@
     "confirmDiscard": "Du hast ungespeicherte Änderungen. Verwerfen?",
     "saveFailed": "Speichern fehlgeschlagen. Bitte erneut versuchen.",
     "cardsChanged": "Die Karten haben sich geändert, während du geschrieben hast. Prüfe, ob dein Text noch passt.",
-    "cardsReviewed": "Geprüft"
+    "cardsReviewed": "Geprüft",
+    "skip": "Überspringen",
+    "toReview_one": "Noch 1 Entwurf zu prüfen",
+    "toReview_other": "Noch {{count}} Entwürfe zu prüfen"
+  },
+  "lessonDraft": {
+    "title": "KI-Entwurf",
+    "request": "KI-Entwurf erstellen",
+    "requestHint": "Nutzt nur deine Karten. Lernende sehen ihn erst, wenn du ihn übernimmst.",
+    "waiting": {
+      "working": "Der Entwurf wird geschrieben …",
+      "daily-limit": "Das Tageslimit ist erreicht. Der Entwurf wird morgen geschrieben.",
+      "provider": "OpenAI ist gerade nicht verfügbar oder das Guthaben ist aufgebraucht. Athena versucht es weiter."
+    },
+    "failed": {
+      "denied": "Dem API-Schlüssel fehlt eine Berechtigung bei OpenAI. Er braucht Schreibzugriff auf „Responses“.",
+      "unavailable": "OpenAI ist gerade nicht verfügbar.",
+      "refused": "OpenAI hat diesen Inhalt abgelehnt.",
+      "failed": "Es ist kein brauchbarer Entwurf entstanden."
+    },
+    "stale": "Deine Karten haben sich seit diesem Entwurf geändert.",
+    "quoteFound": "Textstelle gefunden: „{{quote}}“",
+    "quoteMissing": "Keine Stelle auf deinen Karten gefunden. Bitte prüfen.",
+    "again": "Neu schreiben",
+    "discard": "Entwurf verwerfen",
+    "arrived": "Ein neuer Entwurf ist fertig. Dein eigener Text steht noch im Formular.",
+    "use": "Durch Entwurf ersetzen"
   }
 }

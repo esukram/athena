@@ -96,23 +96,34 @@ export function retryDelayMs(attempt: number, random = Math.random): number {
   return Math.min(delay, MAX_RETRY_MS);
 }
 
+export interface OpenAiAccess extends ExplorerAccess {
+  /** Set once the key has been read. */
+  apiKey(): string | undefined;
+  start(): Promise<void>;
+  /** Checks again now, after a call was turned down or got no answer. */
+  recheck(): Promise<void>;
+}
+
 /**
  * Decides from the OpenAI API key whether Explorer is offered. `start` checks
  * the key and repeats the check while OpenAI cannot be reached.
  */
 export function createOpenAiAccess(
   log: Log,
-): ExplorerAccess & { start(): Promise<void>; stop(): void } {
-  const stopped = new AbortController();
+  stopped: AbortSignal,
+): OpenAiAccess {
   let status: ExplorerStatus = 'checking';
+  let apiKey: string | undefined;
   let attempt = 0;
   let timer: NodeJS.Timeout | undefined;
+  stopped.addEventListener('abort', () => clearTimeout(timer));
 
   const check = async (key: string): Promise<void> => {
+    clearTimeout(timer);
     const lookups = await Promise.all(
-      [TEXT_MODEL, IMAGE_MODEL].map((m) => lookUp(m, key, stopped.signal)),
+      [TEXT_MODEL, IMAGE_MODEL].map((m) => lookUp(m, key, stopped)),
     );
-    if (stopped.signal.aborted) return;
+    if (stopped.aborted) return;
 
     const rejected = lookups.find((l) => l.result === 'rejected');
     if (rejected) {
@@ -136,7 +147,9 @@ export function createOpenAiAccess(
       return;
     }
 
+    if (status === 'ready') return;
     status = 'ready';
+    attempt = 0;
     log.info(
       { textModel: TEXT_MODEL, imageModel: IMAGE_MODEL },
       'Explorer is on: the OpenAI API key is valid',
@@ -145,8 +158,9 @@ export function createOpenAiAccess(
 
   return {
     status: () => status,
+    apiKey: () => apiKey,
     start: async () => {
-      const apiKey = await readApiKey(log);
+      apiKey = await readApiKey(log);
       if (!apiKey) {
         status = 'off';
         log.info(
@@ -156,9 +170,8 @@ export function createOpenAiAccess(
       }
       await check(apiKey);
     },
-    stop: () => {
-      clearTimeout(timer);
-      stopped.abort();
+    recheck: async () => {
+      if (apiKey) await check(apiKey);
     },
   };
 }

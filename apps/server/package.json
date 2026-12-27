@@ -10,14 +10,17 @@
     "test": "vitest run"
   },
   "dependencies": {
+    "@ai-sdk/openai": "4.0.145",
     "@athena/api": "workspace:*",
     "@athena/domain": "workspace:*",
     "@fastify/static": "^11.0.0",
     "@trpc/server": "^11.37.2",
+    "ai": "7.1.21",
     "better-sqlite3": "^13.2.0",
     "dotenv": "^18.0.10",
     "fastify": "^5.12.10",
-    "microsoft-cognitiveservices-speech-sdk": "^1.53.0"
+    "microsoft-cognitiveservices-speech-sdk": "^1.53.0",
+    "zod": "^4.6.7"
   },
   "devDependencies": {
     "@athena/eslint-config": "workspace:*",

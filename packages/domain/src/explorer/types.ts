@@ -33,3 +33,60 @@ export interface ExplorerLessonView {
   /** The Questions changed since. Learners must not see the intro. */
   isStale: boolean;
 }
+
+/** One sentence of a drafted intro and the words on the cards it rests on. */
+export interface DraftSentence {
+  text: string;
+  /** Verbatim from the cards, or null if no such passage was found. */
+  quote: string | null;
+}
+
+/** What the AI proposes. Learners never see it before an author accepts it. */
+export interface DraftedText {
+  title: string;
+  sentences: DraftSentence[];
+}
+
+/**
+ * The draft of one Chapter. It is due at `dueAt` until the worker has written
+ * or given up on it; then `dueAt` is null and `text` or `error` is set.
+ */
+export interface LessonDraft {
+  chapterId: string;
+  dueAt: number | null;
+  /** The author asked for it, so write it even if the lesson is up to date. */
+  isRequested: boolean;
+  attempts: number;
+  text: DraftedText | null;
+  /** The exam content the text was written from, see `sourceTextOf`. */
+  sourceText: string | null;
+  error: GenerationFailure | null;
+}
+
+/**
+ * Why the AI delivered nothing:
+ * - `denied`: the key lacks a permission.
+ * - `unavailable`: rate limit, no credit left, or the provider is down. Nothing
+ *   was produced or charged, so waiting is free.
+ * - `refused`: the provider's safety filter said no.
+ * - `failed`: anything else, such as a timeout or an unusable answer.
+ */
+export type GenerationFailure = 'denied' | 'unavailable' | 'refused' | 'failed';
+
+export interface DraftView {
+  state: 'waiting' | 'ready' | 'failed';
+  text: DraftedText | null;
+  /** The Questions changed after the draft was written. */
+  isStale: boolean;
+  error: GenerationFailure | null;
+}
+
+/** Why waiting work is not being done right now. */
+export type PauseReason = 'daily-limit' | 'provider';
+
+/** Does the paid work in the background, one job at a time. */
+export interface ExplorerWorker {
+  /** Something is due now; do not wait for the next look. */
+  wake(): void;
+  pauseReason(): PauseReason | null;
+}

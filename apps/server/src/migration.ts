@@ -133,6 +133,27 @@ export function runMigrations(db: Database) {
         )
       `);
     },
+    // Migration 7: Explorer drafts and the daily count of paid calls
+    (db: Database) => {
+      db.exec(`
+        CREATE TABLE explorer_drafts (
+          chapterId TEXT PRIMARY KEY,
+          dueAt INTEGER,
+          isRequested INTEGER NOT NULL,
+          attempts INTEGER NOT NULL,
+          text TEXT,
+          sourceText TEXT,
+          error TEXT,
+          FOREIGN KEY (chapterId) REFERENCES chapters(id) ON DELETE CASCADE
+        );
+        CREATE TABLE explorer_usage (
+          day TEXT NOT NULL,
+          kind TEXT NOT NULL,
+          calls INTEGER NOT NULL,
+          PRIMARY KEY (day, kind)
+        );
+      `);
+    },
   ];
 
   for (let i = currentVersion; i < migrations.length; i++) {

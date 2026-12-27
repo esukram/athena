@@ -97,6 +97,12 @@ At startup Athena looks up the two models it uses. This checks the key and costs
 
 If OpenAI cannot be reached, Explorer still works, only its AI pauses. Athena checks again after about 30 seconds, then waits twice as long each time, up to 15 minutes, or as long as OpenAI asks. After changing a key, restart Athena.
 
+### AI drafts
+
+In the editor for a chapter's intro, AI can write a draft from the cards of that chapter, and nothing else. It sends the questions and answers of the chapter to OpenAI. Learners see a draft only after someone has accepted it. Below each sentence stands the passage on the cards it rests on, or a warning if there is none. This shows that the passage exists, not that the sentence is right.
+
+Athena makes at most 50 text calls a day (UTC). Also set a monthly limit for the key at OpenAI.
+
 ## **📄 License**
 
 Distributed under the GNU Affero General Public License v3.0. See [LICENSE](LICENSE) for more information.

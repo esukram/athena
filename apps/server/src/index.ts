@@ -13,10 +13,16 @@ import {
 import { type AppRouter, appRouter, createContext } from '@athena/api';
 
 import { createDatabase } from './db.js';
-import { createExplorerLessonRepository } from './explorer-repositories.js';
+import {
+  createExplorerLessonRepository,
+  createGenerationBudget,
+  createLessonDraftRepository,
+} from './explorer-repositories.js';
+import { createExplorerWorker } from './explorer-worker.js';
 import { waitForResponsesOnClose } from './graceful-close.js';
 import { runMigrations } from './migration.js';
 import { createOpenAiAccess } from './openai-access.js';
+import { createOpenAiLessonDrafter } from './openai-lesson-drafter.js';
 import {
   createChapterSearchQuery,
   createLectureOverviewQuery,
@@ -40,7 +46,9 @@ const server = Fastify({
 });
 waitForResponsesOnClose(server, DRAIN_TIMEOUT_MS);
 
-const explorerAccess = createOpenAiAccess(server.log);
+// Ends Explorer's background work.
+const explorerStop = new AbortController();
+const explorerAccess = createOpenAiAccess(server.log, explorerStop.signal);
 
 async function main() {
   // Open the database and run migrations
@@ -54,7 +62,25 @@ async function main() {
   const chapterSearchQuery = createChapterSearchQuery(db);
   const questionStatsQuery = createQuestionStatsQuery(db);
   const lessonRepository = createExplorerLessonRepository(db);
+  const draftRepository = createLessonDraftRepository(db);
   const unitOfWork = createUnitOfWork(db);
+  const explorerWorker = createExplorerWorker(
+    explorerAccess,
+    server.log,
+    {
+      questionRepository,
+      lessonRepository,
+      draftRepository,
+      budget: createGenerationBudget(db),
+      drafter: createOpenAiLessonDrafter(
+        explorerAccess,
+        server.log,
+        explorerStop.signal,
+      ),
+      unitOfWork,
+    },
+    explorerStop.signal,
+  );
   const speechService = createConfiguredSpeechService();
 
   await server.register(fastifyTRPCPlugin, {
@@ -72,6 +98,8 @@ async function main() {
         speechService,
         explorerAccess,
         lessonRepository,
+        draftRepository,
+        explorerWorker,
       }),
       onError({ error, path, req }) {
         // Clients only get a generic message for these (see `errorFormatter`).
@@ -97,7 +125,7 @@ async function main() {
   console.log('Server running on http://localhost:4000');
 
   // In the background: the app must start with or without Explorer.
-  void explorerAccess.start();
+  void explorerAccess.start().then(() => explorerWorker.start());
 
   return db;
 }
@@ -111,7 +139,8 @@ async function shutdown(signal: NodeJS.Signals) {
 
   try {
     const db = await startup;
-    explorerAccess.stop();
+    // Before the database closes: background work must not write any more.
+    explorerStop.abort();
     await server.close();
     db.close();
     server.log.info('Shutdown complete');

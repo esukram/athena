@@ -96,6 +96,7 @@ concept enters the code, give it its glossary name rather than an improvised one
 | **Training session** | One pass through a Lecture's Chapters in the Training context, in regular (Annotated-first) or randomized order. Its position (Chapter, Question) lives in the URL; order is fixed for the session's lifetime. Randomized order is derived from a shuffle seed in the URL (`?seed=`), so reloads, Back/Forward and shared links keep it. | Code: `useTrainingSession`. |
 | **Explorer** | The guided way through one Chapter: discover, read (exam knowledge), recall. Its position lives in the URL (`#/explore/:lecture/:chapter?step=`). | Only offered with a valid OpenAI API key; without it, its links open Learn. |
 | **Lesson** | The title and intro an author accepted for one Chapter in Explorer, together with the Questions they were based on. It is **stale** once those Questions change; learners then no longer see the intro. | Code: `ExplorerLesson`, `sourceTextOf`. |
+| **Draft** | What the AI proposes as a lesson. It is written in the background, at most one at a time, and never shown to learners. An author accepts or discards it. | Code: `LessonDraft`, `writeDueDraft`; the worker and the OpenAI adapter live in `server`. |
 | **Chapter editor** | Editing one Chapter's Tag and Questions. Adding a Question auto-saves; Save writes the rest and closes. Writes run one at a time, and a Question keeps its identity before and after it is first saved. | Code: `useChapterEditor`. |
 
 ## **3. UI Design Guidelines**
