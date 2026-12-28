@@ -4,6 +4,8 @@ import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
 
 import { type FormEvent, useState } from 'react';
 
+import { useIsMutating } from '@tanstack/react-query';
+
 import type { Question } from '@athena/api';
 import {
   type DraftView,
@@ -152,7 +154,7 @@ const LessonForm = ({
     intro.length <= INTRO_MAX &&
     !cardsChanged;
 
-  const confirmLeave = useConfirmLeave(
+  const leaveFreely = useConfirmLeave(
     isDirty || isPictureDirty,
     t('lessonEdit.confirmDiscard'),
   );
@@ -177,16 +179,17 @@ const LessonForm = ({
       utils.explorer.getDraft.invalidate({ chapterId }),
       utils.explorer.getReviewList.invalidate({ lectureId }),
     ]);
-  const finish = async () => {
-    await Promise.all([
+  const leave = () => {
+    leaveFreely();
+    goOn();
+  };
+  const refresh = () =>
+    Promise.all([
       utils.explorer.getLesson.invalidate({ chapterId }),
       utils.explorer.getLessonTitles.invalidate({ lectureId }),
       utils.explorer.getPicture.invalidate({ chapterId }),
       refreshDraft(),
     ]);
-    if (isPictureDirty) setIsSaved(true);
-    else goOn();
-  };
   const requestDraft = trpc.explorer.requestDraft.useMutation({
     onSuccess: refreshDraft,
   });
@@ -194,7 +197,11 @@ const LessonForm = ({
     onSuccess: refreshDraft,
   });
   const save = trpc.explorer.saveLesson.useMutation({
-    onSuccess: finish,
+    onSuccess: async () => {
+      await refresh();
+      if (isPictureDirty) setIsSaved(true);
+      else leave();
+    },
     onError: (error) => {
       // Show the cards as they are now, and no accepted intro for the old ones.
       // What the author wrote stays.
@@ -209,9 +216,18 @@ const LessonForm = ({
       }
     },
   });
-  const remove = trpc.explorer.deleteLesson.useMutation({ onSuccess: finish });
+  const remove = trpc.explorer.deleteLesson.useMutation({
+    onSuccess: async () => {
+      await refresh();
+      leave();
+    },
+  });
   const mutations = [save, remove, requestDraft, discardDraft];
   const isBusy = mutations.some((mutation) => mutation.isPending);
+  // Saving ends with leaving the page, which can take seconds if a refetch
+  // fails. What is typed until then, in either form, would be lost.
+  // Only Explorer's own mutations: reading aloud is one, too, and can take long.
+  const isLocked = useIsMutating({ mutationKey: [['explorer']] }) > 0;
 
   const handleSubmit = (event: FormEvent) => {
     event.preventDefault();
@@ -223,9 +239,9 @@ const LessonForm = ({
     'w-full rounded-lg border border-border bg-bg px-4 py-3 text-ink';
 
   return (
-    <div className="min-h-screen bg-background" onClickCapture={confirmLeave}>
+    <div className="min-h-screen bg-background">
       <AppHeader back={{ to: chapterUrl, label: t('lessonEdit.back') }} />
-      <main className="container mx-auto px-4 py-8 md:py-10">
+      <main inert={isLocked} className="container mx-auto px-4 py-8 md:py-10">
         <h1 className="text-3xl md:text-4xl">{t('lessonEdit.title')}</h1>
         {isReview && toReview.length > 0 && (
           <p className="mt-2 text-sm font-semibold text-accent-soft-ink">
@@ -259,7 +275,18 @@ const LessonForm = ({
                     {cardTitle(question.question)}
                   </h3>
                   <div className="prose prose-sm dark:prose-invert max-w-none">
-                    <ReactMarkdown>{question.answer}</ReactMarkdown>
+                    <ReactMarkdown
+                      components={{
+                        // In a new tab, so that it never leaves this page.
+                        a: ({ href, children }) => (
+                          <a href={href} target="_blank" rel="noreferrer">
+                            {children}
+                          </a>
+                        ),
+                      }}
+                    >
+                      {question.answer}
+                    </ReactMarkdown>
                   </div>
                 </div>
               ))}
@@ -356,18 +383,7 @@ const LessonForm = ({
               <Button type="submit" size="lg" disabled={!canSave || isBusy}>
                 {t('lessonEdit.accept')}
               </Button>
-              <Button
-                variant="ghost"
-                size="lg"
-                onClick={() => {
-                  if (
-                    (!isDirty && !isPictureDirty) ||
-                    confirm(t('lessonEdit.confirmDiscard'))
-                  ) {
-                    goOn();
-                  }
-                }}
-              >
+              <Button variant="ghost" size="lg" onClick={goOn}>
                 {t(isReview ? 'lessonEdit.skip' : 'common.cancel')}
               </Button>
               {lesson && (
@@ -401,7 +417,8 @@ const LessonForm = ({
           <PictureSection
             lectureId={lectureId}
             chapterId={chapterId}
-            onAccepted={() => (isDirty ? setIsSaved(true) : goOn())}
+            isDirty={isPictureDirty}
+            onAccepted={() => (isDirty ? setIsSaved(true) : leave())}
             onDirtyChange={setIsPictureDirty}
           />
         )}

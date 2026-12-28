@@ -294,6 +294,19 @@ describe('Explorer drafts', () => {
     });
   });
 
+  it('does not hold up a picture while texts have to wait', async () => {
+    draft.mockRejectedValue(new GenerationError('unavailable'));
+    illustrator.plan.mockRejectedValue(new GenerationError('refused'));
+    await api.explorer.requestDraft({ chapterId });
+    await vi.waitFor(() => expect(recheck).toHaveBeenCalled());
+    await new Promise(setImmediate);
+
+    const sourceText = await cards();
+    await api.explorer.saveLesson({ chapterId, ...lesson, sourceText });
+
+    await vi.waitFor(() => expect(illustrator.plan).toHaveBeenCalled());
+  });
+
   it('stops at the daily limit', async () => {
     draft.mockResolvedValue(text);
     for (let i = 0; i < 50; i++) {

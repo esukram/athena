@@ -9,9 +9,10 @@ import { PictureForm } from './PictureForm';
 interface PictureSectionProps {
   lectureId: string;
   chapterId: string;
+  /** There are corrections that have not been saved. */
+  isDirty: boolean;
   /** The picture of the Chapter was accepted. */
   onAccepted: () => void;
-  /** Whether there are corrections that have not been saved. */
   onDirtyChange: (isDirty: boolean) => void;
 }
 
@@ -19,6 +20,7 @@ interface PictureSectionProps {
 export const PictureSection = ({
   lectureId,
   chapterId,
+  isDirty,
   onAccepted,
   onDirtyChange,
 }: PictureSectionProps) => {
@@ -54,12 +56,15 @@ export const PictureSection = ({
   if (!isLoaded || !query.data) return null;
   const { current, proposal, pauseReason, usedInChapters } = query.data;
 
+  const unlessUnsaved = (action: () => void) => () => {
+    if (!isDirty || confirm(t('lessonEdit.confirmDiscard'))) action();
+  };
   const requestButton = (label: string, isNewWanted: boolean) => (
     <Button
       variant="secondary"
       size="lg"
       disabled={isBusy}
-      onClick={() => request.mutate({ chapterId, isNewWanted })}
+      onClick={unlessUnsaved(() => request.mutate({ chapterId, isNewWanted }))}
       className="flex items-center gap-2"
     >
       <ImagePlus size={17} />
@@ -71,7 +76,7 @@ export const PictureSection = ({
       variant="ghost"
       size="lg"
       disabled={isBusy}
-      onClick={() => discard.mutate({ chapterId })}
+      onClick={unlessUnsaved(() => discard.mutate({ chapterId }))}
     >
       {label}
     </Button>
@@ -162,7 +167,7 @@ export const PictureSection = ({
               variant="ghost"
               size="lg"
               disabled={isBusy}
-              onClick={() => remove.mutate({ chapterId })}
+              onClick={unlessUnsaved(() => remove.mutate({ chapterId }))}
             >
               {t('pictureEdit.remove')}
             </Button>

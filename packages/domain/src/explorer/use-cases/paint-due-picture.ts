@@ -90,7 +90,7 @@ export async function paintDuePicture(
         : new GenerationError('failed', undefined, { cause });
     if (error.reason === 'unavailable') {
       deps.budget.giveBack('picture');
-      update({ isPainting: false });
+      update({ isPainting: false, dueAt: now() });
     } else {
       update({ dueAt: null, isPainting: false, error: error.reason });
     }

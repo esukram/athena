@@ -24,7 +24,8 @@ export function useExploredChapters() {
   );
 
   const markExplored = (chapterId: string) => {
-    const next = new Set([...explored, chapterId]);
+    // Another tab may have added marks since.
+    const next = new Set([...explored, ...read(), chapterId]);
     setExplored(next);
     try {
       localStorage.setItem(STORAGE_KEY, JSON.stringify([...next]));

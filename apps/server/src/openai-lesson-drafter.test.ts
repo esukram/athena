@@ -85,13 +85,17 @@ describe('OpenAI lesson drafter', () => {
     },
   );
 
-  it('reports unavailable when OpenAI cannot be reached', async () => {
+  it.each([
+    ['unavailable', 'ENOTFOUND', 'OpenAI cannot be reached'],
+    // It may have been charged, so it must not be repeated for free.
+    ['failed', 'UND_ERR_SOCKET', 'the connection breaks while OpenAI works'],
+  ])('reports %s (%s) when %s', async (reason, code) => {
     fetchMock.mockRejectedValue(
-      Object.assign(new TypeError('fetch failed'), { cause: new Error('DNS') }),
+      Object.assign(new TypeError('fetch failed'), {
+        cause: Object.assign(new Error('x'), { code }),
+      }),
     );
-    await expect(drafter.draft(questions)).rejects.toMatchObject({
-      reason: 'unavailable',
-    });
+    await expect(drafter.draft(questions)).rejects.toMatchObject({ reason });
   });
 
   it('reports refused when the answer was filtered, although it is empty', async () => {

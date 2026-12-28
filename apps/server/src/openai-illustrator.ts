@@ -1,4 +1,4 @@
-import { APICallError, Output, generateImage, generateText } from 'ai';
+import { Output, generateImage, generateText } from 'ai';
 import type { FastifyBaseLogger } from 'fastify';
 import { z } from 'zod';
 
@@ -48,16 +48,8 @@ const labelSchema = z.object({
 
 const clamp = (value: number) => Math.min(100, Math.max(0, value));
 
-/**
- * Without a status the connection broke, maybe after the work was begun and
- * charged. So that is not a case for quietly trying again.
- */
 const fail = (cause: unknown): never => {
-  const isBroken =
-    APICallError.isInstance(cause) && cause.statusCode === undefined;
-  throw isBroken
-    ? new GenerationError('failed', undefined, { cause })
-    : toGenerationError(cause);
+  throw toGenerationError(cause);
 };
 
 export function createOpenAiIllustrator(
@@ -132,7 +124,7 @@ export function createOpenAiIllustrator(
       const reuseId = plan.reuseId.trim();
       if (library.some((picture) => picture.id === reuseId)) return { reuseId };
       const prompt = plan.prompt.trim();
-      const alt = plan.alt.trim();
+      const alt = plan.alt.trim().slice(0, 300);
       if (!prompt || !alt) throw new GenerationError('failed');
       return { prompt, alt };
     },

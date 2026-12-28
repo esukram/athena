@@ -114,7 +114,8 @@ const Explorer = () => {
     ...(chapter ? [questionsQuery, lessonQuery] : []),
   ];
   if (queries.some((query) => query.isLoading)) return <LoadingState />;
-  if (queries.some((query) => query.isError)) {
+  // A failed refetch keeps what is on the page.
+  if (queries.some((query) => query.isLoadingError)) {
     return (
       <ErrorState
         message={t('explorer.loadFailed')}
