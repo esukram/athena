@@ -111,4 +111,58 @@ describe('EditChapterModal', () => {
     // Deleting must not toggle the question as well.
     expect(screen.getByDisplayValue('Second')).toBeInTheDocument();
   });
+
+  it.each([
+    { deleted: 'Second', focused: /Third/ },
+    { deleted: 'Third', focused: /Second/ },
+  ])(
+    'moves the focus to a neighbour after deleting $deleted with the keyboard',
+    async ({ deleted, focused }) => {
+      const user = userEvent.setup();
+      const chapter = {
+        id: 'chapter-1',
+        lectureId: 'lecture-1',
+        association: '',
+        order: 0,
+      };
+      const { Wrapper } = createTrpcTestWrapper({
+        chapters: { getChapters: () => [chapter] },
+        questions: {
+          getQuestions: () =>
+            ['First', 'Second', 'Third'].map((question, order) => ({
+              id: question,
+              chapterId: chapter.id,
+              question,
+              answer: '',
+              order,
+              isAnnotated: false,
+            })),
+          deleteQuestion: () => true,
+        },
+      });
+      function Editor() {
+        const { edit, openExisting } = useChapterEditor({
+          lectureId: 'lecture-1',
+        });
+        return (
+          <>
+            <button onClick={() => openExisting(chapter)}>Open</button>
+            {edit && <EditChapterModal edit={edit} />}
+          </>
+        );
+      }
+      render(<Editor />, { wrapper: Wrapper });
+      fireEvent.click(screen.getByText('Open'));
+
+      const expand = await screen.findByRole('button', {
+        name: new RegExp(deleted),
+      });
+      expand.focus();
+      await user.tab();
+      await user.keyboard('{Enter}');
+
+      expect(expand).not.toBeInTheDocument();
+      expect(screen.getByRole('button', { name: focused })).toHaveFocus();
+    },
+  );
 });

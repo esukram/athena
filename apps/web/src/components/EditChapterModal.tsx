@@ -39,6 +39,14 @@ export const EditChapterModal = ({
     const key = edit.addQuestion();
     if (key) setExpandedKey(key);
   };
+  const expandButtonsRef = useRef(new Map<string, HTMLButtonElement>());
+  const handleDeleteQuestion = (index: number) => {
+    // The focused delete button disappears with its Question, so move the
+    // focus to a neighbour first.
+    const neighbour = questions[index + 1] ?? questions[index - 1];
+    expandButtonsRef.current.get(neighbour.key)?.focus();
+    edit.deleteQuestion(questions[index].key);
+  };
 
   const [showSuggestions, setShowSuggestions] = useState(false);
   const [highlightedIndex, setHighlightedIndex] = useState(-1);
@@ -258,6 +266,14 @@ export const EditChapterModal = ({
                     <div className="relative flex items-center gap-2 p-4 bg-bg-tint hover:bg-surface-2 transition-colors">
                       {/* after: makes the whole header, chevron included, expand on click */}
                       <button
+                        ref={(button) => {
+                          if (!button) return;
+                          const buttons = expandButtonsRef.current;
+                          buttons.set(eq.key, button);
+                          return () => {
+                            buttons.delete(eq.key);
+                          };
+                        }}
                         type="button"
                         onClick={() =>
                           setExpandedKey(isExpanded ? null : eq.key)
@@ -275,7 +291,7 @@ export const EditChapterModal = ({
                       {questions.length > 1 && (
                         <button
                           type="button"
-                          onClick={() => edit.deleteQuestion(eq.key)}
+                          onClick={() => handleDeleteQuestion(index)}
                           // The running save would not delete it any more.
                           disabled={isSaving}
                           className="relative grid size-11 place-items-center -my-2.5 text-red-500 hover:bg-red-50 disabled:opacity-50 rounded transition-colors"
