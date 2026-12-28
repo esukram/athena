@@ -177,6 +177,21 @@ test.describe('Lecture Train', () => {
     await page.goBack();
     await expect(page).toHaveURL(new RegExp(`/train/${lectureId}/c1/q1$`));
 
+    // Back right after a step, before the next card: the buttons still work.
+    await expect(page.getByText('Question 1 of 2')).toBeVisible();
+    await page.getByRole('button', { name: 'Next' }).evaluate(
+      (button: HTMLButtonElement) =>
+        new Promise<void>((resolve) => {
+          window.addEventListener('popstate', () => resolve(), { once: true });
+          button.click();
+          window.history.back();
+        }),
+    );
+    await expect(page.getByText('Question 1 of 2')).toBeVisible();
+    await page.getByRole('button', { name: 'Next' }).click();
+    await expect(page).toHaveURL(new RegExp(`/train/${lectureId}/c1/q2$`));
+    await page.goBack();
+
     // The same goes for Space (Shift+Space scrolls up): only plain Space flips
     // the card. The click takes the focus off the buttons, which need Space.
     await page.getByText('Question 1 of 2').click();

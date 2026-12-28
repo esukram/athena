@@ -348,10 +348,16 @@ export function useTrainingSession({
   // The card stays until the navigation has rendered, so the second click of a
   // double click still reaches it: it must neither add another history entry
   // nor save the flag again. Reset instead of comparing keys, because Back
-  // returns to an entry with the same key.
+  // returns to an entry with the same key. Back can also overtake the step:
+  // then the key never changes, and only `popstate` tells.
   const isSteppingRef = useRef(false);
   useEffect(() => {
-    isSteppingRef.current = false;
+    const release = () => {
+      isSteppingRef.current = false;
+    };
+    release();
+    window.addEventListener('popstate', release);
+    return () => window.removeEventListener('popstate', release);
   }, [location.key]);
 
   /** `goTo` for leaving the current card, at most once until that rendered. */
