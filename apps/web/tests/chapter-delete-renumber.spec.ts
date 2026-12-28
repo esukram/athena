@@ -147,13 +147,6 @@ test.describe('Chapter Delete Renumber', () => {
       await route.fulfill({ json: { result: { data: questions } } });
     });
 
-    await page.route(
-      '**/api/trpc/questions.getAnnotatedChapterIds*',
-      async (route) => {
-        await route.fulfill({ json: { result: { data: [] } } });
-      },
-    );
-
     await page.goto(`/#/learn/${lectureId}`);
 
     // Verify chapters display with sequential numbers despite gapped orders

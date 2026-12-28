@@ -1,4 +1,5 @@
 import {
+  type InitialEntry,
   MemoryRouter,
   Route,
   Routes,
@@ -93,11 +94,15 @@ function createBackend(annotated: string[] = []) {
         Object.fromEntries(
           chaptersOf(lectureId).map((c) => [c.id, questionsOf(c.id)[0]]),
         ),
-      getAnnotatedChapterIdsByLecture: vi.fn(
-        ({ lectureId }: { lectureId: string }) =>
+      getAnnotatedQuestionsByLecture: vi.fn(
+        ({
+          lectureId,
+        }: {
+          lectureId: string;
+        }): Question[] | Promise<Question[]> =>
           chaptersOf(lectureId)
-            .filter((c) => questionsOf(c.id).some((q) => q.isAnnotated))
-            .map((c) => c.id),
+            .flatMap((c) => questionsOf(c.id))
+            .filter((q) => q.isAnnotated),
       ),
       getQuestionCountsByLecture: ({ lectureId }: { lectureId: string }) =>
         chaptersOf(lectureId).reduce(
@@ -108,24 +113,35 @@ function createBackend(annotated: string[] = []) {
         Object.fromEntries(
           chaptersOf(lectureId).map((c) => [c.id, questionsOf(c.id).length]),
         ),
-      updateQuestion: vi.fn((input: { id: string; isAnnotated?: boolean }) => {
-        const target = questions.find((q) => q.id === input.id)!;
-        target.isAnnotated = input.isAnnotated ?? target.isAnnotated;
-        return target;
-      }),
+      updateQuestion: vi.fn(
+        (input: {
+          id: string;
+          isAnnotated?: boolean;
+        }): Question | Promise<Question> => {
+          const target = questions.find((q) => q.id === input.id)!;
+          target.isAnnotated = input.isAnnotated ?? target.isAnnotated;
+          return target;
+        },
+      ),
     },
   };
   return { ...handlers, questionsOf };
 }
 
 function renderSession(
-  url: string,
+  url: InitialEntry,
   {
     backend = createBackend(),
     mode = 'regular',
-  }: { backend?: ReturnType<typeof createBackend>; mode?: TrainingMode } = {},
+    client = createTrpcTestWrapper(backend),
+  }: {
+    backend?: ReturnType<typeof createBackend>;
+    mode?: TrainingMode;
+    /** Pass one to several renders to share the cache between them. */
+    client?: ReturnType<typeof createTrpcTestWrapper>;
+  } = {},
 ) {
-  const { Wrapper, queryClient } = createTrpcTestWrapper(backend);
+  const { Wrapper, queryClient } = client;
   const wrapper = ({ children }: { children: ReactNode }) => (
     <Wrapper>
       <MemoryRouter initialEntries={[url]}>
@@ -160,6 +176,7 @@ function renderSession(
         session,
         path: location.pathname,
         search: location.search,
+        location,
         navigate: useNavigate(),
       };
     },
@@ -182,14 +199,18 @@ afterEach(() => {
 
 describe('useTrainingSession', () => {
   describe('ordering', () => {
-    it('puts Annotated Chapters first in regular mode', async () => {
-      const { result } = renderSession('/train/l1', {
+    it('keeps the natural order in regular mode, whatever is Annotated', async () => {
+      const { result } = renderSession('/train/l1/c1', {
         backend: createBackend(['q3b']),
       });
 
+      await waitForQuestion(result, 'q1a');
       await waitFor(() =>
-        expect(chapterIds(result)).toEqual(['c3', 'c1', 'c2']),
+        expect(result.current.session.annotatedChapterIds).toEqual(
+          new Set(['c3']),
+        ),
       );
+      expect(chapterIds(result)).toEqual(['c1', 'c2', 'c3']);
     });
 
     it('shuffles the Chapters by the seed in randomized mode', async () => {
@@ -200,22 +221,6 @@ describe('useTrainingSession', () => {
       await waitFor(() =>
         expect(chapterIds(result)).toEqual(['c2', 'c3', 'c1']),
       );
-    });
-
-    it('keeps the order when Annotations change mid-session', async () => {
-      const { result, backend } = renderSession('/train/l1/c2');
-      await waitForQuestion(result, 'q2a');
-      expect(chapterIds(result)).toEqual(['c1', 'c2', 'c3']);
-
-      act(() => result.current.session.toggleAnnotated());
-
-      await waitFor(() =>
-        expect(result.current.session.annotatedChapterIds.has('c2')).toBe(true),
-      );
-      expect(
-        backend.questions.getAnnotatedChapterIdsByLecture,
-      ).toHaveBeenCalledTimes(2);
-      expect(chapterIds(result)).toEqual(['c1', 'c2', 'c3']);
     });
 
     it('orders again for another Lecture', async () => {
@@ -548,6 +553,325 @@ describe('useTrainingSession', () => {
     });
   });
 
+  describe('Review', () => {
+    it('holds only the Annotated Questions of the Lecture', async () => {
+      const { result } = renderSession('/train/l1/review', {
+        backend: createBackend(['q3b', 'q1b']),
+      });
+
+      await waitForQuestion(result, 'q1b');
+      const { session } = result.current;
+      expect(session.questions.map((q) => q.id)).toEqual(['q1b', 'q3b']);
+      expect(session.chapter?.id).toBe('c1');
+      expect(session.isFirst).toBe(true);
+      expect(session.progress).toEqual({ position: 1, total: 2 });
+
+      act(() => result.current.session.next());
+
+      expect(result.current.path).toBe('/train/l1/review/q3b');
+      await waitForQuestion(result, 'q3b');
+      expect(result.current.session.chapter?.id).toBe('c3');
+    });
+
+    it('"Mastered" clears the flag, but the round keeps the card', async () => {
+      const { result, backend } = renderSession('/train/l1/review', {
+        backend: createBackend(['q1a', 'q2a']),
+      });
+      await waitForQuestion(result, 'q1a');
+
+      act(() => result.current.session.mastered());
+
+      await waitForQuestion(result, 'q2a');
+      await waitFor(() =>
+        expect(result.current.session.annotatedCount).toBe(1),
+      );
+      expect(backend.questions.updateQuestion).toHaveBeenCalledExactlyOnceWith({
+        id: 'q1a',
+        isAnnotated: false,
+      });
+      act(() => result.current.session.previous());
+      await waitForQuestion(result, 'q1a');
+      expect(result.current.session.question?.isAnnotated).toBe(false);
+    });
+
+    it('opens first, then goes on with the first Chapter', async () => {
+      const { result } = renderSession('/train/l1', {
+        backend: createBackend(['q1b', 'q2a']),
+      });
+      await waitForQuestion(result, 'q1b');
+      expect(result.current.path).toBe('/train/l1/review');
+      expect(result.current.session.canGoBack).toBe(false);
+
+      act(() => result.current.session.mastered());
+      await waitForQuestion(result, 'q2a');
+      act(() => result.current.session.next());
+      await waitForQuestion(result, 'q1a');
+      expect(result.current.path).toBe('/train/l1/c1');
+
+      // Another round holds what is still flagged.
+      act(() => result.current.session.startReview());
+      await waitForQuestion(result, 'q2a');
+      expect(result.current.session.questions).toHaveLength(1);
+    });
+
+    it('"Review again" brings the card back at the end of the round', async () => {
+      const { result } = renderSession('/train/l1/review', {
+        backend: createBackend(['q1a', 'q2a']),
+      });
+      await waitForQuestion(result, 'q1a');
+
+      act(() => result.current.session.reviewAgain());
+      await waitForQuestion(result, 'q2a');
+      expect(result.current.session.progress).toEqual({
+        position: 1,
+        total: 2,
+      });
+
+      // Back shows the card that was there, not the one that took its place.
+      act(() => result.current.navigate(-1));
+      await waitForQuestion(result, 'q1a');
+      act(() => result.current.navigate(1));
+      await waitForQuestion(result, 'q2a');
+
+      act(() => result.current.session.next());
+      await waitForQuestion(result, 'q1a');
+      expect(result.current.path).toBe('/train/l1/review/q1a');
+
+      // The last card comes back right away, as a new card.
+      const { cardKey } = result.current.session;
+      act(() => result.current.session.reviewAgain());
+      expect(result.current.session.question?.id).toBe('q1a');
+      expect(result.current.session.cardKey).not.toBe(cardKey);
+
+      act(() => result.current.session.next());
+      expect(result.current.path).toBe('/train/l1/c1');
+    });
+
+    it('goes through all other cards again after Back to one that was put back', async () => {
+      const { result } = renderSession('/train/l1/review', {
+        backend: createBackend(['q1a', 'q1b', 'q2a']),
+      });
+      await waitForQuestion(result, 'q1a');
+      act(() => result.current.session.reviewAgain());
+      await waitForQuestion(result, 'q1b');
+
+      act(() => result.current.navigate(-1));
+      await waitForQuestion(result, 'q1a');
+      act(() => result.current.session.next());
+
+      await waitForQuestion(result, 'q1b');
+    });
+
+    it('sends a rating while the list is still refreshing', async () => {
+      const backend = createBackend(['q1a', 'q1b', 'q2a']);
+      const { result } = renderSession('/train/l1/review', { backend });
+      await waitForQuestion(result, 'q1a');
+      backend.questions.getAnnotatedQuestionsByLecture.mockReturnValue(
+        deferred<Question[]>().promise,
+      );
+
+      act(() => result.current.session.mastered());
+      await waitForQuestion(result, 'q1b');
+      act(() => result.current.session.mastered());
+
+      await waitFor(() =>
+        expect(backend.questions.updateQuestion).toHaveBeenCalledTimes(2),
+      );
+    });
+
+    it('waits for a rating that was given on another page', async () => {
+      const backend = createBackend(['q1a', 'q2a']);
+      const client = createTrpcTestWrapper(backend);
+      const first = renderSession('/train/l1/review', { backend, client });
+      await waitForQuestion(first.result, 'q1a');
+      const arrived = deferred<void>();
+      const save = backend.questions.updateQuestion.getMockImplementation()!;
+      backend.questions.updateQuestion.mockImplementation((input) =>
+        arrived.promise.then(() => save(input)),
+      );
+      act(() => first.result.current.session.mastered());
+      first.unmount();
+
+      const { result } = renderSession('/train/l1/review', { backend, client });
+      await act(() => new Promise((resolve) => setTimeout(resolve, 20)));
+      expect(result.current.session.status).toBe('loading');
+      arrived.resolve();
+
+      await waitForQuestion(result, 'q2a');
+      expect(result.current.session.questions).toHaveLength(1);
+    });
+
+    it('reports a rating that could not be saved', async () => {
+      const backend = createBackend(['q1a', 'q2a']);
+      backend.questions.updateQuestion.mockImplementationOnce(() => {
+        throw new Error('offline');
+      });
+      const { result } = renderSession('/train/l1/review', { backend });
+      await waitForQuestion(result, 'q1a');
+
+      act(() => result.current.session.mastered());
+
+      await waitFor(() => expect(result.current.session.saveFailed).toBe(true));
+      expect(result.current.session.annotatedCount).toBe(2);
+    });
+
+    it('shows a text that was corrected during the round', async () => {
+      const backend = createBackend(['q1a']);
+      const { result, queryClient } = renderSession('/train/l1/review', {
+        backend,
+      });
+      await waitForQuestion(result, 'q1a');
+
+      backend.questionsOf('c1')[0].answer = 'Corrected';
+      await act(() => queryClient.invalidateQueries());
+
+      await waitFor(() =>
+        expect(result.current.session.question?.answer).toBe('Corrected'),
+      );
+
+      // Also once the live list no longer holds the card.
+      act(() => result.current.session.toggleAnnotated());
+      await waitFor(() =>
+        expect(result.current.session.question?.isAnnotated).toBe(false),
+      );
+      expect(result.current.session.question?.answer).toBe('Corrected');
+    });
+
+    it('starts a new round when training is opened again in the same tab', async () => {
+      const { result } = renderSession('/train/l1', {
+        backend: createBackend(['q1b']),
+      });
+      await waitForQuestion(result, 'q1b');
+      act(() => result.current.session.mastered());
+      await waitForQuestion(result, 'q1a');
+      act(() => result.current.session.toggleAnnotated());
+      await waitFor(() =>
+        expect(result.current.session.question?.isAnnotated).toBe(true),
+      );
+
+      act(() => result.current.navigate('/train/l1'));
+
+      await waitFor(() => expect(result.current.path).toBe('/train/l1/review'));
+      await waitForQuestion(result, 'q1a');
+    });
+
+    it('does not pull in a learner who flags the very first card', async () => {
+      const { result } = renderSession('/train/l1');
+      await waitForQuestion(result, 'q1a');
+      expect(result.current.path).toBe('/train/l1/c1');
+
+      act(() => result.current.session.toggleAnnotated());
+
+      await waitFor(() =>
+        expect(result.current.session.annotatedCount).toBe(1),
+      );
+      expect(result.current.path).toBe('/train/l1/c1');
+    });
+
+    it('falls back to the first Chapter when the list cannot be loaded', async () => {
+      const backend = createBackend(['q2a']);
+      backend.questions.getAnnotatedQuestionsByLecture.mockImplementation(
+        () => {
+          throw new Error('offline');
+        },
+      );
+      const { result } = renderSession('/train/l1', { backend });
+      await waitForQuestion(result, 'q1a');
+      // Unknown, which is not the same as nothing.
+      expect(result.current.session.annotatedCount).toBeUndefined();
+
+      // The Review offers a retry.
+      act(() => result.current.session.startReview());
+      expect(result.current.session.status).toBe('error');
+      backend.questions.getAnnotatedQuestionsByLecture.mockImplementation(() =>
+        backend.questionsOf('c2'),
+      );
+      act(() => result.current.session.retry());
+      await waitForQuestion(result, 'q2a');
+    });
+
+    it('waits for a flag written while the list was still loading', async () => {
+      const backend = createBackend();
+      const outdated = deferred<Question[]>();
+      backend.questions.getAnnotatedQuestionsByLecture.mockReturnValueOnce(
+        outdated.promise,
+      );
+      const { result } = renderSession('/train/l1/c1/q1a', { backend });
+      await waitForQuestion(result, 'q1a');
+
+      act(() => result.current.session.toggleAnnotated());
+      act(() => result.current.session.startReview());
+      // Read before the write, but delivered only after it was confirmed.
+      await act(() => new Promise((resolve) => setTimeout(resolve, 20)));
+      outdated.resolve([]);
+
+      await waitForQuestion(result, 'q1a');
+      expect(result.current.path).toBe('/train/l1/review');
+    });
+
+    it('shuffles the round by the seed', async () => {
+      const { result } = renderSession('/train-random/l1/review?seed=7', {
+        mode: 'randomized',
+        backend: createBackend(['q1a', 'q1b', 'q2a']),
+      });
+
+      await waitFor(() =>
+        expect(result.current.session.questions.map((q) => q.id)).toEqual([
+          'q1b',
+          'q2a',
+          'q1a',
+        ]),
+      );
+    });
+
+    it('keeps the shuffled order of the remaining cards after a reload', async () => {
+      const backend = createBackend(['q1a', 'q1b', 'q2a']);
+      const options = { mode: 'randomized', backend } as const;
+      const before = renderSession('/train-random/l1/review?seed=10', options);
+      await waitForQuestion(before.result, 'q1a');
+      act(() => before.result.current.session.mastered());
+      await waitForQuestion(before.result, 'q2a');
+      await waitFor(() =>
+        expect(before.result.current.session.annotatedCount).toBe(2),
+      );
+      before.unmount();
+
+      // The browser keeps the history entry with its state.
+      const { result } = renderSession(before.result.current.location, options);
+
+      await waitForQuestion(result, 'q2a');
+      expect(result.current.session.questions.map((q) => q.id)).toEqual([
+        'q2a',
+        'q1b',
+      ]);
+    });
+
+    it('is empty when nothing is flagged', async () => {
+      const { result } = renderSession('/train/l1/review');
+      await waitFor(() => expect(result.current.session.status).toBe('empty'));
+    });
+
+    it.each(['q1a', '__last__'])(
+      'reports %s, which is not flagged, as not found',
+      async (id) => {
+        const { result } = renderSession('/train/l1/c1/q1b', {
+          backend: createBackend(['q2a']),
+        });
+        await waitForQuestion(result, 'q1b');
+        act(() => result.current.navigate(`/train/l1/review/${id}`));
+        await waitFor(() =>
+          expect(result.current.session.status).toBe('not-found'),
+        );
+
+        act(() => result.current.session.goToCanonical());
+        await waitForQuestion(result, 'q2a');
+        // The dead link is gone from the history.
+        act(() => result.current.navigate(-1));
+        expect(result.current.path).toBe('/train/l1/c1/q1b');
+      },
+    );
+  });
+
   describe('status', () => {
     it('is loading, not empty, while a Chapter loads', async () => {
       const questions = deferred<Question[]>();
@@ -795,9 +1119,8 @@ describe('useTrainingSession', () => {
 
       act(() => result.current.session.goToCanonical());
 
-      // The first Chapter in session order: Annotated c3 comes first.
-      expect(result.current.path).toBe('/train/l1/c3');
-      await waitForQuestion(result, 'q3a');
+      expect(result.current.path).toBe('/train/l1/c1');
+      await waitForQuestion(result, 'q1a');
     });
 
     it('reports an unknown Question and goes to its Chapter', async () => {

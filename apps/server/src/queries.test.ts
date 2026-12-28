@@ -205,13 +205,22 @@ describe('createQuestionStatsQuery', () => {
     insertQuestion(db, 'q1', 'c1', 'First c1', 0);
     insertQuestion(db, 'q2', 'c1', 'Second c1', 1);
     insertQuestion(db, 'q3', 'c2', 'First c2', 0);
-    db.prepare('UPDATE questions SET isAnnotated = 1 WHERE id = ?').run('q2');
+    insertLecture(db, 'L2');
+    insertChapter(db, 'c3', 'L2', 0);
+    insertQuestion(db, 'q4', 'c3', 'First c3', 0);
+    // Flagged against the reading order, which the query has to restore.
+    for (const id of ['q4', 'q3', 'q2']) {
+      db.prepare('UPDATE questions SET isAnnotated = 1 WHERE id = ?').run(id);
+    }
 
     const query = createQuestionStatsQuery(db);
     expect(query.getQuestionCountsByLecture('L1')).toBe(3);
     expect(query.getQuestionCountsPerChapter('L1')).toEqual({ c1: 2, c2: 1 });
     expect(query.getFirstByLectureId('L1').c1.id).toBe('q1');
     expect(query.getFirstByLectureId('L1').c2.id).toBe('q3');
-    expect(query.getAnnotatedChapterIdsByLecture('L1')).toEqual(['c1']);
+    expect(query.getAnnotatedByLectureId('L1').map((q) => q.id)).toEqual([
+      'q2',
+      'q3',
+    ]);
   });
 });

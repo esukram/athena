@@ -3,7 +3,6 @@ export {
   orderChaptersForTraining,
   seededRandom,
   shuffle,
-  sortChaptersByAnnotation,
 } from './chapter-sequence.js';
 export { trainingProgressPosition } from './progress.js';
 export { filterChaptersByQuestionText } from './search.js';

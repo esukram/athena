@@ -25,7 +25,7 @@ interface ExplorerRecallProps {
 
 /**
  * Self-check: recall the answer, compare it with the card, say how it went.
- * "Practise again" annotates the Question, which brings its Chapter first in
+ * "Practise again" annotates the Question, which puts it into the Review of
  * training. "Got it" changes nothing: a flag may be there for another reason.
  */
 export const ExplorerRecall = ({
@@ -47,13 +47,7 @@ export const ExplorerRecall = ({
 
   const annotate = trpc.questions.updateQuestion.useMutation({
     onSuccess: () => {
-      // Training orders its Chapters from the cache as soon as it opens, so
-      // mark this one right away instead of only invalidating.
-      utils.questions.getAnnotatedChapterIdsByLecture.setData(
-        { lectureId },
-        (ids) => ids && [...new Set([...ids, chapterId])],
-      );
-      void utils.questions.getAnnotatedChapterIdsByLecture.invalidate({
+      void utils.questions.getAnnotatedQuestionsByLecture.invalidate({
         lectureId,
       });
       void utils.questions.getQuestions.invalidate({ chapterId });

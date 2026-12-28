@@ -20,12 +20,10 @@ export const questionsRouter = router({
     .query(({ ctx, input }) => {
       return ctx.questionStatsQuery.getFirstByLectureId(input.lectureId);
     }),
-  getAnnotatedChapterIdsByLecture: publicProcedure
+  getAnnotatedQuestionsByLecture: publicProcedure
     .input(z.object({ lectureId: z.string() }))
     .query(({ ctx, input }) => {
-      return ctx.questionStatsQuery.getAnnotatedChapterIdsByLecture(
-        input.lectureId,
-      );
+      return ctx.questionStatsQuery.getAnnotatedByLectureId(input.lectureId);
     }),
   createQuestion: publicProcedure
     .input(

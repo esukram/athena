@@ -1,5 +1,11 @@
 import { type TFunction } from 'i18next';
-import { Check, ChevronLeft, ChevronRight, RotateCw } from 'lucide-react';
+import {
+  Check,
+  CheckCheck,
+  ChevronLeft,
+  ChevronRight,
+  RotateCw,
+} from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { useNavigate } from 'react-router-dom';
 
@@ -11,7 +17,9 @@ import {
 } from '@athena/domain/training';
 
 import {
+  REVIEW_CHAPTER,
   type TrainingSession as Session,
+  type TrainingLocationState,
   useTrainingSession,
 } from '../hooks/useTrainingSession';
 import { highlightText } from '../utils/highlightText';
@@ -23,8 +31,10 @@ import { ErrorState } from './ErrorState';
 import { FlashCard } from './FlashCard';
 import { LoadingState } from './LoadingState';
 import { ProgressBar } from './ProgressBar';
+import { ReviewEntry } from './ReviewEntry';
 import { ShuffleToggle } from './ShuffleToggle';
 import { SpeechPlayButton } from './SpeechPlayButton';
+import { Toast } from './Toast';
 import { Button } from './buttons/Button';
 
 export type { TrainingMode };
@@ -57,6 +67,7 @@ const TrainingSessionContent = ({
   const flipTimersRef = useRef<number[]>([]);
   const searchInputRef = useRef<HTMLInputElement>(null);
   const chapterButtonsRef = useRef<Map<number, HTMLButtonElement>>(new Map());
+  const reviewButtonRef = useRef<HTMLButtonElement>(null);
 
   const clearFlipTimers = useCallback(() => {
     flipTimersRef.current.forEach((id) => window.clearTimeout(id));
@@ -90,6 +101,8 @@ const TrainingSessionContent = ({
     previous: handlePrevQuestion,
     progress,
     firstQuestionText,
+    cardKey,
+    isReview,
   } = session;
 
   const filteredChapters = useMemo(
@@ -109,7 +122,9 @@ const TrainingSessionContent = ({
   }, [isSearchOpen]);
 
   useEffect(() => {
-    const button = chapterButtonsRef.current.get(selectedChapterIndex);
+    const button = isReview
+      ? reviewButtonRef.current
+      : chapterButtonsRef.current.get(selectedChapterIndex);
     if (!button) return;
     button.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
     // Selecting a chapter leaves DOM focus on its sidebar button. Keyboard
@@ -117,41 +132,41 @@ const TrainingSessionContent = ({
     // listener) without moving focus, so the previously-selected button would
     // keep its :focus-visible outline — a stray border on the wrong chapter.
     // When a chapter button still holds focus, move it to the active chapter so
-    // the outline tracks the highlight. Focus is only touched when a chapter
-    // button has it, never stealing it from the card or its nav controls.
+    // the outline tracks the highlight. The Review counts as a chapter here.
+    // Focus is only touched when a chapter button has it, never stealing it from the card or its nav controls.
     const active = document.activeElement;
     const focusOnChapterButton =
       active instanceof HTMLButtonElement &&
       active !== button &&
-      [...chapterButtonsRef.current.values()].includes(active);
+      [reviewButtonRef.current, ...chapterButtonsRef.current.values()].includes(
+        active,
+      );
     if (focusOnChapterButton) {
       button.focus({ preventScroll: true });
     }
-  }, [selectedChapterIndex]);
+  }, [selectedChapterIndex, isReview]);
 
-  const currentQuestionId = session.question?.id;
-
-  // Reset the flip state whenever the active question changes. Sidebar clicks,
+  // Reset the flip state whenever the active card changes. Sidebar clicks,
   // arrow navigation and the __last__ replace-redirect can all switch questions
   // outside the flip-button path, so this guards every transition. We adjust
   // state during render (React's recommended pattern) instead of in an effect
-  // so the reset is applied before paint. The previous id lives in state, not
+  // so the reset is applied before paint. The previous key lives in state, not
   // a ref: navigations render as transitions, and an interrupted render that
   // had already written a ref would skip the reset when it restarts, leaving
   // the next card on its answer side.
-  const [flipQuestionId, setFlipQuestionId] = useState(currentQuestionId);
-  if (flipQuestionId !== currentQuestionId) {
-    setFlipQuestionId(currentQuestionId);
+  const [flipCardKey, setFlipCardKey] = useState(cardKey);
+  if (flipCardKey !== cardKey) {
+    setFlipCardKey(cardKey);
     setFlipped(false);
     setFlipping(false);
   }
 
   // Clearing the pending flip timers is an external-system side effect, so it
-  // belongs in an effect keyed on the active question — this prevents a
+  // belongs in an effect keyed on the active card — this prevents a
   // mid-flip navigation from firing setState on a stale card.
   useEffect(() => {
     clearFlipTimers();
-  }, [currentQuestionId, clearFlipTimers]);
+  }, [cardKey, clearFlipTimers]);
 
   useEffect(() => clearFlipTimers, [clearFlipTimers]);
 
@@ -206,6 +221,10 @@ const TrainingSessionContent = ({
   }
 
   const notice = sessionNotice(session, t);
+  // The Review has a third button, so on a phone the icons go above the text.
+  const rateLayout = isReview
+    ? 'flex-col gap-1 text-sm sm:flex-row sm:gap-2 sm:text-base'
+    : 'gap-2';
 
   return (
     <div className="min-h-screen bg-background">
@@ -253,18 +272,28 @@ const TrainingSessionContent = ({
               highlightedChapterIds={session.annotatedChapterIds}
               searchInputRef={searchInputRef}
               chapterButtonsRef={chapterButtonsRef}
+              pinnedEntry={
+                (isReview || session.annotatedCount !== 0) && (
+                  <ReviewEntry
+                    ref={reviewButtonRef}
+                    count={session.annotatedCount}
+                    isActive={isReview}
+                    onSelect={session.startReview}
+                  />
+                )
+              }
             />
 
             <div className="min-w-0">
               {notice ??
                 (() => {
                   const question = session.question;
-                  if (!question || !currentChapter) return null;
+                  if (!question) return null;
                   return (
                     <div>
                       <div className="flex items-center justify-between gap-4 mb-3">
                         <div className="text-sm font-medium text-ink-soft">
-                          {mode === 'randomized'
+                          {mode === 'randomized' && !isReview
                             ? t('lectureTrain.questionProgressRandomized', {
                                 current: selectedQuestionIndex + 1,
                                 total: currentChapterQuestions.length,
@@ -275,12 +304,35 @@ const TrainingSessionContent = ({
                                 current: selectedQuestionIndex + 1,
                                 total: currentChapterQuestions.length,
                               })}
+                          {isReview && currentChapter && (
+                            // A card's text often only makes sense with the
+                            // Chapter it comes from.
+                            <button
+                              type="button"
+                              onClick={session.goToOrigin}
+                              className="line-clamp-2 text-left text-accent hover:underline"
+                            >
+                              {t('lectureTrain.reviewOrigin', {
+                                number:
+                                  sortedChapters.indexOf(currentChapter) + 1,
+                                title:
+                                  firstQuestionText(currentChapter.id) ||
+                                  t('common.untitled'),
+                              })}
+                            </button>
+                          )}
                         </div>
                         <ShuffleToggle
                           checked={mode === 'randomized'}
                           onChange={(checked) =>
                             navigate(
-                              `/${checked ? 'train-random' : 'train'}/${lectureId}`,
+                              `/${checked ? 'train-random' : 'train'}/${lectureId}${isReview ? `/${REVIEW_CHAPTER}` : ''}`,
+                              // Changing the order is not a new start.
+                              {
+                                state: {
+                                  skipReview: true,
+                                } satisfies TrainingLocationState,
+                              },
                             )
                           }
                         />
@@ -297,7 +349,7 @@ const TrainingSessionContent = ({
                         <FlashCard
                           question={question.question}
                           answer={question.answer || null}
-                          association={currentChapter.association}
+                          association={currentChapter?.association}
                           flipped={flipped}
                           onFlip={flip}
                           flipping={flipping}
@@ -375,7 +427,7 @@ const TrainingSessionContent = ({
                         <div className="flex gap-3 mt-6 justify-center">
                           <button
                             type="button"
-                            className="flex-1 max-w-[220px] py-3.5 rounded-lg font-semibold inline-flex items-center justify-center gap-2 bg-surface border border-border text-ink-soft hover:border-accent hover:text-ink transition-colors"
+                            className={`flex-1 max-w-[220px] py-3.5 rounded-lg font-semibold inline-flex items-center justify-center ${rateLayout} bg-surface border border-border text-ink-soft hover:border-accent hover:text-ink transition-colors`}
                             onClick={session.reviewAgain}
                           >
                             <RotateCw size={18} />
@@ -383,12 +435,23 @@ const TrainingSessionContent = ({
                           </button>
                           <button
                             type="button"
-                            className="flex-1 max-w-[220px] py-3.5 rounded-lg font-semibold inline-flex items-center justify-center gap-2 bg-success text-accent-ink transition-colors hover:opacity-90 active:translate-y-px"
+                            className={`flex-1 max-w-[220px] py-3.5 rounded-lg font-semibold inline-flex items-center justify-center ${rateLayout} bg-success text-accent-ink transition-colors hover:opacity-90 active:translate-y-px`}
                             onClick={handleNextQuestion}
                           >
                             <Check size={18} />
                             {t('lectureTrain.gotIt')}
                           </button>
+                          {isReview && (
+                            <button
+                              type="button"
+                              title={t('lectureTrain.masteredHint')}
+                              className={`flex-1 max-w-[220px] py-3.5 rounded-lg font-semibold inline-flex items-center justify-center ${rateLayout} bg-accent text-accent-ink transition-colors hover:bg-accent-press active:translate-y-px`}
+                              onClick={session.mastered}
+                            >
+                              <CheckCheck size={18} />
+                              {t('lectureTrain.mastered')}
+                            </button>
+                          )}
                         </div>
                       )}
                     </div>
@@ -398,6 +461,13 @@ const TrainingSessionContent = ({
           </div>
         )}
       </main>
+
+      <Toast
+        variant="error"
+        message={t('lectureTrain.saveFailed')}
+        visible={session.saveFailed}
+        onDismiss={session.dismissSaveFailed}
+      />
     </div>
   );
 };
@@ -440,7 +510,19 @@ function sessionNotice(session: Session, t: TFunction) {
     case 'loading':
       return <Notice message={t('common.loading')} />;
     case 'empty':
-      return <Notice message={t('lectureTrain.noContentYet')} italic />;
+      return session.isReview ? (
+        <Notice
+          message={t('lectureTrain.reviewEmpty')}
+          actions={[
+            {
+              label: t('lectureTrain.goToFirstChapter'),
+              onClick: session.next,
+            },
+          ]}
+        />
+      ) : (
+        <Notice message={t('lectureTrain.noContentYet')} italic />
+      );
     case 'error':
       return (
         <Notice
@@ -455,7 +537,9 @@ function sessionNotice(session: Session, t: TFunction) {
           message={t(
             chapterMissing
               ? 'lectureTrain.chapterNotFound'
-              : 'lectureTrain.questionNotFound',
+              : session.isReview
+                ? 'lectureTrain.questionNotInReview'
+                : 'lectureTrain.questionNotFound',
           )}
           actions={[
             ...(session.canGoBack
@@ -465,7 +549,9 @@ function sessionNotice(session: Session, t: TFunction) {
               label: t(
                 chapterMissing
                   ? 'lectureTrain.goToFirstChapter'
-                  : 'lectureTrain.goToChapterStart',
+                  : session.isReview
+                    ? 'lectureTrain.startReview'
+                    : 'lectureTrain.goToChapterStart',
               ),
               onClick: session.goToCanonical,
             },

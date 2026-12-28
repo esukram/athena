@@ -36,6 +36,8 @@ interface ChapterSidebarProps<T extends ChapterItem> {
   searchInputRef?: React.Ref<HTMLInputElement>;
   /** Optional ref map for chapter buttons (for scroll-into-view) */
   chapterButtonsRef?: RefObject<Map<number, HTMLButtonElement> | null>;
+  /** Optional entry above the chapters; neither scrolled nor filtered */
+  pinnedEntry?: React.ReactNode;
 }
 
 /**
@@ -55,6 +57,7 @@ export function ChapterSidebar<T extends ChapterItem>({
   highlightedChapterIds,
   searchInputRef,
   chapterButtonsRef,
+  pinnedEntry,
 }: ChapterSidebarProps<T>) {
   const { t } = useTranslation();
 
@@ -81,6 +84,8 @@ export function ChapterSidebar<T extends ChapterItem>({
           {isSearchOpen ? <X size={18} /> : <ListFilter size={18} />}
         </button>
       </div>
+
+      {pinnedEntry}
 
       {isSearchOpen && (
         <div className="mb-3">

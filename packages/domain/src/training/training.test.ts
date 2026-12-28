@@ -4,7 +4,6 @@ import {
   orderChaptersForTraining,
   seededRandom,
   shuffle,
-  sortChaptersByAnnotation,
 } from './chapter-sequence.js';
 import {
   isFirstQuestion,
@@ -16,22 +15,6 @@ import { trainingProgressPosition } from './progress.js';
 import { filterChaptersByQuestionText } from './search.js';
 
 const chapter = (id: string, order: number) => ({ id, order });
-
-describe('sortChaptersByAnnotation', () => {
-  it('puts annotated chapters first, each group keeping natural order', () => {
-    const chapters = [chapter('a', 0), chapter('b', 1), chapter('c', 2)];
-    const sorted = sortChaptersByAnnotation(chapters, ['c']);
-    expect(sorted.map((c) => c.id)).toEqual(['c', 'a', 'b']);
-  });
-
-  it('is a stable order when nothing is annotated', () => {
-    const chapters = [chapter('a', 0), chapter('b', 1)];
-    expect(sortChaptersByAnnotation(chapters, []).map((c) => c.id)).toEqual([
-      'a',
-      'b',
-    ]);
-  });
-});
 
 describe('shuffle', () => {
   it('is a permutation and does not mutate the input', () => {
@@ -66,19 +49,14 @@ describe('seededRandom', () => {
 describe('orderChaptersForTraining', () => {
   it('shuffles in randomized mode', () => {
     const chapters = [chapter('a', 0), chapter('b', 1), chapter('c', 2)];
-    const result = orderChaptersForTraining(
-      chapters,
-      'randomized',
-      [],
-      () => 0,
-    );
-    expect(result.map((c) => c.id).sort()).toEqual(['a', 'b', 'c']);
+    const result = orderChaptersForTraining(chapters, 'randomized', () => 0);
+    expect(result.map((c) => c.id)).toEqual(['b', 'c', 'a']);
   });
 
-  it('sorts annotated-first in regular mode', () => {
-    const chapters = [chapter('a', 0), chapter('b', 1)];
-    const result = orderChaptersForTraining(chapters, 'regular', ['b']);
-    expect(result.map((c) => c.id)).toEqual(['b', 'a']);
+  it('keeps the natural order in regular mode', () => {
+    const chapters = [chapter('b', 1), chapter('a', 0)];
+    const result = orderChaptersForTraining(chapters, 'regular');
+    expect(result.map((c) => c.id)).toEqual(['a', 'b']);
   });
 });
 

@@ -28,7 +28,7 @@ Athena uses a strict three-tier hierarchy to keep learning materials organized:
   - Support for rich text, code snippets, and images.
 - **Voice Interaction & Evaluation:** The app reads questions aloud, allows users to respond via voice, and provides AI-driven evaluation on correctness and feedback.
   - Pluggable TTS backend selected via the `TTS_PROVIDER` env var — currently Azure Cognitive Services (SSML-driven) and Google Cloud TTS (Chirp3-HD with `[pause]` markup), with multi-voice support across English and German.
-- **Training Mode:** Shuffle/randomized review with auto-advance, and progress-aware ordering that surfaces unreviewed questions first.
+- **Training Mode:** Chapters in order or shuffled, plus a review that collects every flagged question of a lecture in one place.
 - **Explorer:** A guided way through one chapter: discover it, read the exam knowledge, recall it. Needs an OpenAI API key (see [Explorer](#-explorer)).
 - **Progress Tracking:** Visual indicators of mastery for each topic.
 - **Localization:** Full UI in English and German, with browser-language auto-detection.

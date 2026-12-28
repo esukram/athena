@@ -154,15 +154,15 @@ export function createQuestionStatsQuery(db: Database): QuestionStatsQuery {
       }
       return result;
     },
-    getAnnotatedChapterIdsByLecture: (lectureId: string): string[] => {
-      const rows = db
+    getAnnotatedByLectureId: (lectureId: string): Question[] => {
+      return db
         .prepare(
-          `SELECT DISTINCT q.chapterId FROM questions q
+          `SELECT q.* FROM questions q
            INNER JOIN chapters c ON q.chapterId = c.id
-           WHERE c.lectureId = ? AND q.isAnnotated = 1`,
+           WHERE c.lectureId = ? AND q.isAnnotated = 1
+           ORDER BY c."order", q."order"`,
         )
-        .all(lectureId) as { chapterId: string }[];
-      return rows.map((row) => row.chapterId);
+        .all(lectureId) as Question[];
     },
     getQuestionCountsByLecture: (lectureId: string): number => {
       const result = db

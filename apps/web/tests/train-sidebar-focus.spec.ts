@@ -53,7 +53,7 @@ test.describe('Lecture Train - sidebar focus ring', () => {
       async (r) => r.fulfill({ json: { result: { data: firstQuestions } } }),
     );
     await page.route(
-      '**/api/trpc/questions.getAnnotatedChapterIdsByLecture*',
+      '**/api/trpc/questions.getAnnotatedQuestionsByLecture*',
       async (r) => r.fulfill({ json: { result: { data: [] } } }),
     );
     await page.route(

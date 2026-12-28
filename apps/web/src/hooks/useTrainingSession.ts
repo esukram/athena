@@ -1,6 +1,9 @@
 import { useLocation, useNavigate } from 'react-router-dom';
 
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
+
+import { useIsMutating } from '@tanstack/react-query';
+import { getMutationKey } from '@trpc/react-query';
 
 import type { Chapter, Question } from '@athena/api';
 import {
@@ -15,6 +18,7 @@ import {
 } from '@athena/domain/training';
 
 import { trpc } from '../utils/trpc';
+import { useReviewRound } from './useReviewRound';
 
 export interface TrainingSessionParams {
   lectureId: string;
@@ -26,6 +30,21 @@ export interface TrainingSessionParams {
 
 /** Route placeholder for "the last Question of this Chapter". */
 const LAST_QUESTION = '__last__';
+
+/** The Review in place of a Chapter id: every Annotated Question, only those. */
+export const REVIEW_CHAPTER = 'review';
+
+/** What the training pages keep in a history entry. */
+export interface TrainingLocationState {
+  /** The entry opened the app, so there is nothing in-app to go back to. */
+  firstEntry?: boolean;
+  /** Start at the first Chapter although Questions are Annotated. */
+  skipReview?: boolean;
+  /** In the Review: the round this entry belongs to... */
+  roundId?: string;
+  /** ...and its order at this point, so Back also undoes "Review again". */
+  queue?: string[];
+}
 
 const EMPTY: never[] = [];
 
@@ -45,7 +64,8 @@ export type TrainingSessionStatus =
  * One Training session over a Lecture: loads and orders its Chapters once,
  * resolves the route into the active Chapter and Question, and offers the
  * navigation and Annotated intents. Position lives in the URL; intents only
- * navigate.
+ * navigate. A session starts in the Review if anything is Annotated, and goes
+ * on with the first Chapter after it.
  */
 export function useTrainingSession({
   lectureId,
@@ -72,11 +92,6 @@ export function useTrainingSession({
   );
   const firstQuestionsQuery =
     trpc.questions.getFirstQuestionsByLecture.useQuery(lectureInput, byLecture);
-  const annotatedChapterIdsQuery =
-    trpc.questions.getAnnotatedChapterIdsByLecture.useQuery(
-      lectureInput,
-      byLecture,
-    );
   const totalQuestionsQuery =
     trpc.questions.getQuestionCountsByLecture.useQuery(lectureInput, byLecture);
   const questionCountsPerChapterQuery =
@@ -85,10 +100,53 @@ export function useTrainingSession({
       byLecture,
     );
 
-  const annotatedChapterIds = useMemo(
-    () => new Set(annotatedChapterIdsQuery.data ?? EMPTY),
-    [annotatedChapterIdsQuery.data],
-  );
+  const locationState = location.state as TrainingLocationState | null;
+
+  const utils = trpc.useUtils();
+  const [saveFailed, setSaveFailed] = useState(false);
+  const updateQuestion = trpc.questions.updateQuestion.useMutation({
+    // One write after the other: two ratings of one card must not overtake.
+    scope: { id: 'annotate-question' },
+    // Invalidate by the Chapter the server reports for the updated Question.
+    // `onSuccess` sees the latest render, so the current Questions may already
+    // belong to the Chapter the learner moved on to ("Review again").
+    onSuccess: (updated) => {
+      void utils.questions.getQuestions.invalidate(
+        updated ? { chapterId: updated.chapterId } : undefined,
+      );
+    },
+    onError: () => setSaveFailed(true),
+    // Cancelled first: an initial load that is still running would otherwise
+    // be reused, although it may have been answered before the write. The
+    // refetch is not awaited, it would hold back the next write; it has begun
+    // when this write counts as settled, so the list never looks current.
+    onSettled: async () => {
+      await utils.questions.getAnnotatedQuestionsByLecture.cancel(lectureInput);
+      void utils.questions.getAnnotatedQuestionsByLecture.invalidate(
+        lectureInput,
+      );
+    },
+  });
+
+  // From the shared cache: a write outlives the page it was made on, for
+  // example when the learner switches to randomized order.
+  const isSaving =
+    useIsMutating({
+      mutationKey: getMutationKey(trpc.questions.updateQuestion),
+    }) > 0;
+
+  const isReview = chapterId === REVIEW_CHAPTER;
+  // The entry that opens the Review names the round, later ones carry it on.
+  const roundId = locationState?.roundId ?? location.key;
+  const queue = locationState?.queue;
+  const review = useReviewRound({
+    lectureId,
+    seed,
+    roundId,
+    queue,
+    isActive: isReview && !needsSeed,
+    isSaving,
+  });
 
   const firstQuestionText = useCallback(
     (id: string): string | undefined =>
@@ -96,8 +154,8 @@ export function useTrainingSession({
     [firstQuestionsQuery.data],
   );
 
-  // Ordered once per Lecture and seed: annotating mid-session or a refetch
-  // must not reshuffle the Chapters under the learner.
+  // Ordered once per Lecture and seed: a refetch must not reshuffle the
+  // Chapters under the learner.
   const [ordering, setOrdering] = useState<{
     lectureId: string;
     seed: number | undefined;
@@ -108,35 +166,28 @@ export function useTrainingSession({
 
   // Set during render rather than in an effect (React's pattern for state
   // derived from other values); `chapters` stays empty until then.
-  if (
-    !isOrdered &&
-    !needsSeed &&
-    chaptersQuery.data !== undefined &&
-    annotatedChapterIdsQuery.data !== undefined
-  ) {
+  if (!isOrdered && !needsSeed && chaptersQuery.data !== undefined) {
     setOrdering({
       lectureId,
       seed,
       chapters: orderChaptersForTraining(
         chaptersQuery.data,
         mode,
-        annotatedChapterIdsQuery.data,
         seed === undefined ? undefined : seededRandom(seed),
       ),
     });
   }
 
-  // A missing id means "the start"; an unknown one resolves to -1.
-  const chapterIndex = chapterId
-    ? chapters.findIndex((c) => c.id === chapterId)
-    : 0;
-  const chapter: Chapter | undefined = chapters[chapterIndex];
+  // -1 for an unknown id, for the Review, and until the start is resolved.
+  const chapterIndex = chapters.findIndex((c) => c.id === chapterId);
+  const routeChapter: Chapter | undefined = chapters[chapterIndex];
 
   const questionsQuery = trpc.questions.getQuestions.useQuery(
-    { chapterId: chapter?.id ?? '' },
-    { enabled: !!chapter?.id },
+    { chapterId: routeChapter?.id ?? '' },
+    { enabled: !!routeChapter?.id },
   );
-  const questions = questionsQuery.data ?? EMPTY;
+  const questions =
+    (isReview ? review.questions : questionsQuery.data) ?? EMPTY;
 
   // The placeholder resolves below; until then no Question is active.
   const questionIndex =
@@ -146,22 +197,36 @@ export function useTrainingSession({
         ? questions.findIndex((q) => q.id === questionId)
         : 0;
   const question: Question | undefined = questions[questionIndex];
+  // In the Review, the Chapter a card comes from.
+  const chapter = isReview
+    ? chapters.find((c) => c.id === question?.chapterId)
+    : routeChapter;
 
   let status: TrainingSessionStatus;
   let notFound: 'chapter' | 'question' | undefined;
   if (!isOrdered) {
-    status =
-      chaptersQuery.isError || annotatedChapterIdsQuery.isError
-        ? 'error'
-        : 'loading';
+    status = chaptersQuery.isError ? 'error' : 'loading';
+  } else if (isReview) {
+    const { isError, isFetching } = review.annotatedQuery;
+    if (!review.questions) {
+      status = isError && !isFetching ? 'error' : 'loading';
+    } else if (review.questions.length === 0) {
+      status = 'empty';
+    } else if (question) {
+      status = 'ready';
+    } else {
+      status = 'not-found';
+      notFound = 'question';
+    }
   } else if (!chapter) {
     // An explicit unknown id is not found, even in a Lecture without
-    // Chapters; no id there means there is nothing to train yet.
+    // Chapters; no id there means there is nothing to train yet. Otherwise the
+    // effect below is about to resolve where the session starts.
     if (chapterId) {
       status = 'not-found';
       notFound = 'chapter';
     } else {
-      status = 'empty';
+      status = chapters.length > 0 ? 'loading' : 'empty';
     }
   } else if (questionsQuery.data === undefined) {
     status = questionsQuery.isError ? 'error' : 'loading';
@@ -180,6 +245,7 @@ export function useTrainingSession({
   // Next/previous only move from a settled position: while loading (which
   // includes resolving the placeholder) a second press is ignored.
   const canStep = status === 'ready' || status === 'empty';
+  // The Review sits at -1, right before the first Chapter.
   const cursor = {
     selectedChapterIndex: chapterIndex,
     selectedQuestionIndex: Math.max(questionIndex, 0),
@@ -193,15 +259,22 @@ export function useTrainingSession({
   // it a fresh key. The session's own replaces carry the marker forward, so
   // "Go back" never leaves the app (only this hook replaces on this page).
   const isFirstEntry =
-    location.key === 'default' ||
-    (location.state as { firstEntry?: boolean } | null)?.firstEntry === true;
+    location.key === 'default' || locationState?.firstEntry === true;
 
+  const skipReview = locationState?.skipReview;
   const goTo = useCallback(
     (
       toChapterId?: string,
       toQuestionId?: string,
-      replace = false,
-      toSeed = seed,
+      {
+        replace = false,
+        toSeed = seed,
+        review: reviewState,
+      }: {
+        replace?: boolean;
+        toSeed?: number;
+        review?: Pick<TrainingLocationState, 'roundId' | 'queue'>;
+      } = {},
     ) =>
       navigate(
         {
@@ -210,23 +283,56 @@ export function useTrainingSession({
         },
         {
           replace,
-          state: replace && isFirstEntry ? { firstEntry: true } : null,
+          state: {
+            ...(replace && { firstEntry: isFirstEntry, skipReview }),
+            ...reviewState,
+          } satisfies TrainingLocationState,
         },
       ),
-    [navigate, basePath, lectureId, isFirstEntry, seed],
+    [navigate, basePath, lectureId, isFirstEntry, skipReview, seed],
   );
 
   // A randomized URL without a valid seed gets a fresh one in place, so the
   // URL becomes canonical before anything is ordered.
   useEffect(() => {
-    if (needsSeed) goTo(chapterId, questionId, true, newSeed());
+    if (needsSeed) {
+      goTo(chapterId, questionId, { replace: true, toSeed: newSeed() });
+    }
   }, [needsSeed, goTo, chapterId, questionId]);
+
+  // A URL without a Chapter is only an entrance and gets replaced by where the
+  // session starts. Decided once: flagging a card later must not move anyone.
+  // Without the Annotated list, training still works from the first Chapter.
+  let start: string | undefined;
+  if (!chapterId && chapters.length > 0) {
+    if (skipReview || review.annotatedQuery.isError) {
+      start = chapters[0].id;
+    } else if (review.isCurrent) {
+      start = review.annotatedQuery.data?.length
+        ? REVIEW_CHAPTER
+        : chapters[0].id;
+    }
+  }
+  useEffect(() => {
+    if (start) goTo(start, undefined, { replace: true });
+  }, [start, goTo]);
+
+  /** To a Question where the learner is: in the Chapter or in the round. */
+  const goToQuestion = (id: string) => {
+    if (!isReview) {
+      goTo(routeChapter?.id, id);
+      return;
+    }
+    // Always with the order: a reload shuffles the remaining cards differently.
+    const order = questions.map((q) => q.id);
+    goTo(REVIEW_CHAPTER, id, { review: { roundId, queue: order } });
+  };
 
   const next = () => {
     if (!canStep) return;
     const step = nextTrainingStep(cursor);
     if (step?.kind === 'question') {
-      goTo(chapters[step.chapterIndex].id, questions[step.questionIndex].id);
+      goToQuestion(questions[step.questionIndex].id);
     } else if (step?.kind === 'chapter-start') {
       goTo(chapters[step.chapterIndex].id);
     }
@@ -236,7 +342,7 @@ export function useTrainingSession({
     if (!canStep) return;
     const step = prevTrainingStep(cursor);
     if (step?.kind === 'question') {
-      goTo(chapters[step.chapterIndex].id, questions[step.questionIndex].id);
+      goToQuestion(questions[step.questionIndex].id);
     } else if (step?.kind === 'chapter-end') {
       goTo(chapters[step.chapterIndex].id, LAST_QUESTION);
     }
@@ -244,22 +350,31 @@ export function useTrainingSession({
 
   const selectChapter = (target: Chapter) => goTo(target.id);
 
+  /** Opens the Review with a new round of what is flagged by now. */
+  const startReview = () =>
+    goTo(REVIEW_CHAPTER, undefined, { replace: isReview && !questionId });
+
+  /** From a card of the Review to the same card in its Chapter. */
+  const goToOrigin = () => {
+    if (chapter && question) goTo(chapter.id, question.id);
+  };
+
   // Resolve the placeholder once the Chapter's Questions are known. The
   // destination lives in the URL, so once the learner moves on there is
   // nothing left to redirect. An empty Chapter lands on its Chapter-only URL.
   useEffect(() => {
-    if (questionId !== LAST_QUESTION || !chapter || !questionsQuery.data) {
+    if (questionId !== LAST_QUESTION || !routeChapter || !questionsQuery.data) {
       return;
     }
     const lastQuestion = questionsQuery.data[questionsQuery.data.length - 1];
-    goTo(chapter.id, lastQuestion?.id, true);
-  }, [questionId, chapter, questionsQuery.data, goTo]);
+    goTo(routeChapter.id, lastQuestion?.id, { replace: true });
+  }, [questionId, routeChapter, questionsQuery.data, goTo]);
 
   /** Re-runs the lookups that failed; the URL is left as it is. */
   const retry = () => {
     for (const query of [
       chaptersQuery,
-      annotatedChapterIdsQuery,
+      review.annotatedQuery,
       questionsQuery,
     ]) {
       if (query.isError) void query.refetch();
@@ -271,27 +386,12 @@ export function useTrainingSession({
 
   /**
    * Unknown Chapter: the Lecture's first (or the Lecture itself when it has
-   * none). Unknown Question: its Chapter.
+   * none). Unknown Question: its Chapter, or a new round of the Review.
    */
   const goToCanonical = () => {
     const target = notFound === 'chapter' ? chapters[0] : chapter;
-    goTo(target?.id, undefined, true);
+    goTo(isReview ? REVIEW_CHAPTER : target?.id, undefined, { replace: true });
   };
-
-  const utils = trpc.useUtils();
-  const updateQuestion = trpc.questions.updateQuestion.useMutation({
-    // Invalidate by the Chapter the server reports for the updated Question.
-    // `onSuccess` sees the latest render, so the current Questions may already
-    // belong to the Chapter the learner moved on to ("Review again").
-    onSuccess: (updated) => {
-      void utils.questions.getQuestions.invalidate(
-        updated ? { chapterId: updated.chapterId } : undefined,
-      );
-      void utils.questions.getAnnotatedChapterIdsByLecture.invalidate({
-        lectureId,
-      });
-    },
-  });
 
   const toggleAnnotated = () => {
     if (!question) return;
@@ -301,10 +401,29 @@ export function useTrainingSession({
     });
   };
 
-  /** Flag the current Question for review, then move on. */
+  /**
+   * Flag the current Question for review, then move on. In the Review it also
+   * comes up again at the end of the round; as the last card, right away.
+   */
   const reviewAgain = () => {
     if (!question) return;
     updateQuestion.mutate({ id: question.id, isAnnotated: true });
+    if (!isReview) {
+      next();
+      return;
+    }
+    const others = questions.filter((q) => q !== question).map((q) => q.id);
+    const following = questions[questionIndex + 1];
+    goTo(REVIEW_CHAPTER, (following ?? question).id, {
+      replace: !following,
+      review: { roundId, queue: [...others, question.id] },
+    });
+  };
+
+  /** Take the current Question out of the Review, then move on. */
+  const mastered = () => {
+    if (!question) return;
+    updateQuestion.mutate({ id: question.id, isAnnotated: false });
     next();
   };
 
@@ -318,28 +437,45 @@ export function useTrainingSession({
     goToCanonical,
     /** Chapters in session order. */
     chapters,
+    /** Position of the selected Chapter; -1 in the Review. */
     chapterIndex,
+    /** Chapter of the current Question. */
     chapter,
     questions,
     questionIndex,
     question,
+    /** Changes with every card shown, also for one Question shown twice. */
+    cardKey: `${location.key}/${question?.id}`,
     isFirst,
     isLast,
     next,
     previous,
     selectChapter,
-    progress: {
-      position: trainingProgressPosition({
-        sortedChapters: chapters,
-        selectedChapterIndex: chapterIndex,
-        selectedQuestionIndex: cursor.selectedQuestionIndex,
-        questionCountsPerChapter: questionCountsPerChapterQuery.data ?? {},
-      }),
-      total: totalQuestionsQuery.data,
-    },
+    isReview,
+    startReview,
+    goToOrigin,
+    progress: isReview
+      ? { position: cursor.selectedQuestionIndex + 1, total: questions.length }
+      : {
+          position: trainingProgressPosition({
+            sortedChapters: chapters,
+            selectedChapterIndex: chapterIndex,
+            selectedQuestionIndex: cursor.selectedQuestionIndex,
+            questionCountsPerChapter: questionCountsPerChapterQuery.data ?? {},
+          }),
+          total: totalQuestionsQuery.data,
+        },
     toggleAnnotated,
     reviewAgain,
-    annotatedChapterIds,
+    mastered,
+    annotatedChapterIds: review.annotatedChapterIds,
+    /** How many Questions are flagged right now; undefined if unknown. */
+    annotatedCount: review.annotatedQuery.isError
+      ? undefined
+      : (review.annotatedQuery.data?.length ?? 0),
+    /** A flag could not be saved; the learner may have moved on since. */
+    saveFailed,
+    dismissSaveFailed: () => setSaveFailed(false),
     firstQuestionText,
   };
 }
