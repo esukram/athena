@@ -27,7 +27,8 @@ export interface ChapterSearchQuery {
 /** Lecture-scoped question projections used by the editing and learning UIs. */
 export interface QuestionStatsQuery {
   getFirstByLectureId(lectureId: string): Record<string, Question>;
-  getAnnotatedChapterIdsByLecture(lectureId: string): string[];
+  /** In Chapter order, then Question order. */
+  getAnnotatedByLectureId(lectureId: string): Question[];
   getQuestionCountsByLecture(lectureId: string): number;
   getQuestionCountsPerChapter(lectureId: string): Record<string, number>;
 }

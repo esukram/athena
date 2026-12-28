@@ -52,7 +52,7 @@ test.describe('Lecture Train', () => {
       },
     );
     await page.route(
-      '**/api/trpc/questions.getAnnotatedChapterIdsByLecture*',
+      '**/api/trpc/questions.getAnnotatedQuestionsByLecture*',
       async (route) => {
         await route.fulfill({ json: { result: { data: [] } } }); // No annotations initially
       },
@@ -192,7 +192,7 @@ test.describe('Lecture Train', () => {
       },
     );
     await page.route(
-      '**/api/trpc/questions.getAnnotatedChapterIdsByLecture*',
+      '**/api/trpc/questions.getAnnotatedQuestionsByLecture*',
       async (route) => {
         await route.fulfill({ json: { result: { data: [] } } });
       },
@@ -250,7 +250,7 @@ test.describe('Lecture Train', () => {
       'lectures.getLecture': lecture,
       'chapters.getChapters': chapters,
       'questions.getFirstQuestionsByLecture': { c1: c1Questions[0] },
-      'questions.getAnnotatedChapterIdsByLecture': [],
+      'questions.getAnnotatedQuestionsByLecture': [],
       'questions.getQuestions': c1Questions,
       'questions.getQuestionCountsByLecture': 1,
       'questions.getQuestionCountsPerChapter': { c1: 1 },
@@ -310,7 +310,7 @@ test.describe('Lecture Train', () => {
       'questions.getFirstQuestionsByLecture': Object.fromEntries(
         chapterIds.map((id) => [id, questionsByChapter[id][0]]),
       ),
-      'questions.getAnnotatedChapterIdsByLecture': [],
+      'questions.getAnnotatedQuestionsByLecture': [],
       'questions.getQuestionCountsByLecture': 3,
       'questions.getQuestionCountsPerChapter': { c1: 1, c2: 1, c3: 1 },
     };

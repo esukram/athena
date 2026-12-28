@@ -102,11 +102,18 @@
     "tapToReveal": "oder tippen, um die Antwort anzuzeigen",
     "reviewAgain": "Nochmal üben",
     "gotIt": "Verstanden",
+    "mastered": "Sitzt",
+    "masteredHint": "Sitzt: Karte kommt nicht mehr unter „Wiederholen“",
     "loadFailed": "Die Trainingsinhalte konnten nicht geladen werden.",
     "chapterNotFound": "Dieses Kapitel gibt es in diesem Fach nicht.",
     "questionNotFound": "Diese Frage gibt es in diesem Kapitel nicht.",
     "goToFirstChapter": "Zum ersten Kapitel",
-    "goToChapterStart": "Zum Anfang des Kapitels"
+    "goToChapterStart": "Zum Anfang des Kapitels",
+    "review": "Wiederholen",
+    "startReview": "Wiederholung starten",
+    "reviewOrigin": "Kapitel {{number}}: {{title}}",
+    "reviewEmpty": "Nichts mehr zu wiederholen. Karten, die mit der Eule 🦉 oder mit „Nochmal üben“ markiert sind, landen hier.",
+    "questionNotInReview": "Diese Frage ist nicht zum Wiederholen markiert."
   },
   "globalSearch": {
     "searchChapters": "Kapitel suchen...",
@@ -179,7 +186,7 @@
     "known": "Sitzt",
     "flagFailed": "Die Karte konnte nicht markiert werden. Bitte erneut versuchen.",
     "flagged": "{{count}} von {{total}} zum Üben markiert",
-    "flaggedHint": "Markierte Karten kommen im Training zuerst dran.",
+    "flaggedHint": "Markierte Karten liegen im Training unter „Wiederholen“.",
     "allKnown": "Alles gewusst",
     "allKnownHint": "Du konntest jede Frage dieses Kapitels beantworten.",
     "nothingToRecall": "Hier gibt es noch nichts abzurufen",

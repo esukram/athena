@@ -9,7 +9,7 @@ test('a failed read-aloud shows an error on the card and can be retried', async 
       { id: 'c1', lectureId: 'l1', order: 0, association: 'Kitchen' },
     ],
     'questions.getFirstQuestionsByLecture': { c1: { question: 'Q1' } },
-    'questions.getAnnotatedChapterIdsByLecture': [],
+    'questions.getAnnotatedQuestionsByLecture': [],
     'questions.getQuestions': [
       { id: 'q1', chapterId: 'c1', question: 'Q1', answer: 'A1', order: 0 },
       { id: 'q2', chapterId: 'c1', question: 'Q2', answer: 'A2', order: 1 },

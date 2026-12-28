@@ -102,11 +102,18 @@
     "tapToReveal": "or tap to reveal the answer",
     "reviewAgain": "Review again",
     "gotIt": "Got it",
+    "mastered": "Mastered",
+    "masteredHint": "Mastered: the card leaves the review",
     "loadFailed": "The training content couldn't be loaded.",
     "chapterNotFound": "This chapter doesn't exist in this lecture.",
     "questionNotFound": "This question doesn't exist in this chapter.",
     "goToFirstChapter": "Go to the first chapter",
-    "goToChapterStart": "Go to the start of the chapter"
+    "goToChapterStart": "Go to the start of the chapter",
+    "review": "Review",
+    "startReview": "Start review",
+    "reviewOrigin": "Chapter {{number}}: {{title}}",
+    "reviewEmpty": "Nothing left to review. Cards marked with the owl 🦉 or with “Review again” end up here.",
+    "questionNotInReview": "This question isn't marked for review."
   },
   "globalSearch": {
     "searchChapters": "Search chapters...",
@@ -179,7 +186,7 @@
     "known": "Got it",
     "flagFailed": "The card could not be marked. Please try again.",
     "flagged": "{{count}} of {{total}} marked for practice",
-    "flaggedHint": "Marked cards come first in training.",
+    "flaggedHint": "Marked cards are in training under “Review”.",
     "allKnown": "You knew everything",
     "allKnownHint": "You could answer every question in this chapter.",
     "nothingToRecall": "Nothing to recall here yet",

@@ -66,8 +66,8 @@ The domain tier is split into four **bounded contexts**:
 - **Curriculum** (authoring): lectures, chapters, questions, ordering, search, and the
   read-model queries behind the overview/edit screens. The _Lecture_ is the aggregate
   root that owns chapter membership and contiguous chapter ordering.
-- **Training** (studying): session sequencing, chapter ordering (annotated-first /
-  shuffle), progress measurement, and previous/next navigation rules.
+- **Training** (studying): session sequencing, chapter ordering (natural /
+  shuffle), the Review of annotated questions, progress measurement, and previous/next navigation rules.
 - **Explorer** (guided learning): one Chapter as three steps, how an answer is laid out, and
   whether Explorer is offered at all (`ExplorerAccess`). Exam content always comes live from
   the Questions. The OpenAI adapter (`openai-access.ts`) lives in `server`.
@@ -92,8 +92,9 @@ concept enters the code, give it its glossary name rather than an improvised one
 | **Question** | A single flash card (a question/answer pair) within a chapter. Also called an _Index Card_ in the UI. | Code term: _Question_. |
 | **Tag**      | A free-text category/label on a chapter (README: "associations (categories)").           | ⚠️ Stored and transported under the **legacy** field name `association`; a physical rename to `tag` is a planned follow-up (see findings D3). Treat `association` as the persistence-level alias of _Tag_. |
 | **Order**    | The 0-based contiguous position of a chapter in its lecture, or a question in its chapter. | Modelled by the `OrderIndex` value object. |
-| **Annotated**| A question the learner flagged to revisit; surfaces its chapter first in regular training. | |
-| **Training session** | One pass through a Lecture's Chapters in the Training context, in regular (Annotated-first) or randomized order. Its position (Chapter, Question) lives in the URL; order is fixed for the session's lifetime. Randomized order is derived from a shuffle seed in the URL (`?seed=`), so reloads, Back/Forward and shared links keep it. | Code: `useTrainingSession`. |
+| **Annotated**| A question the learner flagged to revisit; it is part of the Review and highlights its chapter in training. | |
+| **Training session** | One pass through a Lecture's Chapters in the Training context, in regular (natural) or randomized order. Its position (Chapter, Question) lives in the URL; order is fixed for the session's lifetime. Randomized order is derived from a shuffle seed in the URL (`?seed=`), so reloads, Back/Forward and shared links keep it. | Code: `useTrainingSession`. |
+| **Review** | The meta chapter of a Training session (`#/train/:lecture/review`, "Wiederholen"): exactly the Annotated questions of the Lecture. One pass is a **round**, a snapshot taken on entry, so un-flagging a card does not remove it under the learner. A session (`#/train/:lecture`) starts here if anything is Annotated and goes on with the first Chapter. Of the rating buttons only "Mastered" ("Sitzt"), offered in the Review alone, removes the flag; "Got it" just moves on, and "Review again" puts the card at the end of the round. | Code: `useReviewRound`, `REVIEW_CHAPTER`. |
 | **Explorer** | The guided way through one Chapter: discover, read (exam knowledge), recall. Its position lives in the URL (`#/explore/:lecture/:chapter?step=`). | Only offered with a valid OpenAI API key; without it, its links open Learn. |
 | **Lesson** | The title and intro an author accepted for one Chapter in Explorer, together with the Questions they were based on. It is **stale** once those Questions change; learners then no longer see the intro. | Code: `ExplorerLesson`, `sourceTextOf`. |
 | **Draft** | What the AI proposes as a lesson. It is written in the background, at most one at a time, and never shown to learners. An author accepts or discards it. | Code: `LessonDraft`, `writeDueDraft`; the worker and the OpenAI adapter live in `server`. |
