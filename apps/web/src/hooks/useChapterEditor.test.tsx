@@ -302,7 +302,7 @@ describe('useChapterEditor', () => {
       expect(backend.questions.createQuestion).toHaveBeenCalledTimes(1);
     });
 
-    it('deletes a Question whose create was still in flight once it exists', async () => {
+    it('deletes a Question on save that was removed while its create was in flight', async () => {
       const { edit, result, backend, questionTexts } = renderEditor();
       const questionCreated = deferred<void>();
       backend.questions.createQuestion.mockImplementationOnce((input) =>
@@ -319,16 +319,20 @@ describe('useChapterEditor', () => {
         expect(backend.questions.createQuestion).toHaveBeenCalled(),
       );
 
-      act(() => edit().deleteQuestion(edit().draft.questions[0].key));
-      expect(questionTexts()).toEqual(['']);
-      expect(backend.questions.deleteQuestion).not.toHaveBeenCalled();
+      const [first, second] = edit().draft.questions;
+      act(() => edit().updateQuestion(second.key, { question: 'Second' }));
+      act(() => edit().deleteQuestion(first.key));
+      expect(questionTexts()).toEqual(['Second']);
 
       questionCreated.resolve();
-      await waitFor(() =>
-        expect(backend.questions.deleteQuestion).toHaveBeenCalledWith({
-          id: 'held',
-        }),
-      );
+      await settle();
+      expect(backend.questions.deleteQuestion).not.toHaveBeenCalled();
+      expect(edit().isDirty).toBe(true);
+
+      await act(() => edit().save());
+      expect(backend.questions.deleteQuestion).toHaveBeenCalledWith({
+        id: 'held',
+      });
     });
 
     it('is dirty once edited, and clean again after an auto-save', async () => {
@@ -403,19 +407,58 @@ describe('useChapterEditor', () => {
       });
     });
 
-    it('deletes a persisted Question right away', async () => {
+    it('keeps a removed Question when the editor is closed without saving', async () => {
       const { edit, result, backend, questionTexts } = renderEditor();
       act(() => result.current.openExisting(existingChapter));
       await waitFor(() => expect(result.current.edit).not.toBeNull());
 
       act(() => edit().deleteQuestion(edit().draft.questions[0].key));
-
       expect(questionTexts()).toEqual(['Two']);
-      await waitFor(() =>
-        expect(backend.questions.deleteQuestion).toHaveBeenCalledWith({
-          id: 'q1',
-        }),
-      );
+      expect(edit().isDirty).toBe(true);
+      act(() => edit().close());
+      act(() => result.current.openExisting(existingChapter));
+
+      await waitFor(() => expect(result.current.edit).not.toBeNull());
+      expect(questionTexts()).toEqual(['One', 'Two']);
+      expect(backend.questions.deleteQuestion).not.toHaveBeenCalled();
+    });
+
+    it('deletes a removed Question on save, not on auto-save', async () => {
+      const { edit, result, backend, onAutoSaved } = renderEditor();
+      act(() => result.current.openExisting(existingChapter));
+      await waitFor(() => expect(result.current.edit).not.toBeNull());
+
+      act(() => edit().deleteQuestion(edit().draft.questions[1].key));
+      act(() => edit().setTag('New tag'));
+      act(() => void edit().addQuestion());
+      // q2 still holds order 1 on the server.
+      expect(edit().draft.questions[1].order).toBe(2);
+      await waitFor(() => expect(onAutoSaved).toHaveBeenCalled());
+      expect(backend.questions.deleteQuestion).not.toHaveBeenCalled();
+      expect(edit().isDirty).toBe(true);
+
+      await act(() => edit().save());
+      expect(result.current.edit).toBeNull();
+      expect(backend.questions.deleteQuestion.mock.calls).toEqual([
+        [{ id: 'q2' }],
+      ]);
+    });
+
+    it('stays open when a delete fails, and save retries it', async () => {
+      const { edit, result, backend } = renderEditor();
+      act(() => result.current.openExisting(existingChapter));
+      await waitFor(() => expect(result.current.edit).not.toBeNull());
+      backend.questions.deleteQuestion.mockImplementationOnce(() => {
+        throw new Error('offline');
+      });
+
+      act(() => edit().deleteQuestion(edit().draft.questions[0].key));
+      await act(() => edit().save());
+      expect(edit()).toMatchObject({ isSaving: false, saveFailed: true });
+
+      await act(() => edit().save());
+      expect(result.current.edit).toBeNull();
+      expect(backend.questions.deleteQuestion).toHaveBeenCalledTimes(2);
     });
   });
 

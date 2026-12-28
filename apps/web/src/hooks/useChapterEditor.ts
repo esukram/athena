@@ -84,10 +84,11 @@ const freshView = (draft: ChapterDraft): EditorView => ({
 
 /**
  * The Chapter editing lifecycle: opening a new or existing Chapter, the
- * draft, auto-save and manual save as one serialized write path, immediate
- * Question deletion, and which draft Question maps to which persisted id.
+ * draft, auto-save and manual save as one serialized write path, and which
+ * draft Question maps to which persisted id.
  *
- * Auto-save runs when a Question is added; manual save writes and closes.
+ * Auto-save runs when a Question is added; manual save writes, deletes the
+ * Questions removed from the draft, and closes.
  * Both write only what differs from what this session knows is persisted, so
  * overlapping saves never create a Chapter or Question twice.
  */
@@ -141,11 +142,16 @@ export function useChapterEditor({
 
   /**
    * Writes the current draft: creates the Chapter if needed, then the Tag and
-   * every new or changed Question with content. Returns the draft it wrote,
-   * or null when nothing needed writing. Throws if any write failed; the ones
-   * that succeeded are remembered, so the next write only retries the rest.
+   * every new or changed Question with content. Only `deleteRemoved` also
+   * deletes the persisted Questions that are no longer in the draft. Returns
+   * the draft it wrote, or null when nothing needed writing. Throws if any
+   * write failed; the ones that succeeded are remembered, so the next write
+   * only retries the rest.
    */
-  const write = async (s: Session): Promise<ChapterDraft | null> => {
+  const write = async (
+    s: Session,
+    { deleteRemoved }: { deleteRemoved: boolean },
+  ): Promise<ChapterDraft | null> => {
     if (!s.view) return null;
     const { draft } = s.view;
     const questions = draft.questions.filter(hasContent);
@@ -196,6 +202,17 @@ export function useChapterEditor({
           utils.client.questions.updateQuestion
             .mutate({ id: saved.id, ...content })
             .then(() => s.persisted.set(q.key, { id: saved.id, ...content })),
+        );
+      }
+    }
+
+    if (deleteRemoved) {
+      for (const [key, { id }] of s.persisted) {
+        if (draft.questions.some((q) => q.key === key)) continue;
+        writes.push(
+          utils.client.questions.deleteQuestion
+            .mutate({ id })
+            .then(() => s.persisted.delete(key)),
         );
       }
     }
@@ -278,17 +295,32 @@ export function useChapterEditor({
     const s = sessionRef.current;
     if (!s?.view) return undefined;
     const { draft } = s.view;
-    const added = blankQuestion(
-      Math.max(-1, ...draft.questions.map((q) => q.order)) + 1,
+    // Removed Questions still hold their order on the server until a save.
+    const orders = [...draft.questions, ...s.persisted.values()].map(
+      (q) => q.order,
     );
+    const added = blankQuestion(Math.max(-1, ...orders) + 1);
     commit(s, {
       ...s.view,
       draft: { ...draft, questions: [...draft.questions, added] },
     });
-    enqueue(() => write(s)).then(
+    enqueue(() => write(s, { deleteRemoved: false })).then(
       (written) => {
         if (!written || !s.view) return;
-        commit(s, { ...s.view, baseline: written });
+        // Removed Questions are still on the server: keep them in the baseline
+        // so that the draft stays dirty until they are deleted.
+        const removed = s.view.baseline.questions.filter(
+          (b) =>
+            s.persisted.has(b.key) &&
+            !written.questions.some((q) => q.key === b.key),
+        );
+        commit(s, {
+          ...s.view,
+          baseline: {
+            ...written,
+            questions: [...written.questions, ...removed],
+          },
+        });
         if (sessionRef.current === s) onAutoSaved?.();
       },
       // ponytail: a failed auto-save stays silent, as before; the next save
@@ -298,25 +330,12 @@ export function useChapterEditor({
     return added.key;
   };
 
-  /** Removes a Question now, and from the server once earlier writes settle. */
-  const deleteQuestion = (key: string) => {
-    const s = sessionRef.current;
-    if (!s) return;
+  /** Removes a Question from the draft; `save` deletes it on the server. */
+  const deleteQuestion = (key: string) =>
     editDraft((d) => ({
       ...d,
       questions: d.questions.filter((q) => q.key !== key),
     }));
-    enqueue(async () => {
-      const saved = s.persisted.get(key);
-      if (!saved || s.chapterId === null) return;
-      await utils.client.questions.deleteQuestion.mutate({ id: saved.id });
-      s.persisted.delete(key);
-      void refresh(s.chapterId);
-    }).catch(
-      // ponytail: a failed delete stays silent, as before.
-      () => {},
-    );
-  };
 
   /** Writes the draft after any pending writes, then closes; stays open on failure. */
   const save = async () => {
@@ -325,7 +344,7 @@ export function useChapterEditor({
       return;
     commit(s, { ...s.view, isSaving: true, saveFailed: false });
     try {
-      await enqueue(() => write(s));
+      await enqueue(() => write(s, { deleteRemoved: true }));
       if (sessionRef.current === s) close();
     } catch {
       if (s.view) commit(s, { ...s.view, isSaving: false, saveFailed: true });
