@@ -17,7 +17,44 @@ env:
   IMAGE_NAME: ${{ github.repository }}
 
 jobs:
+  require-ci:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      actions: read
+      contents: read
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+
+    steps:
+      - name: Check that the commit is on main
+        run: |
+          status=$(gh api "repos/$GH_REPO/compare/main...$GITHUB_SHA" --jq .status)
+          if [ "$status" != identical ] && [ "$status" != behind ]; then
+            echo "::error::$GITHUB_SHA is not on main (compared to main: $status)."
+            exit 1
+          fi
+
+      - name: Wait for CI to pass on main
+        run: |
+          # Keep polling when the run is not listed yet or a request fails.
+          for _ in $(seq 70); do
+            run=$(gh run list --workflow ci.yml --branch main --event push \
+              --commit "$GITHUB_SHA" --limit 1 --json status,conclusion,url \
+              --jq '.[] | "\(.status) \(.conclusion) \(.url)"') || true
+            echo "CI run: ${run:-not found}"
+            case $run in
+              'completed success '*) exit 0 ;;
+              completed*) echo "::error::CI did not pass: $run"; exit 1 ;;
+            esac
+            sleep 15
+          done
+          echo "::error::No finished CI run on main for $GITHUB_SHA."
+          exit 1
+
   build-and-push:
+    needs: require-ci
     runs-on: ubuntu-latest
     timeout-minutes: 20
     permissions:
@@ -48,6 +85,18 @@ jobs:
             type=sha,format=short
             type=ref,event=tag
 
+      - name: Build Docker image for the smoke test
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          load: true
+          tags: athena:smoke-test
+          cache-from: type=gha,scope=docker
+
+      - name: Smoke test Docker image
+        run: scripts/docker-smoke-test.sh athena:smoke-test
+
+      # Reuses the layers of the tested image from the local build cache.
       - name: Build and push Docker image
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
