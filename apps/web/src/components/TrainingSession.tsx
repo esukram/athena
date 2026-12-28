@@ -211,7 +211,7 @@ const TrainingSessionContent = ({
     <div className="min-h-screen bg-background">
       <AppHeader back={{ to: '/', label: t('lectureTrain.backToLectures') }} />
 
-      <main className="container mx-auto px-4 py-4 md:py-12">
+      <main className="container mx-auto px-4 py-4 md:pb-12 lg:pt-8">
         <div className="mb-4 lg:mb-8">
           <Accordion
             title={lecture.title}
