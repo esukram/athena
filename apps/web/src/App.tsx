@@ -1,4 +1,9 @@
-import { HashRouter, Route, Routes } from 'react-router-dom';
+import {
+  Route,
+  RouterProvider,
+  createHashRouter,
+  createRoutesFromElements,
+} from 'react-router-dom';
 
 import { useState } from 'react';
 
@@ -15,6 +20,27 @@ import { LessonEdit } from './pages/LessonEdit';
 import { Overview } from './pages/Overview';
 import { trpc } from './utils/trpc';
 
+const router = createHashRouter(
+  createRoutesFromElements(
+    <>
+      <Route path="/" element={<Overview />} />
+      <Route path="/add-lecture" element={<AddLecture />} />
+      <Route path="/edit/:id" element={<EditLecture />} />
+      <Route
+        path="/train/:id/:chapterId?/:questionId?"
+        element={<LectureTrain />}
+      />
+      <Route
+        path="/train-random/:id/:chapterId?/:questionId?"
+        element={<LectureTrainRandomized />}
+      />
+      <Route path="/explore/:id/:chapterId?" element={<LectureExplore />} />
+      <Route path="/explore/:id/:chapterId/edit" element={<LessonEdit />} />
+      <Route path="/learn/:id/:chapterId?" element={<LectureLearn />} />
+    </>,
+  ),
+);
+
 export default function App() {
   const [queryClient] = useState(() => new QueryClient());
   const [trpcClient] = useState(() =>
@@ -30,30 +56,7 @@ export default function App() {
   return (
     <trpc.Provider client={trpcClient} queryClient={queryClient}>
       <QueryClientProvider client={queryClient}>
-        <HashRouter>
-          <Routes>
-            <Route path="/" element={<Overview />} />
-            <Route path="/add-lecture" element={<AddLecture />} />
-            <Route path="/edit/:id" element={<EditLecture />} />
-            <Route
-              path="/train/:id/:chapterId?/:questionId?"
-              element={<LectureTrain />}
-            />
-            <Route
-              path="/train-random/:id/:chapterId?/:questionId?"
-              element={<LectureTrainRandomized />}
-            />
-            <Route
-              path="/explore/:id/:chapterId?"
-              element={<LectureExplore />}
-            />
-            <Route
-              path="/explore/:id/:chapterId/edit"
-              element={<LessonEdit />}
-            />
-            <Route path="/learn/:id/:chapterId?" element={<LectureLearn />} />
-          </Routes>
-        </HashRouter>
+        <RouterProvider router={router} />
       </QueryClientProvider>
     </trpc.Provider>
   );

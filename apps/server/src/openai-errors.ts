@@ -4,6 +4,14 @@ import { GenerationError } from '@athena/domain';
 
 import { parseRetryAfter } from './retry-after.js';
 
+/** The request never reached OpenAI, so nothing was begun or charged. */
+const NOT_SENT =
+  /^(ENOTFOUND|EAI_AGAIN|ECONNREFUSED|EHOSTUNREACH|ENETUNREACH|UND_ERR_CONNECT_TIMEOUT)$/;
+const isNotSent = ({ cause }: APICallError) =>
+  cause instanceof Error &&
+  'code' in cause &&
+  NOT_SENT.test(String(cause.code));
+
 /** What a failed call means for the draft it was made for. */
 export function toGenerationError(cause: unknown): GenerationError {
   if (APICallError.isInstance(cause)) {
@@ -11,8 +19,12 @@ export function toGenerationError(cause: unknown): GenerationError {
     if (statusCode === 401 || statusCode === 403) {
       return new GenerationError('denied', undefined, { cause });
     }
-    // Without a status the request never got an answer.
-    if (statusCode === undefined || statusCode === 429 || statusCode >= 500) {
+    if (
+      statusCode === undefined
+        ? // A connection that broke later may have been charged: `failed`.
+          isNotSent(cause)
+        : statusCode === 429 || statusCode >= 500
+    ) {
       return new GenerationError(
         'unavailable',
         parseRetryAfter(cause.responseHeaders?.['retry-after']),

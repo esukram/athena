@@ -86,6 +86,8 @@ export async function writeDueDraft(
 
     if (error.reason === 'unavailable') {
       budget.giveBack('text');
+      // Behind the others, should it be this one that upsets the provider.
+      settle({ dueAt: now() });
       return { result: 'failed', error };
     }
     const attempts = due.attempts + 1;

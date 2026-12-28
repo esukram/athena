@@ -132,6 +132,8 @@ async function mockApi(
         return reply(lecture);
       case 'chapters.getChapters':
         return reply(chapters);
+      case 'chapters.searchChapters':
+        return reply([{ ...chapters[1], firstQuestion: questions[2] }]);
       case 'chapters.getDistinctAssociations':
         return reply([]);
       case 'questions.getFirstQuestionsByLecture':
@@ -145,7 +147,14 @@ async function mockApi(
         return route.abort();
     }
   });
-  return { updates, cards, drafts, picture };
+  return {
+    updates,
+    cards,
+    drafts,
+    picture,
+    statuses,
+    setLesson: (value: ExplorerLessonView) => (lesson = value),
+  };
 }
 
 test('without a valid key there is no Explorer, and its links open Learn', async ({
@@ -406,4 +415,56 @@ test('a picture is corrected and accepted, then explains its parts', async ({
   await expect(page.getByText('Das Gerinnsel.')).toBeVisible();
   await page.keyboard.press('Escape');
   await expect(page.getByText('Das Gerinnsel.')).toHaveCount(0);
+});
+
+test('nothing typed into the editor is lost without a question', async ({
+  page,
+}) => {
+  const { statuses, setLesson, picture } = await mockApi(page, 'ready');
+  picture.current = {
+    id: 'p1',
+    alt: 'Eine Vene',
+    labels: [{ x: 40, y: 50, name: 'Thrombus', text: '' }],
+  };
+  setLesson({
+    title: 'Thrombose',
+    intro: 'Alt.',
+    isStale: false,
+    picture: picture.current,
+  });
+  await page.goto(`/#/explore/${lectureId}/c1`);
+  await page.getByRole('button', { name: 'Edit intro' }).click();
+  const intro = page.getByLabel('Intro', { exact: true });
+  const label = page.getByLabel('Name of label 1');
+  await label.fill('Korrigiert');
+  await intro.fill('Nicht gespeichert.');
+
+  // The server restarts, and the page asks for its status again.
+  statuses.splice(0, 1, 'checking', 'ready');
+  const isReady = page.waitForResponse(
+    async (response) =>
+      response.url().includes('getStatus') &&
+      (await response.text()).includes('ready'),
+  );
+  await page.evaluate(() =>
+    window.dispatchEvent(new Event('visibilitychange')),
+  );
+  await isReady;
+
+  let questions = 0;
+  page.on('dialog', (dialog) => {
+    questions++;
+    return dialog.dismiss();
+  });
+  await page.getByRole('button', { name: 'Paint a new picture' }).click();
+  expect(questions).toBe(1);
+  await page.getByPlaceholder('Search chapters').fill('Emb');
+  await page.getByRole('button', { name: 'Embolie' }).click();
+  await expect.poll(() => questions).toBe(2);
+  await page.goBack();
+  await expect.poll(() => questions).toBe(3);
+
+  await expect(page).toHaveURL(/c1\/edit$/);
+  await expect(intro).toHaveValue('Nicht gespeichert.');
+  await expect(label).toHaveValue('Korrigiert');
 });

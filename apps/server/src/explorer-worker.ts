@@ -32,8 +32,8 @@ export function createExplorerWorker(
     text: null,
     picture: null,
   };
-  let waitUntil = 0;
-  let unavailableCount = 0;
+  const waitUntil: Record<PaidWork, number> = { text: 0, picture: 0 };
+  const unavailableCount: Record<PaidWork, number> = { text: 0, picture: 0 };
 
   const isStopped = () => stopped.aborted;
   const steps = {
@@ -46,17 +46,17 @@ export function createExplorerWorker(
   const doNext = async (kind: PaidWork): Promise<boolean> => {
     const step = await steps[kind]();
     pause[kind] = step.result === 'daily-limit' ? 'daily-limit' : null;
-    if (step.result === 'done') unavailableCount = 0;
+    if (step.result === 'done') unavailableCount[kind] = 0;
     if (step.result !== 'failed') return step.result === 'done';
 
     log.warn({ kind, ...loggableCause(step.error) }, 'Explorer AI work failed');
     if (step.error.reason === 'unavailable') {
       pause[kind] = 'provider';
       const delay = Math.max(
-        retryDelayMs(unavailableCount++),
+        retryDelayMs(unavailableCount[kind]++),
         step.error.retryAfterMs ?? 0,
       );
-      waitUntil = Date.now() + delay;
+      waitUntil[kind] = Date.now() + delay;
     }
     // The key may have been revoked, or OpenAI may be down altogether.
     if (['denied', 'unavailable'].includes(step.error.reason)) {
@@ -65,14 +65,16 @@ export function createExplorerWorker(
     return true;
   };
 
-  const canWork = () =>
-    !isStopped() && access.status() === 'ready' && Date.now() >= waitUntil;
+  const canDo = (kind: PaidWork) =>
+    !isStopped() &&
+    access.status() === 'ready' &&
+    Date.now() >= waitUntil[kind];
 
   const workOff = async (): Promise<void> => {
     // Texts first: they are quick, and a picture needs an accepted one.
     while (
-      canWork() &&
-      ((await doNext('text')) || (canWork() && (await doNext('picture'))))
+      (canDo('text') && (await doNext('text'))) ||
+      (canDo('picture') && (await doNext('picture')))
     );
   };
 
