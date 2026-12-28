@@ -1,6 +1,12 @@
 import { useLocation, useNavigate } from 'react-router-dom';
 
-import { useCallback, useEffect, useRef, useState } from 'react';
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from 'react';
 
 import { useIsMutating } from '@tanstack/react-query';
 import { getMutationKey } from '@trpc/react-query';
@@ -350,8 +356,9 @@ export function useTrainingSession({
   // nor save the flag again. Reset instead of comparing keys, because Back
   // returns to an entry with the same key. Back can also overtake the step:
   // then the key never changes, and only `popstate` tells.
+  // A layout effect, so that no click on the new card finds the guard still set.
   const isSteppingRef = useRef(false);
-  useEffect(() => {
+  useLayoutEffect(() => {
     const release = () => {
       isSteppingRef.current = false;
     };
