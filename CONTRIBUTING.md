@@ -92,12 +92,37 @@ We use our commit messages to help determine version increments during the relea
 
 The git tag of a release (e.g., `v1.2.3`) is the only source of the version. Every `package.json` in this repository stays at `0.0.0`; do not update it for a release.
 
-A pushed `v*` tag publishes the Docker image to GHCR. Only tag a commit that is
-on `main`: the deploy workflow waits for the CI run of that commit on `main` and
-stops if there is none or if it fails. It also runs the smoke test before it
-pushes the image. If CI was fixed by a re-run, re-run the deploy workflow too.
-GitHub runs the `deploy.yml` of the tagged commit, so a tag on a commit without
-these checks skips them.
+### Making a Release
+
+1.  Check that CI passed for the head of `main`:
+
+```bash
+git fetch origin --tags
+gh run list --workflow ci.yml --branch main --commit "$(git rev-parse origin/main)"
+```
+
+2.  Choose the version from the commits since the last tag: a breaking change is
+    major, `feat` is minor, anything else is patch.
+
+```bash
+git log --oneline "$(git describe --tags --abbrev=0 origin/main)..origin/main"
+```
+
+3.  Tag that commit and push the tag:
+
+```bash
+git tag vX.Y.Z <commit>
+git push origin vX.Y.Z
+```
+
+4.  Check that the deploy workflow passed. It publishes the Docker image to GHCR
+    and then creates the GitHub release with notes generated from the merged PRs.
+
+Only tag a commit that is on `main`: the deploy workflow waits for the CI run of
+that commit on `main` and stops if there is none or if it fails. It also runs the
+smoke test before it pushes the image. If CI was fixed by a re-run, re-run the
+deploy workflow too. GitHub runs the `deploy.yml` of the tagged commit, so a tag
+on a commit without these checks skips them.
 
 ## 📜 Git Commit Guidelines
 

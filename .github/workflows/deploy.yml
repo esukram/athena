@@ -108,3 +108,18 @@ jobs:
           sbom: true
           cache-from: type=gha,scope=docker
           cache-to: type=gha,mode=max,scope=docker
+
+  # A separate job, so that the build job does not get write access to the contents.
+  release:
+    needs: build-and-push
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+
+    steps:
+      - name: Create GitHub release with generated notes
+        run: gh release create "$GITHUB_REF_NAME" --verify-tag --generate-notes
