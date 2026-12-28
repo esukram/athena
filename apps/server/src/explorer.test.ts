@@ -8,6 +8,7 @@ import {
   type Illustrator,
   type LessonDrafter,
   type Question,
+  importDraft,
   scheduleDraft,
   sourceTextOf,
 } from '@athena/domain';
@@ -32,6 +33,7 @@ let status: ExplorerStatus;
 let worker: ReturnType<typeof createExplorerWorker>;
 let api: ReturnType<typeof appRouter.createCaller>;
 let chapterId: string;
+let importIntro: (intro: string) => ReturnType<typeof importDraft>;
 let lectureId: string;
 let first: Question;
 const draft = vi.fn<LessonDrafter['draft']>();
@@ -68,6 +70,16 @@ beforeEach(async () => {
     },
     unitOfWork: createUnitOfWork(db),
   };
+  importIntro = (intro) =>
+    importDraft(deps, {
+      chapterId,
+      title: 'Import',
+      intro,
+      cards: [
+        { question: 'Was?', answer: 'a' },
+        { question: 'Wie?', answer: 'a' },
+      ],
+    });
   const explorerAccess = { status: () => status, recheck };
   worker = createExplorerWorker(
     explorerAccess,
@@ -184,6 +196,7 @@ describe('Explorer drafts', () => {
     sentences: [
       { text: 'Steht auf der Karte.', quote: 'Was?' },
       { text: 'Frei erfunden.', quote: 'Steht nirgends' },
+      { text: 'Ohne Beleg.', quote: '' },
     ],
   };
   const getDraft = () => api.explorer.getDraft({ chapterId });
@@ -207,6 +220,7 @@ describe('Explorer drafts', () => {
         sentences: [
           { text: 'Steht auf der Karte.', quote: 'Was?' },
           { text: 'Frei erfunden.', quote: null },
+          { text: 'Ohne Beleg.', quote: null },
         ],
       },
     });
@@ -216,7 +230,7 @@ describe('Explorer drafts', () => {
     status = 'ready';
     expect((await getDraft()).draft).toMatchObject({
       isStale: true,
-      text: { sentences: [{ quote: null }, { quote: null }] },
+      text: { sentences: [{ quote: null }, { quote: null }, { quote: null }] },
     });
     expect(await api.explorer.getReviewList({ lectureId })).toEqual({
       chapterIds: [chapterId],
@@ -292,6 +306,38 @@ describe('Explorer drafts', () => {
     );
     expect(draft).toHaveBeenCalledTimes(50);
     expect((await getDraft()).draft?.state).toBe('waiting');
+  });
+});
+
+describe('Imported intros', () => {
+  it('become drafts without sources, and never replace anything', async () => {
+    expect(importIntro('Alt')).toBe('imported');
+    expect((await api.explorer.getDraft({ chapterId })).draft).toEqual({
+      state: 'ready',
+      isStale: false,
+      error: null,
+      text: { title: 'Import', sentences: [{ text: 'Alt' }] },
+    });
+    expect(importIntro('Neu')).toBe('kept-existing');
+
+    // A changed card marks it as outdated, but must not take it away.
+    await api.questions.updateQuestion({ id: first.id, answer: 'neu' });
+    expect((await api.explorer.getDraft({ chapterId })).draft).toMatchObject({
+      state: 'ready',
+      isStale: true,
+      text: { sentences: [{ text: 'Alt' }] },
+    });
+
+    await api.explorer.saveLesson({
+      chapterId,
+      ...lesson,
+      sourceText: await cards(),
+    });
+    expect(importIntro('Neu')).toBe('kept-existing');
+    expect((await api.explorer.getDraft({ chapterId })).draft).toBeNull();
+
+    await api.chapters.deleteChapter({ id: chapterId });
+    expect(importIntro('Neu')).toBe('unknown-chapter');
   });
 });
 

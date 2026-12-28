@@ -44,7 +44,10 @@ export function getDraft(
       ...text,
       sentences: text.sentences.map(({ text, quote }) => ({
         text,
-        quote: quote && isOnCards(quote, questions) ? quote : null,
+        quote:
+          quote === undefined || isOnCards(quote ?? '', questions)
+            ? quote
+            : null,
       })),
     },
     isStale: text !== null && sourceText !== sourceTextOf(questions),
@@ -133,6 +136,11 @@ export function scheduleDraft(
   if (explorerAccess.status() === 'off') {
     const pending = draftRepository.getByChapterId(chapterId);
     if (pending && pending.dueAt !== null) draftRepository.delete(chapterId);
+    return;
+  }
+  // An imported intro is not ours to rewrite; it is shown as outdated instead.
+  const existing = draftRepository.getByChapterId(chapterId);
+  if (existing?.text?.sentences.every(({ quote }) => quote === undefined)) {
     return;
   }
   draftRepository.save({

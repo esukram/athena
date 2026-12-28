@@ -9,6 +9,11 @@ export {
   type RequestDraftDeps,
   type ScheduleDraftDeps,
 } from './drafts.js';
+export {
+  importDraft,
+  type ImportDraftDeps,
+  type ImportedIntro,
+} from './import-draft.js';
 export { getLesson, type GetLessonDeps } from './get-lesson.js';
 export {
   paintDuePicture,

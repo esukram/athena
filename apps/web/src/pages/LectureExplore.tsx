@@ -294,10 +294,11 @@ const Discover = ({
   const { t } = useTranslation();
   // Many Chapters are named by a whole question: the longer, the smaller.
   const longestWord = Math.max(...title.split(/[\s-]+/).map((w) => w.length));
+  // Measured with real titles: longer words would break in the middle.
   const size =
-    title.length <= 20 && !(isNarrow && longestWord > 12)
+    title.length <= 20 && longestWord <= (isNarrow ? 10 : 13)
       ? 'text-5xl sm:text-7xl lg:text-7xl xl:text-8xl'
-      : title.length <= 45
+      : title.length <= 45 && !(isNarrow && longestWord > 18)
         ? 'text-4xl sm:text-5xl xl:text-6xl'
         : 'text-3xl sm:text-4xl xl:text-5xl';
 
