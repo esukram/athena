@@ -140,4 +140,22 @@ test('the review collects the flagged cards until they are known', async ({
   await page.getByRole('button', { name: 'Mastered' }).click();
   await expect(page).toHaveURL(new RegExp(`/train/${lectureId}/c1$`));
   await expect(review).toHaveCount(0);
+
+  // The end of the training offers the review only if a card is flagged,
+  // also if that is the card just rated.
+  const finished = page.getByText('Training finished.');
+  const startReview = page.getByRole('button', { name: 'Start review' });
+  await chapters.nth(2).click();
+  await flip.click();
+  await page.getByRole('button', { name: 'Got it' }).click();
+  await expect(finished).toBeVisible();
+  await expect(startReview).toHaveCount(0);
+  await page.goBack();
+  await flip.click();
+  await page.getByRole('button', { name: 'Review again' }).click();
+  await expect(finished).toBeVisible();
+  await startReview.click();
+  await expect(page).toHaveURL(new RegExp(`/train/${lectureId}/review$`));
+  await expect(page.getByText('Text q4', { exact: true })).toBeVisible();
+  await expect(page.getByText('Question 1 of 1')).toBeVisible();
 });
