@@ -518,6 +518,68 @@ describe('useTrainingSession', () => {
       },
     );
 
+    it('leads to a Review that finishes the session again', async () => {
+      const { result } = renderSession('/train/l1/c3/q3b', {
+        backend: createBackend(['q1a', 'q2a']),
+      });
+      await waitForQuestion(result, 'q3b');
+      act(() => result.current.session.gotIt());
+      await waitFor(() =>
+        expect(result.current.session.suggestsReview).toBe(true),
+      );
+
+      act(() => result.current.session.startReview());
+      await waitForQuestion(result, 'q1a');
+      act(() => result.current.session.reviewAgain());
+      await waitForQuestion(result, 'q2a');
+      act(() => result.current.session.gotIt());
+      await waitForQuestion(result, 'q1a');
+      expect(result.current.session.isLast).toBe(true);
+      act(() => result.current.session.next());
+      expect(result.current.session.status).toBe('ready');
+
+      act(() => result.current.session.mastered());
+      expect(result.current.session.status).toBe('finished');
+      act(() => result.current.session.previous());
+      expect(result.current.session.status).toBe('ready');
+      expect(result.current.session.question?.id).toBe('q1a');
+    });
+
+    it('suggests the Review if the flags are unknown, but not while one is saved', async () => {
+      const backend = createBackend(['q3b']);
+      const { result } = renderSession('/train/l1/c3/q3b', { backend });
+      await waitFor(() =>
+        expect(result.current.session.suggestsReview).toBe(true),
+      );
+      const saved = deferred<Question>();
+      backend.questions.updateQuestion.mockReturnValueOnce(saved.promise);
+      backend.questions.getAnnotatedQuestionsByLecture.mockImplementation(
+        () => {
+          throw new Error('offline');
+        },
+      );
+
+      act(() => result.current.session.toggleAnnotated());
+      await waitFor(() =>
+        expect(result.current.session.suggestsReview).toBe(false),
+      );
+
+      saved.resolve(backend.questionsOf('c3')[1]);
+      await waitFor(() =>
+        expect(result.current.session.suggestsReview).toBe(true),
+      );
+      expect(result.current.session.annotatedCount).toBeUndefined();
+
+      // The failure is still known while the next flag is saved.
+      backend.questions.updateQuestion.mockReturnValueOnce(
+        deferred<Question>().promise,
+      );
+      act(() => result.current.session.toggleAnnotated());
+      await waitFor(() =>
+        expect(result.current.session.suggestsReview).toBe(false),
+      );
+    });
+
     it('finishes before empty Chapters, until they get a Question', async () => {
       const backend = createBackend();
       const counts = vi.fn(() => ({ c6: 1, c7: 0 }));

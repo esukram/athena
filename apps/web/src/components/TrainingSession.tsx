@@ -567,6 +567,15 @@ function sessionNotice(
               label: t('lectureTrain.backToLectures'),
               onClick: backToLectures,
             },
+            // Last, as it appears only once the rating is saved.
+            ...(session.suggestsReview
+              ? [
+                  {
+                    label: t('lectureTrain.startReview'),
+                    onClick: session.startReview,
+                  },
+                ]
+              : []),
           ]}
         />
       );
