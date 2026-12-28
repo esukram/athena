@@ -171,7 +171,7 @@ export const LectureLearn = () => {
     <div className="min-h-screen bg-background">
       <AppHeader back={{ to: '/', label: t('lectureTrain.backToLectures') }} />
 
-      <main className="container mx-auto px-4 py-8 md:py-12">
+      <main className="container mx-auto px-4 py-8 md:pb-12">
         {/* Lecture Header */}
         <div className="mb-8">
           <Accordion title={lecture.title} description={lecture.description} />
