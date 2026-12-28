@@ -126,8 +126,16 @@ export const LectureLearn = () => {
 
   useEffect(() => {
     const handleKeyDown = (event: KeyboardEvent) => {
-      // Don't trigger navigation if search is focused
-      if (document.activeElement === searchInputRef.current) return;
+      // In a text field, the arrow keys move the text cursor.
+      const active = document.activeElement as HTMLElement | null;
+      if (
+        active &&
+        (active.tagName === 'INPUT' ||
+          active.tagName === 'TEXTAREA' ||
+          active.isContentEditable)
+      ) {
+        return;
+      }
       if (hasModifierKey(event)) return;
 
       if (event.key === 'ArrowRight') {

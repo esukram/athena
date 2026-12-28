@@ -124,6 +124,14 @@ test.describe('Lecture Learn', () => {
       await page.keyboard.press(`${modifier}+ArrowLeft`);
       await page.keyboard.press(`${modifier}+ArrowRight`);
     }
+    // In a search field, they only move the text cursor.
+    const headerSearch = page
+      .getByRole('banner')
+      .getByPlaceholder('Search chapters...');
+    await headerSearch.press('ArrowRight');
+    const main = page.getByRole('main');
+    await main.getByRole('button', { name: 'Open search' }).click();
+    await main.getByPlaceholder('Search chapters...').press('ArrowRight');
     expect(await historyLength()).toBe(lengthBefore);
 
     // Test Navigation: Previous Button
