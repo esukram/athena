@@ -189,7 +189,8 @@
     "explored": "Completed",
     "loadFailed": "The chapter could not be loaded.",
     "listen": "Read intro aloud",
-    "toReview": "To review ({{count}})"
+    "toReview": "To review ({{count}})",
+    "closeLabel": "Close explanation"
   },
   "lessonEdit": {
     "back": "Back to chapter",
@@ -211,7 +212,8 @@
     "cardsReviewed": "Checked",
     "skip": "Skip",
     "toReview_one": "1 draft left to review",
-    "toReview_other": "{{count}} drafts left to review"
+    "toReview_other": "{{count}} drafts left to review",
+    "savedPartly": "Saved. There are more changes on this page that are not saved yet."
   },
   "lessonDraft": {
     "title": "AI draft",
@@ -238,5 +240,39 @@
     "noAnswers": "This chapter has no answers yet to write a draft from.",
     "scheduled": "The cards have changed. A draft will be written automatically in a few minutes.",
     "now": "Write now"
+  },
+  "pictureEdit": {
+    "title": "Picture",
+    "request": "Create picture",
+    "requestHint": "Athena first looks for an existing picture that fits. If there is none, it has one painted.",
+    "waiting": {
+      "working": "The picture is being made. This usually takes less than a minute, at most a few minutes.",
+      "daily-limit": "The daily limit for pictures is reached. It continues tomorrow.",
+      "provider": "OpenAI is not available right now, or its credit is used up. Athena keeps trying."
+    },
+    "failed": {
+      "denied": "OpenAI does not allow pictures for this API key. Check the “Images” permission and whether your organization is verified.",
+      "unavailable": "OpenAI is not available right now.",
+      "refused": "OpenAI’s safety filter rejected this picture. Trying again often works.",
+      "failed": "No picture was made.",
+      "interrupted": "Athena was restarted while the picture was being made."
+    },
+    "proposal": "Learners will not see this picture until you accept it. Check that it is right and that every label is in the right place.",
+    "shared_one": "This picture is also shown in another chapter. Changes apply there, too.",
+    "shared_other": "This picture is also shown in {{count}} other chapters. Changes apply there, too.",
+    "accept": "Accept picture",
+    "another": "Paint a new picture",
+    "without": "No picture",
+    "remove": "Remove picture",
+    "alt": "Description",
+    "labels": "Labels",
+    "labelsHint": "Drag a number in the picture to the right place, or move it with the arrow keys.",
+    "moveLabel": "Move label {{number}}: {{name}}",
+    "labelName": "Name of label {{number}}",
+    "labelText": "Explanation of label {{number}}",
+    "removeLabel": "Remove label {{number}}",
+    "name": "Name",
+    "text": "A short sentence about it",
+    "addLabel": "Add label"
   }
 }

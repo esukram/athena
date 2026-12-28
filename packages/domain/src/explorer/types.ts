@@ -25,6 +25,7 @@ export interface ExplorerLesson {
   intro: string;
   /** The exam content the intro was accepted for, see `sourceTextOf`. */
   sourceText: string;
+  illustrationId: string | null;
 }
 
 export interface ExplorerLessonView {
@@ -32,6 +33,7 @@ export interface ExplorerLessonView {
   intro: string;
   /** The Questions changed since. Learners must not see the intro. */
   isStale: boolean;
+  picture: PictureView | null;
 }
 
 /** One sentence of a drafted intro and the words on the cards it rests on. */
@@ -82,6 +84,9 @@ export interface DraftView {
   error: GenerationFailure | null;
 }
 
+/** What the daily limits count: a drafted text, or a picture with its labels. */
+export type PaidWork = 'text' | 'picture';
+
 /** Why waiting work is not being done right now. */
 export type PauseReason = 'daily-limit' | 'provider';
 
@@ -89,5 +94,69 @@ export type PauseReason = 'daily-limit' | 'provider';
 export interface ExplorerWorker {
   /** Something is due now; do not wait for the next look. */
   wake(): void;
-  pauseReason(): PauseReason | null;
+  pauseReason(kind: PaidWork): PauseReason | null;
+}
+
+/** A named point on an illustration, in percent of its width and height. */
+export interface PictureLabel {
+  x: number;
+  y: number;
+  name: string;
+  text: string;
+}
+
+/** A picture may serve several Chapters; its labels are the same in all. */
+export interface Illustration {
+  id: string;
+  alt: string;
+  labels: PictureLabel[];
+  prompt: string;
+  /** An author has checked it, so it may be proposed for other Chapters. */
+  isAccepted: boolean;
+}
+
+export interface PicturePlan {
+  prompt: string;
+  alt: string;
+}
+
+/**
+ * A picture on its way to one Chapter. It is due at `dueAt` until the worker is
+ * done with it; then `dueAt` is null and `illustrationId` or `error` is set.
+ * Learners see it only once it is accepted for this Chapter.
+ */
+export interface PictureProposal {
+  chapterId: string;
+  dueAt: number | null;
+  /** The author wants a new picture, not one that exists. */
+  isNewWanted: boolean;
+  /** What to paint. Kept, so that waiting for the provider costs nothing. */
+  plan: PicturePlan | null;
+  /** A paid call is running. If the server dies now, nobody has its answer. */
+  isPainting: boolean;
+  illustrationId: string | null;
+  error: PictureFailure | null;
+}
+
+export type PictureFailure = GenerationFailure | 'interrupted';
+
+export interface PictureView {
+  id: string;
+  alt: string;
+  labels: PictureLabel[];
+}
+
+export interface PictureProposalView {
+  state: 'waiting' | 'ready' | 'failed';
+  isNewWanted: boolean;
+  picture: PictureView | null;
+  error: PictureFailure | null;
+}
+
+export interface ChapterPictureView {
+  /** What learners see. */
+  current: PictureView | null;
+  proposal: PictureProposalView | null;
+  /** How many Chapters show the picture in question, so its labels too. */
+  usedInChapters: number;
 }

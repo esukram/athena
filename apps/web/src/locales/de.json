@@ -189,7 +189,8 @@
     "explored": "Abgeschlossen",
     "loadFailed": "Das Kapitel konnte nicht geladen werden.",
     "listen": "Einstieg vorlesen",
-    "toReview": "Zu prüfen ({{count}})"
+    "toReview": "Zu prüfen ({{count}})",
+    "closeLabel": "Erklärung schließen"
   },
   "lessonEdit": {
     "back": "Zurück zum Kapitel",
@@ -211,7 +212,8 @@
     "cardsReviewed": "Geprüft",
     "skip": "Überspringen",
     "toReview_one": "Noch 1 Entwurf zu prüfen",
-    "toReview_other": "Noch {{count}} Entwürfe zu prüfen"
+    "toReview_other": "Noch {{count}} Entwürfe zu prüfen",
+    "savedPartly": "Gespeichert. Auf dieser Seite gibt es noch weitere Änderungen, die nicht gespeichert sind."
   },
   "lessonDraft": {
     "title": "KI-Entwurf",
@@ -238,5 +240,39 @@
     "noAnswers": "Dieses Kapitel hat noch keine Antworten, aus denen ein Entwurf entstehen kann.",
     "scheduled": "Die Karten haben sich geändert. In wenigen Minuten wird automatisch ein Entwurf geschrieben.",
     "now": "Jetzt schreiben"
+  },
+  "pictureEdit": {
+    "title": "Bild",
+    "request": "Bild erstellen",
+    "requestHint": "Athena sucht zuerst nach einem passenden vorhandenen Bild. Gibt es keines, lässt sie eines malen.",
+    "waiting": {
+      "working": "Das Bild entsteht. Das dauert meist unter einer Minute, höchstens ein paar Minuten.",
+      "daily-limit": "Das Tageslimit für Bilder ist erreicht. Es geht morgen weiter.",
+      "provider": "OpenAI ist gerade nicht verfügbar oder das Guthaben ist aufgebraucht. Athena versucht es weiter."
+    },
+    "failed": {
+      "denied": "OpenAI erlaubt diesem API-Schlüssel keine Bilder. Prüfe die Berechtigung „Images“ und ob deine Organisation bestätigt ist.",
+      "unavailable": "OpenAI ist gerade nicht verfügbar.",
+      "refused": "Der Sicherheitsfilter von OpenAI hat dieses Bild abgelehnt. Ein neuer Versuch klappt oft.",
+      "failed": "Es ist kein Bild entstanden.",
+      "interrupted": "Athena wurde neu gestartet, während das Bild entstand."
+    },
+    "proposal": "Dieses Bild sehen Lernende erst, wenn du es übernimmst. Prüfe, ob es stimmt und jede Beschriftung an der richtigen Stelle sitzt.",
+    "shared_one": "Dieses Bild wird auch in einem anderen Kapitel gezeigt. Änderungen gelten dort ebenso.",
+    "shared_other": "Dieses Bild wird auch in {{count}} anderen Kapiteln gezeigt. Änderungen gelten dort ebenso.",
+    "accept": "Bild übernehmen",
+    "another": "Neues Bild malen",
+    "without": "Ohne Bild",
+    "remove": "Bild entfernen",
+    "alt": "Bildbeschreibung",
+    "labels": "Beschriftungen",
+    "labelsHint": "Ziehe eine Nummer im Bild an die richtige Stelle oder bewege sie mit den Pfeiltasten.",
+    "moveLabel": "Beschriftung {{number}} verschieben: {{name}}",
+    "labelName": "Name von Beschriftung {{number}}",
+    "labelText": "Erklärung zu Beschriftung {{number}}",
+    "removeLabel": "Beschriftung {{number}} entfernen",
+    "name": "Name",
+    "text": "Ein kurzer Satz dazu",
+    "addLabel": "Beschriftung hinzufügen"
   }
 }

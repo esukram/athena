@@ -4,7 +4,10 @@ import type {
   QuestionRepository,
 } from '../../curriculum/ports.js';
 import { NothingToDraftError } from '../errors.js';
-import type { LessonDraftRepository } from '../ports.js';
+import type {
+  LessonDraftRepository,
+  PictureProposalRepository,
+} from '../ports.js';
 import { isOnCards } from '../quote.js';
 import { sourceTextOf } from '../source-text.js';
 import type { DraftView, ExplorerAccess, LessonDraft } from '../types.js';
@@ -49,19 +52,38 @@ export function getDraft(
   };
 }
 
-export interface ListDraftsDeps {
+export interface ReviewListDeps {
+  chapterRepository: ChapterRepository;
   draftRepository: LessonDraftRepository;
+  proposalRepository: PictureProposalRepository;
 }
 
-/** All drafts of a Lecture; the `ready` and `failed` ones await the author. */
-export function listDrafts(
-  { draftRepository }: ListDraftsDeps,
-  { lectureId, now }: { lectureId: string; now: number },
-): { chapterId: string; state: DraftView['state'] }[] {
-  return draftRepository.getByLectureId(lectureId).map((draft) => ({
-    chapterId: draft.chapterId,
-    state: stateOf(draft, now),
-  }));
+export interface ReviewList {
+  /** Where a text or a picture awaits the author: done or failed. In order. */
+  chapterIds: string[];
+  /** When the next one is due that is still on its way. */
+  nextDueAt: number | null;
+}
+
+export function getReviewList(
+  { chapterRepository, draftRepository, proposalRepository }: ReviewListDeps,
+  { lectureId }: { lectureId: string },
+): ReviewList {
+  const items = [
+    ...draftRepository.getByLectureId(lectureId),
+    ...proposalRepository.getByLectureId(lectureId),
+  ];
+  const waiting = new Set(
+    items.filter((item) => item.dueAt === null).map((item) => item.chapterId),
+  );
+  const dueTimes = items.flatMap((item) => item.dueAt ?? []);
+  return {
+    chapterIds: chapterRepository
+      .getByLectureId(lectureId)
+      .map((chapter) => chapter.id)
+      .filter((id) => waiting.has(id)),
+    nextDueAt: dueTimes.length > 0 ? Math.min(...dueTimes) : null,
+  };
 }
 
 export interface RequestDraftDeps {

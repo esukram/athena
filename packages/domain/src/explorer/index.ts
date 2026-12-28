@@ -1,26 +1,11 @@
-export type {
-  DraftSentence,
-  DraftView,
-  DraftedText,
-  ExplorerAccess,
-  ExplorerLesson,
-  ExplorerLessonView,
-  ExplorerStatus,
-  ExplorerWorker,
-  GenerationFailure,
-  LessonDraft,
-  PauseReason,
-} from './types.js';
-export type {
-  ExplorerLessonRepository,
-  GenerationBudget,
-  LessonDraftRepository,
-  LessonDrafter,
-} from './ports.js';
+export type * from './types.js';
+export type * from './ports.js';
 export {
   GenerationError,
+  LessonNotFoundError,
   LessonOutdatedError,
   NothingToDraftError,
+  PictureNotFoundError,
 } from './errors.js';
 export { layoutAnswer, type AnswerLayout, type Fact } from './answer-layout.js';
 export { cardTitle, isImportant } from './card-title.js';

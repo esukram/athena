@@ -1,9 +1,14 @@
 import type { FastifyBaseLogger } from 'fastify';
+import { randomUUID } from 'node:crypto';
 
 import {
   type ExplorerWorker,
+  type PaidWork,
+  type PaintDuePictureDeps,
   type PauseReason,
   type WriteDueDraftDeps,
+  paintDuePicture,
+  tidyUpPictures,
   writeDueDraft,
 } from '@athena/domain';
 
@@ -13,50 +18,62 @@ import { loggableCause } from './openai-errors.js';
 const LOOK_EVERY_MS = 60_000;
 
 /**
- * Works off due drafts, one paid call at a time. What is due lives in the
+ * Works off due drafts and pictures, one paid call at a time. What is due lives in the
  * database, so a restart loses nothing.
  */
 export function createExplorerWorker(
   access: Pick<OpenAiAccess, 'status' | 'recheck'>,
   log: Pick<FastifyBaseLogger, 'warn' | 'error'>,
-  deps: WriteDueDraftDeps,
+  deps: WriteDueDraftDeps & PaintDuePictureDeps,
   stopped: AbortSignal,
 ): ExplorerWorker & { start(): void } {
   let isRunning = false;
-  let pause: PauseReason | null = null;
+  const pause: Record<PaidWork, PauseReason | null> = {
+    text: null,
+    picture: null,
+  };
   let waitUntil = 0;
   let unavailableCount = 0;
 
-  const workOff = async (): Promise<void> => {
-    while (
-      !stopped.aborted &&
-      access.status() === 'ready' &&
-      Date.now() >= waitUntil
-    ) {
-      const step = await writeDueDraft(deps, {
-        now: Date.now,
-        isStopped: () => stopped.aborted,
-      });
-      pause = step.result === 'daily-limit' ? 'daily-limit' : null;
-      if (step.result === 'done') unavailableCount = 0;
-      if (step.result === 'idle' || step.result === 'daily-limit') return;
+  const isStopped = () => stopped.aborted;
+  const steps = {
+    text: () => writeDueDraft(deps, { now: Date.now, isStopped }),
+    picture: () =>
+      paintDuePicture(deps, { now: Date.now, newId: randomUUID, isStopped }),
+  };
 
-      if (step.result === 'failed') {
-        log.warn(loggableCause(step.error), 'Explorer draft failed');
-        if (step.error.reason === 'unavailable') {
-          pause = 'provider';
-          const delay = Math.max(
-            retryDelayMs(unavailableCount++),
-            step.error.retryAfterMs ?? 0,
-          );
-          waitUntil = Date.now() + delay;
-        }
-        // The key may have been revoked, or OpenAI may be down altogether.
-        if (['denied', 'unavailable'].includes(step.error.reason)) {
-          await access.recheck();
-        }
-      }
+  /** Does one piece of work. False if there is nothing (left) to do. */
+  const doNext = async (kind: PaidWork): Promise<boolean> => {
+    const step = await steps[kind]();
+    pause[kind] = step.result === 'daily-limit' ? 'daily-limit' : null;
+    if (step.result === 'done') unavailableCount = 0;
+    if (step.result !== 'failed') return step.result === 'done';
+
+    log.warn({ kind, ...loggableCause(step.error) }, 'Explorer AI work failed');
+    if (step.error.reason === 'unavailable') {
+      pause[kind] = 'provider';
+      const delay = Math.max(
+        retryDelayMs(unavailableCount++),
+        step.error.retryAfterMs ?? 0,
+      );
+      waitUntil = Date.now() + delay;
     }
+    // The key may have been revoked, or OpenAI may be down altogether.
+    if (['denied', 'unavailable'].includes(step.error.reason)) {
+      await access.recheck();
+    }
+    return true;
+  };
+
+  const canWork = () =>
+    !isStopped() && access.status() === 'ready' && Date.now() >= waitUntil;
+
+  const workOff = async (): Promise<void> => {
+    // Texts first: they are quick, and a picture needs an accepted one.
+    while (
+      canWork() &&
+      ((await doNext('text')) || (canWork() && (await doNext('picture'))))
+    );
   };
 
   const wake = () => {
@@ -71,9 +88,13 @@ export function createExplorerWorker(
 
   return {
     wake,
-    pauseReason: () => (access.status() === 'paused' ? 'provider' : pause),
+    pauseReason: (kind) =>
+      access.status() === 'paused' ? 'provider' : pause[kind],
     start: () => {
-      if (stopped.aborted) return;
+      if (isStopped()) return;
+      tidyUpPictures(deps).catch((err: unknown) =>
+        log.error({ err }, 'Tidying up Explorer pictures failed'),
+      );
       const timer = setInterval(wake, LOOK_EVERY_MS);
       stopped.addEventListener('abort', () => clearInterval(timer));
       wake();

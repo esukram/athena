@@ -10,10 +10,13 @@ import {
   type ExplorerAccess,
   type ExplorerLessonRepository,
   type ExplorerWorker,
+  type IllustrationRepository,
   type LectureOverviewQuery,
   type LectureRepository,
   type LessonDraftRepository,
   NotFoundError,
+  type PictureFiles,
+  type PictureProposalRepository,
   type QuestionRepository,
   type QuestionStatsQuery,
   type SpeechService,
@@ -45,6 +48,9 @@ export interface AppContext {
   explorerWorker: ExplorerWorker;
   lessonRepository: ExplorerLessonRepository;
   draftRepository: LessonDraftRepository;
+  illustrationRepository: IllustrationRepository;
+  proposalRepository: PictureProposalRepository;
+  pictureFiles: PictureFiles;
 }
 
 export const createContext = (deps: AppContext) => async () => {

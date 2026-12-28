@@ -4,8 +4,12 @@ import type {
   ExplorerLesson,
   ExplorerLessonRepository,
   GenerationBudget,
+  Illustration,
+  IllustrationRepository,
   LessonDraft,
   LessonDraftRepository,
+  PictureProposal,
+  PictureProposalRepository,
 } from '@athena/domain';
 
 export function createExplorerLessonRepository(
@@ -14,9 +18,7 @@ export function createExplorerLessonRepository(
   return {
     getByChapterId: (chapterId) =>
       db
-        .prepare(
-          'SELECT chapterId, title, intro, sourceText FROM explorer_lessons WHERE chapterId = ?',
-        )
+        .prepare('SELECT * FROM explorer_lessons WHERE chapterId = ?')
         .get(chapterId) as ExplorerLesson | undefined,
     getTitlesByLectureId: (lectureId) => {
       const rows = db
@@ -27,13 +29,12 @@ export function createExplorerLessonRepository(
         .all(lectureId) as Pick<ExplorerLesson, 'chapterId' | 'title'>[];
       return Object.fromEntries(rows.map((r) => [r.chapterId, r.title]));
     },
-    save: ({ chapterId, title, intro, sourceText }) => {
+    save: (lesson) => {
       db.prepare(
-        `INSERT INTO explorer_lessons (chapterId, title, intro, sourceText)
-         VALUES (@chapterId, @title, @intro, @sourceText)
-         ON CONFLICT (chapterId) DO UPDATE SET
-           title = excluded.title, intro = excluded.intro, sourceText = excluded.sourceText`,
-      ).run({ chapterId, title, intro, sourceText });
+        `INSERT OR REPLACE INTO explorer_lessons
+           (chapterId, title, intro, sourceText, illustrationId)
+         VALUES (@chapterId, @title, @intro, @sourceText, @illustrationId)`,
+      ).run(lesson);
     },
     delete: (chapterId) =>
       db
@@ -69,7 +70,7 @@ export function createLessonDraftRepository(
         db
           .prepare(
             `SELECT d.* FROM explorer_drafts d JOIN chapters c ON c.id = d.chapterId
-             WHERE c.lectureId = ? ORDER BY c."order"`,
+             WHERE c.lectureId = ?`,
           )
           .all(lectureId) as DraftRow[]
       ).map(toDraft),
@@ -100,7 +101,142 @@ export function createLessonDraftRepository(
   };
 }
 
-const DAILY_LIMIT = { text: 50 };
+type IllustrationRow = Omit<Illustration, 'labels' | 'isAccepted'> & {
+  labels: string;
+  isAccepted: 0 | 1;
+};
+
+const toIllustration = (row: IllustrationRow): Illustration => ({
+  ...row,
+  labels: JSON.parse(row.labels) as Illustration['labels'],
+  isAccepted: row.isAccepted === 1,
+});
+
+export function createIllustrationRepository(
+  db: Database,
+): IllustrationRepository {
+  return {
+    getById: (id) => {
+      const row = db
+        .prepare('SELECT * FROM explorer_illustrations WHERE id = ?')
+        .get(id) as IllustrationRow | undefined;
+      return row && toIllustration(row);
+    },
+    getAccepted: () =>
+      (
+        db
+          .prepare(
+            'SELECT * FROM explorer_illustrations WHERE isAccepted = 1 ORDER BY rowid',
+          )
+          .all() as IllustrationRow[]
+      ).map(toIllustration),
+    getOrphanedIds: () =>
+      db
+        .prepare(
+          `SELECT id FROM explorer_illustrations WHERE isAccepted = 0
+           AND id NOT IN (SELECT illustrationId FROM explorer_picture_proposals
+                          WHERE illustrationId IS NOT NULL)`,
+        )
+        .pluck()
+        .all() as string[],
+    countLessons: (id) =>
+      db
+        .prepare(
+          'SELECT COUNT(*) FROM explorer_lessons WHERE illustrationId = ?',
+        )
+        .pluck()
+        .get(id) as number,
+    save: (illustration) => {
+      // Lessons refer to the row, so it is updated in place.
+      db.prepare(
+        `INSERT INTO explorer_illustrations (id, alt, labels, prompt, isAccepted)
+         VALUES (@id, @alt, @labels, @prompt, @isAccepted)
+         ON CONFLICT (id) DO UPDATE SET alt = excluded.alt,
+           labels = excluded.labels, isAccepted = excluded.isAccepted`,
+      ).run({
+        ...illustration,
+        labels: JSON.stringify(illustration.labels),
+        isAccepted: illustration.isAccepted ? 1 : 0,
+      });
+    },
+    delete: (id) =>
+      db.prepare('DELETE FROM explorer_illustrations WHERE id = ?').run(id)
+        .changes > 0,
+  };
+}
+
+type ProposalRow = Omit<
+  PictureProposal,
+  'isNewWanted' | 'isPainting' | 'plan'
+> & { isNewWanted: 0 | 1; isPainting: 0 | 1; plan: string | null };
+
+const toProposal = (row: ProposalRow): PictureProposal => ({
+  ...row,
+  isNewWanted: row.isNewWanted === 1,
+  isPainting: row.isPainting === 1,
+  plan:
+    row.plan === null
+      ? null
+      : (JSON.parse(row.plan) as PictureProposal['plan']),
+});
+
+export function createPictureProposalRepository(
+  db: Database,
+): PictureProposalRepository {
+  const one = (sql: string, param: string | number) => {
+    const row = db.prepare(sql).get(param) as ProposalRow | undefined;
+    return row && toProposal(row);
+  };
+  return {
+    getByChapterId: (chapterId) =>
+      one(
+        'SELECT * FROM explorer_picture_proposals WHERE chapterId = ?',
+        chapterId,
+      ),
+    getByLectureId: (lectureId) =>
+      (
+        db
+          .prepare(
+            `SELECT p.* FROM explorer_picture_proposals p
+             JOIN chapters c ON c.id = p.chapterId WHERE c.lectureId = ?`,
+          )
+          .all(lectureId) as ProposalRow[]
+      ).map(toProposal),
+    getNextDue: (now) =>
+      one(
+        `SELECT * FROM explorer_picture_proposals
+         WHERE dueAt <= ? ORDER BY dueAt LIMIT 1`,
+        now,
+      ),
+    getPainting: () =>
+      (
+        db
+          .prepare(
+            'SELECT * FROM explorer_picture_proposals WHERE isPainting = 1',
+          )
+          .all() as ProposalRow[]
+      ).map(toProposal),
+    save: (proposal) => {
+      db.prepare(
+        `INSERT OR REPLACE INTO explorer_picture_proposals
+           (chapterId, dueAt, isNewWanted, plan, isPainting, illustrationId, error)
+         VALUES
+           (@chapterId, @dueAt, @isNewWanted, @plan, @isPainting, @illustrationId, @error)`,
+      ).run({
+        ...proposal,
+        isNewWanted: proposal.isNewWanted ? 1 : 0,
+        isPainting: proposal.isPainting ? 1 : 0,
+        plan: proposal.plan && JSON.stringify(proposal.plan),
+      });
+    },
+    delete: (chapterId) =>
+      db
+        .prepare('DELETE FROM explorer_picture_proposals WHERE chapterId = ?')
+        .run(chapterId).changes > 0,
+  };
+}
+
+const DAILY_LIMIT = { text: 50, picture: 20 };
 
 /** The budget survives a restart; a new day (UTC) starts a new one. */
 export function createGenerationBudget(db: Database): GenerationBudget {

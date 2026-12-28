@@ -349,7 +349,7 @@
   text-wrap: pretty;
 }
 
-/* Without a picture, the Chapter's first letter stands large in the back. */
+/* A soft glow; without a picture the Chapter's first letter stands in it. */
 .explorer-backdrop {
   position: absolute;
   inset: 0;
@@ -365,6 +365,31 @@
   font: 800 min(62vw, 46rem) / 0.8 var(--font-sans);
   color: color-mix(in oklab, var(--accent) 13%, transparent);
   user-select: none;
+}
+
+.explorer-pin {
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  border: 2px solid white;
+  background: rgb(20 10 30 / 0.45);
+  box-shadow:
+    0 0 0 4px rgb(255 255 255 / 0.3),
+    0 2px 10px rgb(0 0 0 / 0.4);
+}
+
+.explorer-pin::after {
+  content: '';
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: white;
+}
+
+.explorer-pin[data-open] {
+  background: var(--accent);
 }
 
 .explorer-enter {

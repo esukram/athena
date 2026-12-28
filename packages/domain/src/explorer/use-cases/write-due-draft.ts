@@ -9,6 +9,7 @@ import type {
 } from '../ports.js';
 import { sourceTextOf } from '../source-text.js';
 import type { LessonDraft } from '../types.js';
+import type { WorkResult } from './work-result.js';
 
 const MAX_ATTEMPTS = 3;
 const RETRY_AFTER_MS = 60_000;
@@ -22,11 +23,6 @@ export interface WriteDueDraftDeps {
   unitOfWork: UnitOfWork;
 }
 
-export type WriteDueDraftResult =
-  | { result: 'idle' | 'done' | 'daily-limit' }
-  /** With `unavailable` the draft stays due. */
-  | { result: 'failed'; error: GenerationError };
-
 /**
  * Writes the draft that has been due the longest. A draft that was changed,
  * discarded or accepted during the paid call is left alone: whatever happened
@@ -35,7 +31,7 @@ export type WriteDueDraftResult =
 export async function writeDueDraft(
   deps: WriteDueDraftDeps,
   { now, isStopped }: { now: () => number; isStopped: () => boolean },
-): Promise<WriteDueDraftResult> {
+): Promise<WorkResult> {
   const {
     questionRepository,
     lessonRepository,

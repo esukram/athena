@@ -97,6 +97,8 @@ concept enters the code, give it its glossary name rather than an improvised one
 | **Explorer** | The guided way through one Chapter: discover, read (exam knowledge), recall. Its position lives in the URL (`#/explore/:lecture/:chapter?step=`). | Only offered with a valid OpenAI API key; without it, its links open Learn. |
 | **Lesson** | The title and intro an author accepted for one Chapter in Explorer, together with the Questions they were based on. It is **stale** once those Questions change; learners then no longer see the intro. | Code: `ExplorerLesson`, `sourceTextOf`. |
 | **Draft** | What the AI proposes as a lesson. It is written in the background, at most one at a time, and never shown to learners. An author accepts or discards it. | Code: `LessonDraft`, `writeDueDraft`; the worker and the OpenAI adapter live in `server`. |
+| **Illustration** | A generated picture with a description and named points (**labels**). Accepted ones can be proposed for further Chapters; its labels are the same everywhere. | Code: `Illustration`. The file lives in `$DB_PATH/explorer/`. |
+| **Picture proposal** | A picture on its way to one Chapter: due, being painted, ready or failed. Learners see it only once it is accepted for that Chapter. | Code: `PictureProposal`, `paintDuePicture`. |
 | **Chapter editor** | Editing one Chapter's Tag and Questions. Adding a Question auto-saves; Save writes the rest and closes. Writes run one at a time, and a Question keeps its identity before and after it is first saved. | Code: `useChapterEditor`. |
 
 ## **3. UI Design Guidelines**

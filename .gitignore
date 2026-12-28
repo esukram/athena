@@ -10,3 +10,4 @@ playwright-report
 .env*
 .gsa.json
 athena.db
+/explorer/

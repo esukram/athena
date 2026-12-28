@@ -5,6 +5,7 @@ import { type AppContext, appRouter } from '@athena/api';
 import {
   type ExplorerStatus,
   GenerationError,
+  type Illustrator,
   type LessonDrafter,
   type Question,
   scheduleDraft,
@@ -14,7 +15,9 @@ import {
 import {
   createExplorerLessonRepository,
   createGenerationBudget,
+  createIllustrationRepository,
   createLessonDraftRepository,
+  createPictureProposalRepository,
 } from './explorer-repositories.js';
 import { createExplorerWorker } from './explorer-worker.js';
 import { runMigrations } from './migration.js';
@@ -33,6 +36,12 @@ let lectureId: string;
 let first: Question;
 const draft = vi.fn<LessonDrafter['draft']>();
 const recheck = vi.fn(async () => {});
+const illustrator = {
+  plan: vi.fn<Illustrator['plan']>(),
+  paint: vi.fn<Illustrator['paint']>(),
+  label: vi.fn<Illustrator['label']>(),
+};
+const files = new Map<string, Uint8Array>();
 
 const lesson = { title: 'Embolie', intro: 'Etwas verstopft ein Gefäß.' };
 const cards = async () =>
@@ -43,19 +52,32 @@ beforeEach(async () => {
   runMigrations(db);
   status = 'ready';
   draft.mockReset();
+  Object.values(illustrator).forEach((mock) => mock.mockReset());
+  files.clear();
   recheck.mockReset();
   const deps = {
     chapterRepository: createChapterRepository(db),
     questionRepository: createQuestionRepository(db),
     lessonRepository: createExplorerLessonRepository(db),
     draftRepository: createLessonDraftRepository(db),
+    illustrationRepository: createIllustrationRepository(db),
+    proposalRepository: createPictureProposalRepository(db),
+    pictureFiles: {
+      save: async (id: string, image: Uint8Array) => void files.set(id, image),
+      delete: async (id: string) => void files.delete(id),
+    },
     unitOfWork: createUnitOfWork(db),
   };
   const explorerAccess = { status: () => status, recheck };
   worker = createExplorerWorker(
     explorerAccess,
     { warn: vi.fn(), error: vi.fn() },
-    { ...deps, drafter: { draft }, budget: createGenerationBudget(db) },
+    {
+      ...deps,
+      drafter: { draft },
+      illustrator,
+      budget: createGenerationBudget(db),
+    },
     new AbortController().signal,
   );
   api = appRouter.createCaller({
@@ -97,6 +119,7 @@ describe('Explorer lessons', () => {
     expect(await api.explorer.getLesson({ chapterId })).toEqual({
       ...lesson,
       isStale: false,
+      picture: null,
     });
     expect(await api.explorer.getLessonTitles({ lectureId })).toEqual({
       [chapterId]: 'Embolie',
@@ -195,9 +218,10 @@ describe('Explorer drafts', () => {
       isStale: true,
       text: { sentences: [{ quote: null }, { quote: null }] },
     });
-    expect(await api.explorer.listDrafts({ lectureId })).toEqual([
-      { chapterId, state: 'ready' },
-    ]);
+    expect(await api.explorer.getReviewList({ lectureId })).toEqual({
+      chapterIds: [chapterId],
+      nextDueAt: null,
+    });
     // Learners see nothing of it until it is accepted, which settles it.
     expect(await api.explorer.getLesson({ chapterId })).toBeNull();
     await api.explorer.saveLesson({
@@ -353,5 +377,180 @@ describe('Automatic drafts', () => {
     await api.questions.updateQuestion({ id: first.id, answer: 'c' });
     status = 'ready';
     expect(await state()).toBeUndefined();
+  });
+});
+
+describe('Explorer pictures', () => {
+  const plan = { prompt: 'One artery', alt: 'Eine Arterie' };
+  const labels = [{ x: 10, y: 20, name: 'Wand', text: 'Die Gefäßwand.' }];
+  const image = new Uint8Array([1, 2, 3]);
+  const getPicture = (id = chapterId) =>
+    api.explorer.getPicture({ chapterId: id });
+  const accept = async (id = chapterId) =>
+    api.explorer.saveLesson({
+      chapterId: id,
+      ...lesson,
+      sourceText: sourceTextOf(
+        await api.questions.getQuestions({ chapterId: id }),
+      ),
+    });
+  const settled = async (id = chapterId) => {
+    await vi.waitFor(async () => {
+      const { proposal } = await getPicture(id);
+      expect(proposal && proposal.state !== 'waiting').toBe(true);
+    });
+    return getPicture(id);
+  };
+  const shown = async (id = chapterId) =>
+    (await api.explorer.getLesson({ chapterId: id }))?.picture;
+
+  beforeEach(() => {
+    illustrator.plan.mockResolvedValue(plan);
+    illustrator.paint.mockResolvedValue(image);
+    illustrator.label.mockResolvedValue(labels);
+  });
+
+  it('paints one after the text is accepted, and shows it once accepted', async () => {
+    await accept();
+    const { proposal } = await settled();
+    const picture = { id: expect.any(String), alt: 'Eine Arterie', labels };
+    expect(proposal).toEqual({
+      state: 'ready',
+      isNewWanted: false,
+      picture,
+      error: null,
+    });
+    expect([...files]).toEqual([[proposal?.picture?.id, image]]);
+    expect(await shown()).toBeNull();
+    expect(
+      (await api.explorer.getReviewList({ lectureId })).chapterIds,
+    ).toEqual([chapterId]);
+
+    await api.explorer.savePicture({
+      chapterId,
+      illustrationId: proposal!.picture!.id,
+      alt: 'Korrigiert',
+      labels: [],
+    });
+    expect(await shown()).toEqual({
+      ...picture,
+      alt: 'Korrigiert',
+      labels: [],
+    });
+
+    // Accepting the text again must not buy another one.
+    await accept();
+    await new Promise(setImmediate);
+    expect((await getPicture()).proposal).toBeNull();
+    expect(illustrator.paint).toHaveBeenCalledTimes(1);
+  });
+
+  it('proposes an accepted picture for another chapter, but shows it only there', async () => {
+    await accept();
+    const first = (await settled()).proposal!.picture!;
+    await api.explorer.savePicture({
+      chapterId,
+      illustrationId: first.id,
+      alt: first.alt,
+      labels,
+    });
+
+    const second = (await api.chapters.createChapter({ lectureId, order: 1 }))
+      .id;
+    await api.questions.createQuestion({
+      chapterId: second,
+      question: 'Q',
+      answer: 'A',
+      order: 0,
+    });
+    illustrator.plan.mockResolvedValue({ reuseId: first.id });
+    await accept(second);
+
+    expect(await settled(second)).toMatchObject({
+      proposal: { state: 'ready', picture: { id: first.id } },
+      usedInChapters: 1,
+    });
+    expect(illustrator.plan.mock.lastCall?.[1]).toMatchObject([
+      { id: first.id },
+    ]);
+    expect(illustrator.paint).toHaveBeenCalledTimes(1);
+    expect(await shown(second)).toBeNull();
+
+    // Turning the proposal down leaves the first chapter alone.
+    await api.explorer.discardPicture({ chapterId: second });
+    expect(files.has(first.id)).toBe(true);
+    expect(await shown()).toMatchObject({ id: first.id });
+  });
+
+  it('deletes a picture that is turned down', async () => {
+    await accept();
+    await settled();
+    await api.explorer.discardPicture({ chapterId });
+    expect(files.size).toBe(0);
+    expect(await getPicture()).toMatchObject({ current: null, proposal: null });
+
+    // The author has decided: accepting the text again asks for no other one.
+    await accept();
+    await new Promise(setImmediate);
+    expect((await getPicture()).proposal).toBeNull();
+    expect(illustrator.paint).toHaveBeenCalledTimes(1);
+  });
+
+  it('keeps nothing of a picture that was dropped while being painted', async () => {
+    const { promise, resolve } = Promise.withResolvers<Uint8Array>();
+    illustrator.paint.mockReturnValue(promise);
+    await accept();
+    await vi.waitFor(() => expect(illustrator.paint).toHaveBeenCalled());
+    await api.explorer.discardPicture({ chapterId });
+    resolve(image);
+    await new Promise(setImmediate);
+    expect(files.size).toBe(0);
+    expect((await getPicture()).proposal).toBeNull();
+  });
+
+  it('keeps a picture whose labels failed', async () => {
+    illustrator.label.mockRejectedValue(new GenerationError('failed'));
+    await accept();
+    expect((await settled()).proposal).toMatchObject({
+      state: 'ready',
+      picture: { labels: [] },
+    });
+  });
+
+  it('never repeats a failed picture by itself, only on request', async () => {
+    illustrator.paint.mockRejectedValueOnce(new GenerationError('refused'));
+    await accept();
+    expect((await settled()).proposal).toEqual({
+      state: 'failed',
+      isNewWanted: false,
+      picture: null,
+      error: 'refused',
+    });
+    worker.wake();
+    await new Promise(setImmediate);
+    expect(illustrator.paint).toHaveBeenCalledTimes(1);
+
+    await api.explorer.requestPicture({ chapterId, isNewWanted: false });
+    expect((await settled()).proposal?.state).toBe('ready');
+  });
+
+  it('reports a picture that was being painted when the server stopped', async () => {
+    illustrator.paint.mockReturnValue(new Promise(() => {}));
+    await accept();
+    await vi.waitFor(() => expect(illustrator.paint).toHaveBeenCalled());
+    worker.start(); // What a restarted server does first.
+    expect((await getPicture()).proposal).toMatchObject({
+      state: 'failed',
+      error: 'interrupted',
+    });
+  });
+
+  it('deletes an unaccepted picture whose chapter is gone after a restart', async () => {
+    await accept();
+    await settled();
+    await api.chapters.deleteChapter({ id: chapterId });
+    expect(files.size).toBe(1);
+    worker.start();
+    await vi.waitFor(() => expect(files.size).toBe(0));
   });
 });
