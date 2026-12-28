@@ -133,6 +133,8 @@ export function useChapterEditor({
       utils.chapters.getDistinctAssociations.invalidate(),
       utils.questions.getQuestions.invalidate({ chapterId }),
       utils.explorer.getLesson.invalidate({ chapterId }),
+      utils.explorer.getDraft.invalidate({ chapterId }),
+      utils.explorer.listDrafts.invalidate({ lectureId }),
       utils.questions.getFirstQuestionsByLecture.invalidate({ lectureId }),
     ]);
   };

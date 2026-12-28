@@ -11,6 +11,7 @@ import {
 } from '@trpc/server/adapters/fastify';
 
 import { type AppRouter, appRouter, createContext } from '@athena/api';
+import { scheduleDraft } from '@athena/domain';
 
 import { createDatabase } from './db.js';
 import {
@@ -96,6 +97,13 @@ async function main() {
         questionStatsQuery,
         unitOfWork,
         speechService,
+        contentListener: {
+          contentChanged: (chapterId) =>
+            scheduleDraft(
+              { explorerAccess, draftRepository },
+              { chapterId, now: Date.now() },
+            ),
+        },
         explorerAccess,
         lessonRepository,
         draftRepository,

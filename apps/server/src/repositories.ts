@@ -97,6 +97,9 @@ export function createQuestionRepository(db: Database): QuestionRepository {
         .prepare('SELECT * FROM questions WHERE chapterId = ? ORDER BY "order"')
         .all(chapterId) as Question[];
     },
+    getById: (id: string): Question | undefined =>
+      db.prepare('SELECT * FROM questions WHERE id = ?').get(id) as
+        Question | undefined,
     getFirstByChapterId: (chapterId: string): Question | undefined => {
       return db
         .prepare(

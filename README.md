@@ -99,7 +99,9 @@ If OpenAI cannot be reached, Explorer still works, only its AI pauses. Athena ch
 
 ### AI drafts
 
-In the editor for a chapter's intro, AI can write a draft from the cards of that chapter, and nothing else. It sends the questions and answers of the chapter to OpenAI. Learners see a draft only after someone has accepted it. Below each sentence stands the passage on the cards it rests on, or a warning if there is none. This shows that the passage exists, not that the sentence is right.
+AI can write a draft of a chapter's intro from the cards of that chapter, and nothing else. For this, Athena sends the questions and answers of the chapter to OpenAI. Learners see a draft only after someone has accepted it. Below each sentence stands the passage on the cards it rests on, or a warning if there is none. This shows that the passage exists, not that the sentence is right.
+
+A draft is written when an author asks for one, and automatically ten minutes after the last change to the questions or answers of a chapter. Existing chapters are left alone until someone edits them. Marking, sorting, moving or tagging does not count as a change.
 
 Athena makes at most 50 text calls a day (UTC). Also set a monthly limit for the key at OpenAI.
 

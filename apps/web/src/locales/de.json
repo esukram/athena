@@ -235,6 +235,8 @@
     "discard": "Entwurf verwerfen",
     "arrived": "Ein neuer Entwurf ist fertig. Dein eigener Text steht noch im Formular.",
     "use": "Durch Entwurf ersetzen",
-    "noAnswers": "Dieses Kapitel hat noch keine Antworten, aus denen ein Entwurf entstehen kann."
+    "noAnswers": "Dieses Kapitel hat noch keine Antworten, aus denen ein Entwurf entstehen kann.",
+    "scheduled": "Die Karten haben sich geändert. In wenigen Minuten wird automatisch ein Entwurf geschrieben.",
+    "now": "Jetzt schreiben"
   }
 }

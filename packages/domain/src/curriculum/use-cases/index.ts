@@ -18,3 +18,9 @@ export {
   type ReorderLectureDeps,
   type ReorderLectureInput,
 } from './reorder-lecture.js';
+export {
+  createQuestion,
+  deleteQuestion,
+  updateQuestion,
+  type QuestionUseCaseDeps,
+} from './question-use-cases.js';
