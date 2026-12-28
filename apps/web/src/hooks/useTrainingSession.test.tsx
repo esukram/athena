@@ -479,6 +479,46 @@ describe('useTrainingSession', () => {
     });
   });
 
+  describe('rating the last Question', () => {
+    it.each([
+      { mode: 'regular', url: '/train/l1/c3/q3b' },
+      // Seed 7 orders the Chapters c2, c3, c1.
+      { mode: 'randomized', url: '/train-random/l1/c1/q1b?seed=7' },
+    ] as const)(
+      'finishes the $mode session, and Back returns to the card',
+      async ({ mode, url }) => {
+        const { result, backend } = renderSession(url, { mode });
+        await waitFor(() =>
+          expect(result.current.session.status).toBe('ready'),
+        );
+
+        act(() => result.current.session.gotIt());
+        expect(result.current.session.status).toBe('finished');
+        expect(result.current.path + result.current.search).toBe(url);
+        expect(backend.questions.updateQuestion).not.toHaveBeenCalled();
+
+        act(() => result.current.navigate(-1));
+        expect(result.current.session.status).toBe('ready');
+
+        act(() => result.current.session.reviewAgain());
+        expect(result.current.session.status).toBe('finished');
+        await waitFor(() =>
+          expect(result.current.session.annotatedCount).toBe(1),
+        );
+        expect(result.current.session.status).toBe('finished');
+
+        act(() =>
+          result.current.session.selectChapter(
+            result.current.session.chapters[0],
+          ),
+        );
+        await waitFor(() =>
+          expect(result.current.session.status).toBe('ready'),
+        );
+      },
+    );
+  });
+
   describe('progress', () => {
     it('counts the Questions of earlier Chapters plus the current one', async () => {
       const { result } = renderSession('/train/l1/c3/q3a');

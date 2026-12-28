@@ -44,6 +44,8 @@ export interface TrainingLocationState {
   roundId?: string;
   /** ...and its order at this point, so Back also undoes "Review again". */
   queue?: string[];
+  /** The last Question was rated: the session ends here, Back returns to it. */
+  finished?: boolean;
 }
 
 const EMPTY: never[] = [];
@@ -58,7 +60,7 @@ function parseSeed(value: string | null): number | undefined {
 const newSeed = () => Math.floor(Math.random() * 2 ** 32);
 
 export type TrainingSessionStatus =
-  'loading' | 'empty' | 'ready' | 'error' | 'not-found';
+  'loading' | 'empty' | 'ready' | 'finished' | 'error' | 'not-found';
 
 /**
  * One Training session over a Lecture: loads and orders its Chapters once,
@@ -234,7 +236,7 @@ export function useTrainingSession({
     // Resolving: the effect below replaces the URL.
     status = 'loading';
   } else if (question) {
-    status = 'ready';
+    status = locationState?.finished ? 'finished' : 'ready';
   } else if (questionId) {
     status = 'not-found';
     notFound = 'question';
@@ -269,11 +271,11 @@ export function useTrainingSession({
       {
         replace = false,
         toSeed = seed,
-        review: reviewState,
+        state,
       }: {
         replace?: boolean;
         toSeed?: number;
-        review?: Pick<TrainingLocationState, 'roundId' | 'queue'>;
+        state?: Pick<TrainingLocationState, 'roundId' | 'queue' | 'finished'>;
       } = {},
     ) =>
       navigate(
@@ -285,7 +287,7 @@ export function useTrainingSession({
           replace,
           state: {
             ...(replace && { firstEntry: isFirstEntry, skipReview }),
-            ...reviewState,
+            ...state,
           } satisfies TrainingLocationState,
         },
       ),
@@ -325,7 +327,7 @@ export function useTrainingSession({
     }
     // Always with the order: a reload shuffles the remaining cards differently.
     const order = questions.map((q) => q.id);
-    goTo(REVIEW_CHAPTER, id, { review: { roundId, queue: order } });
+    goTo(REVIEW_CHAPTER, id, { state: { roundId, queue: order } });
   };
 
   const next = () => {
@@ -401,6 +403,15 @@ export function useTrainingSession({
     });
   };
 
+  /** Move on after a rating; the last Question finishes the session. */
+  const gotIt = () => {
+    if (status === 'ready' && isLast) {
+      goTo(chapterId, questionId, { state: { finished: true } });
+    } else {
+      next();
+    }
+  };
+
   /**
    * Flag the current Question for review, then move on. In the Review it also
    * comes up again at the end of the round; as the last card, right away.
@@ -409,14 +420,14 @@ export function useTrainingSession({
     if (!question) return;
     updateQuestion.mutate({ id: question.id, isAnnotated: true });
     if (!isReview) {
-      next();
+      gotIt();
       return;
     }
     const others = questions.filter((q) => q !== question).map((q) => q.id);
     const following = questions[questionIndex + 1];
     goTo(REVIEW_CHAPTER, (following ?? question).id, {
       replace: !following,
-      review: { roundId, queue: [...others, question.id] },
+      state: { roundId, queue: [...others, question.id] },
     });
   };
 
@@ -466,6 +477,7 @@ export function useTrainingSession({
           total: totalQuestionsQuery.data,
         },
     toggleAnnotated,
+    gotIt,
     reviewAgain,
     mastered,
     annotatedChapterIds: review.annotatedChapterIds,
