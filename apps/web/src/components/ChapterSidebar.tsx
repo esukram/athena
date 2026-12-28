@@ -19,7 +19,7 @@ interface ChapterSidebarProps<T extends ChapterItem> {
   /** Currently selected chapter index */
   selectedIndex: number;
   /** Handler for chapter selection */
-  onSelect: (chapter: T) => void;
+  onSelect: (chapter: T, event: React.MouseEvent) => void;
   /** Whether search input is open */
   isSearchOpen: boolean;
   /** Handler to toggle search open/closed */
@@ -126,7 +126,7 @@ export function ChapterSidebar<T extends ChapterItem>({
                     }
                   }
                 }}
-                onClick={() => onSelect(chapter)}
+                onClick={(event) => onSelect(chapter, event)}
                 className={`w-full text-left px-3 py-2 rounded-lg transition-all duration-200 ${
                   isHighlighted
                     ? 'border-l-4 border-amber-400 bg-linear-to-r from-amber-50 to-transparent'

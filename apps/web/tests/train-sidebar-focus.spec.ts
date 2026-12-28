@@ -1,14 +1,9 @@
 import { expect, test } from '@playwright/test';
 
-// Regression test for the sidebar focus-ring bug: selecting a chapter with the
-// mouse leaves DOM focus on its button; navigating questions with the keyboard
-// (handled by a global window listener) changes the active chapter via the URL
-// without moving focus, so the previously-selected entry kept its
-// :focus-visible outline — a purple border stuck on the wrong chapter.
-test.describe('Lecture Train - sidebar focus ring', () => {
-  test('focus outline does not linger on the previous chapter', async ({
-    page,
-  }) => {
+// Space activates a focused button. If a sidebar entry kept the focus after it
+// was selected, Space would select it again instead of flipping the card.
+test.describe('Lecture Train - sidebar focus', () => {
+  test('Space flips the card after an entry is selected', async ({ page }) => {
     const lectureId = 'lecture-focus-1';
     const lecture = { id: lectureId, title: 'Focus', description: 'd' };
     const chapters = [
@@ -39,6 +34,14 @@ test.describe('Lecture Train - sidebar focus ring', () => {
           order: 0,
           isAnnotated: false,
         },
+        {
+          id: 'c2q2',
+          chapterId: 'c2',
+          question: 'Q2 Chapter 2',
+          answer: 'A3',
+          order: 1,
+          isAnnotated: true,
+        },
       ],
     };
 
@@ -54,15 +57,18 @@ test.describe('Lecture Train - sidebar focus ring', () => {
     );
     await page.route(
       '**/api/trpc/questions.getAnnotatedQuestionsByLecture*',
-      async (r) => r.fulfill({ json: { result: { data: [] } } }),
+      async (r) =>
+        r.fulfill({
+          json: { result: { data: questionsByChapter.c2.slice(1) } },
+        }),
     );
     await page.route(
       '**/api/trpc/questions.getQuestionCountsByLecture*',
-      async (r) => r.fulfill({ json: { result: { data: 2 } } }),
+      async (r) => r.fulfill({ json: { result: { data: 3 } } }),
     );
     await page.route(
       '**/api/trpc/questions.getQuestionCountsPerChapter*',
-      async (r) => r.fulfill({ json: { result: { data: { c1: 1, c2: 1 } } } }),
+      async (r) => r.fulfill({ json: { result: { data: { c1: 1, c2: 2 } } } }),
     );
     await page.route('**/api/trpc/questions.getQuestions?*', async (route) => {
       const url = new URL(route.request().url());
@@ -75,27 +81,34 @@ test.describe('Lecture Train - sidebar focus ring', () => {
       });
     });
 
-    await page.goto(`/#/train/${lectureId}`);
+    await page.goto(`/#/train/${lectureId}/c1`);
 
     const c1 = page.getByRole('button', { name: '1. Q1 Chapter 1' });
     const c2 = page.getByRole('button', { name: '2. Q1 Chapter 2' });
+    const review = page.getByRole('button', { name: 'Review 1' });
 
-    // Select chapter 2 with the mouse, then navigate with the keyboard back
-    // into chapter 1 (chapter 2 has a single question, so ArrowLeft crosses the
-    // boundary).
+    // With the mouse: still on the second question, not back at the first.
     await c2.click();
-    await expect(page).toHaveURL(new RegExp(`/train/${lectureId}/c2`));
-    // Wait for chapter 2's card to render so the global key handler is wired to
-    // the current chapter before we navigate with the keyboard.
     await expect(page.getByText('Q1 Chapter 2', { exact: true })).toBeVisible();
+    await page.keyboard.press('ArrowRight');
+    await expect(page.getByText('Q2 Chapter 2', { exact: true })).toBeVisible();
+    await page.keyboard.press('Space');
+    await expect(page.getByText('A3')).toBeVisible();
+    await expect(page).toHaveURL(new RegExp(`/train/${lectureId}/c2/c2q2$`));
+
+    await review.click();
+    await expect(page.getByText('Question 1 of 1')).toBeVisible();
+    await page.keyboard.press('Space');
+    await expect(page.getByText('A3')).toBeVisible();
+
+    // With the keyboard alone the focus stays in the list, on the active entry.
+    await c2.focus();
+    await page.keyboard.press('Space');
+    await expect(page).toHaveURL(new RegExp(`/train/${lectureId}/c2$`));
+    await expect(page.getByText('Q1 Chapter 2', { exact: true })).toBeVisible();
+    await expect(c2).toBeFocused();
     await page.keyboard.press('ArrowLeft');
-    await expect(page).toHaveURL(new RegExp(`/train/${lectureId}/c1`));
-
-    // Chapter 1 is now the active chapter.
-    await expect(c1).toHaveClass(/bg-primary-100/);
-
-    // The previously-selected chapter 2 must not keep a focus outline.
-    await expect(c2).not.toBeFocused();
-    expect(await c2.evaluate((el) => el.matches(':focus-visible'))).toBe(false);
+    await expect(page).toHaveURL(new RegExp(`/train/${lectureId}/c1/`));
+    await expect(c1).toBeFocused();
   });
 });
