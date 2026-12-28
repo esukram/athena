@@ -164,6 +164,34 @@ test.describe('Lecture Train', () => {
     await expect(page).toHaveURL(new RegExp(`/train/${lectureId}/c1/q1$`));
     expect(await historyLength()).toBe(lengthBefore + 1);
 
+    // A double click adds one history entry, so one Back returns to the card.
+    // Clicked in the page: both clicks have to arrive before the next card.
+    await expect(page.getByText('Question 1 of 2')).toBeVisible();
+    await page
+      .getByRole('button', { name: 'Next' })
+      .evaluate((button: HTMLButtonElement) => {
+        button.click();
+        button.click();
+      });
+    await expect(page).toHaveURL(new RegExp(`/train/${lectureId}/c1/q2$`));
+    await page.goBack();
+    await expect(page).toHaveURL(new RegExp(`/train/${lectureId}/c1/q1$`));
+
+    // Back right after a step, before the next card: the buttons still work.
+    await expect(page.getByText('Question 1 of 2')).toBeVisible();
+    await page.getByRole('button', { name: 'Next' }).evaluate(
+      (button: HTMLButtonElement) =>
+        new Promise<void>((resolve) => {
+          window.addEventListener('popstate', () => resolve(), { once: true });
+          button.click();
+          window.history.back();
+        }),
+    );
+    await expect(page.getByText('Question 1 of 2')).toBeVisible();
+    await page.getByRole('button', { name: 'Next' }).click();
+    await expect(page).toHaveURL(new RegExp(`/train/${lectureId}/c1/q2$`));
+    await page.goBack();
+
     // The same goes for Space (Shift+Space scrolls up): only plain Space flips
     // the card. The click takes the focus off the buttons, which need Space.
     await page.getByText('Question 1 of 2').click();

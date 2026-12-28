@@ -9,7 +9,14 @@ import {
 import { useTranslation } from 'react-i18next';
 import { useNavigate } from 'react-router-dom';
 
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
 
 import {
   type TrainingMode,
@@ -179,7 +186,9 @@ const TrainingSessionContent = ({
 
   useEffect(() => clearFlipTimers, [clearFlipTimers]);
 
-  useEffect(() => {
+  // A layout effect, so that no key press on the new card reaches the handler of
+  // the old one: that would add the same history entry again.
+  useLayoutEffect(() => {
     const handleKeyDown = (event: KeyboardEvent) => {
       const active = document.activeElement as HTMLElement | null;
       if (
