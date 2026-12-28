@@ -162,7 +162,7 @@ export const EditLecture = () => {
     <div className="min-h-screen bg-background">
       <AppHeader />
 
-      <main className="container mx-auto px-4 py-8 md:py-12">
+      <main className="container mx-auto px-4 py-8 md:pb-12">
         <div className="mb-8">
           <Accordion title={title} description={description}>
             <form onSubmit={handleUpdateLecture} className="space-y-6">

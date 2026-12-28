@@ -23,7 +23,7 @@ export const PageLayout: React.FC<PageLayoutProps> = ({
   return (
     <div className={`min-h-screen bg-background ${containerClassName}`}>
       <AppHeader />
-      <main className={`container mx-auto px-4 py-8 md:py-12 ${mainClassName}`}>
+      <main className={`container mx-auto px-4 py-8 md:pb-12 ${mainClassName}`}>
         {children}
       </main>
     </div>
