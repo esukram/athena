@@ -488,6 +488,10 @@ export function useTrainingSession({
     gotIt();
   };
 
+  const annotatedCount = review.annotatedQuery.isError
+    ? undefined
+    : (review.annotatedQuery.data?.length ?? 0);
+
   return {
     status,
     /** Which route id is unknown while `status` is `not-found`. */
@@ -532,16 +536,15 @@ export function useTrainingSession({
     mastered,
     annotatedChapterIds: review.annotatedChapterIds,
     /** How many Questions are flagged right now; undefined if unknown. */
-    annotatedCount: review.annotatedQuery.isError
-      ? undefined
-      : (review.annotatedQuery.data?.length ?? 0),
+    annotatedCount,
     /**
      * Whether to suggest the Review: something is flagged, or that is unknown.
      * Not while a flag is being saved, the last one may just be going away.
      */
     suggestsReview:
-      review.annotatedQuery.isError ||
-      (review.isCurrent && review.annotatedQuery.data?.length !== 0),
+      !isSaving &&
+      review.annotatedQuery.fetchStatus === 'idle' &&
+      annotatedCount !== 0,
     /** A flag could not be saved; the learner may have moved on since. */
     saveFailed,
     dismissSaveFailed: () => setSaveFailed(false),

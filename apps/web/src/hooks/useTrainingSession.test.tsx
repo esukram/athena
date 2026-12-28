@@ -569,6 +569,15 @@ describe('useTrainingSession', () => {
         expect(result.current.session.suggestsReview).toBe(true),
       );
       expect(result.current.session.annotatedCount).toBeUndefined();
+
+      // The failure is still known while the next flag is saved.
+      backend.questions.updateQuestion.mockReturnValueOnce(
+        deferred<Question>().promise,
+      );
+      act(() => result.current.session.toggleAnnotated());
+      await waitFor(() =>
+        expect(result.current.session.suggestsReview).toBe(false),
+      );
     });
 
     it('finishes before empty Chapters, until they get a Question', async () => {
