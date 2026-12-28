@@ -146,6 +146,7 @@ test('the review collects the flagged cards until they are known', async ({
   const finished = page.getByText('Training finished.');
   const startReview = page.getByRole('button', { name: 'Start review' });
   await chapters.nth(2).click();
+  await expect(page.getByText('Text q4', { exact: true })).toBeVisible();
   await flip.click();
   await page.getByRole('button', { name: 'Got it' }).click();
   await expect(finished).toBeVisible();
@@ -158,4 +159,13 @@ test('the review collects the flagged cards until they are known', async ({
   await expect(page).toHaveURL(new RegExp(`/train/${lectureId}/review$`));
   await expect(page.getByText('Text q4', { exact: true })).toBeVisible();
   await expect(page.getByText('Question 1 of 1')).toBeVisible();
+
+  // That review ends the training again, instead of starting it over.
+  await flip.click();
+  await page.getByRole('button', { name: 'Mastered' }).click();
+  await expect(finished).toBeVisible();
+  await expect(review).toHaveText(/0$/);
+  await expect(startReview).toHaveCount(0);
+  await page.reload();
+  await expect(finished).toBeVisible();
 });

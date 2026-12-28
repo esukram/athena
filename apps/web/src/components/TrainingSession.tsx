@@ -567,8 +567,8 @@ function sessionNotice(
               label: t('lectureTrain.backToLectures'),
               onClick: backToLectures,
             },
-            // Last, as it may appear only once "Review again" is saved.
-            ...(session.annotatedCount
+            // Last, as it appears only once the rating is saved.
+            ...(session.suggestsReview
               ? [
                   {
                     label: t('lectureTrain.startReview'),

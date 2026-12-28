@@ -44,6 +44,8 @@ export interface TrainingLocationState {
   roundId?: string;
   /** ...and its order at this point, so Back also undoes "Review again". */
   queue?: string[];
+  /** In the Review: opened from the finished session, so it ends that again. */
+  afterTraining?: boolean;
   /** The last Question was rated: the session ends here, Back returns to it. */
   finished?: boolean;
 }
@@ -67,7 +69,8 @@ export type TrainingSessionStatus =
  * resolves the route into the active Chapter and Question, and offers the
  * navigation and Annotated intents. Position lives in the URL; intents only
  * navigate. A session starts in the Review if anything is Annotated, and goes
- * on with the first Chapter after it.
+ * on with the first Chapter after it. A Review opened from the finished session
+ * finishes it again instead.
  */
 export function useTrainingSession({
   lectureId,
@@ -207,9 +210,13 @@ export function useTrainingSession({
   // No Question follows; Chapters without any do not count. As long as the
   // counts are unknown, a later Chapter may have some.
   const questionCounts = questionCountsPerChapterQuery.data;
+  const afterTraining = isReview && locationState?.afterTraining === true;
   const isFinalQuestion =
     questionIndex === questions.length - 1 &&
-    chapters.slice(chapterIndex + 1).every((c) => questionCounts?.[c.id] === 0);
+    (afterTraining ||
+      chapters
+        .slice(chapterIndex + 1)
+        .every((c) => questionCounts?.[c.id] === 0));
 
   let status: TrainingSessionStatus;
   let notFound: 'chapter' | 'question' | undefined;
@@ -217,7 +224,10 @@ export function useTrainingSession({
     status = chaptersQuery.isError ? 'error' : 'loading';
   } else if (isReview) {
     const { isError, isFetching } = review.annotatedQuery;
-    if (!review.questions) {
+    if (locationState?.finished) {
+      // Also after a reload, when the last card may have left the Review.
+      status = 'finished';
+    } else if (!review.questions) {
       status = isError && !isFetching ? 'error' : 'loading';
     } else if (review.questions.length === 0) {
       status = 'empty';
@@ -264,11 +274,14 @@ export function useTrainingSession({
     selectedChapterIndex: chapterIndex,
     selectedQuestionIndex: Math.max(questionIndex, 0),
     currentChapterQuestionCount: questions.length,
-    chapterCount: chapters.length,
+    // No Chapter follows the last card of a Review after the training.
+    chapterCount: afterTraining && questions.length > 0 ? 0 : chapters.length,
   };
   // From the finished state, previous leads back to the card.
   const isFirst =
-    status !== 'finished' && (!canStep || computeIsFirstQuestion(cursor));
+    status === 'finished'
+      ? !question
+      : !canStep || computeIsFirstQuestion(cursor);
   const isLast = !canStep || computeIsLastQuestion(cursor);
 
   // React Router keys the first history entry 'default', but a replace gives
@@ -289,7 +302,10 @@ export function useTrainingSession({
       }: {
         replace?: boolean;
         toSeed?: number;
-        state?: Pick<TrainingLocationState, 'roundId' | 'queue' | 'finished'>;
+        state?: Pick<
+          TrainingLocationState,
+          'roundId' | 'queue' | 'afterTraining' | 'finished'
+        >;
       } = {},
     ) =>
       navigate(
@@ -334,14 +350,16 @@ export function useTrainingSession({
   }, [start, goTo]);
 
   /** To a Question where the learner is: in the Chapter or in the round. */
-  const goToQuestion = (id: string) => {
+  const goToQuestion = (id: string, finished?: boolean) => {
     if (!isReview) {
-      goTo(routeChapter?.id, id);
+      goTo(routeChapter?.id, id, { state: { finished } });
       return;
     }
     // Always with the order: a reload shuffles the remaining cards differently.
-    const order = questions.map((q) => q.id);
-    goTo(REVIEW_CHAPTER, id, { state: { roundId, queue: order } });
+    const queue = questions.map((q) => q.id);
+    goTo(REVIEW_CHAPTER, id, {
+      state: { roundId, queue, afterTraining, finished },
+    });
   };
 
   const next = () => {
@@ -372,7 +390,10 @@ export function useTrainingSession({
 
   /** Opens the Review with a new round of what is flagged by now. */
   const startReview = () =>
-    goTo(REVIEW_CHAPTER, undefined, { replace: isReview && !questionId });
+    goTo(REVIEW_CHAPTER, undefined, {
+      replace: isReview && !questionId,
+      state: { afterTraining: afterTraining || status === 'finished' },
+    });
 
   /** From a card of the Review to the same card in its Chapter. */
   const goToOrigin = () => {
@@ -410,7 +431,10 @@ export function useTrainingSession({
    */
   const goToCanonical = () => {
     const target = notFound === 'chapter' ? chapters[0] : chapter;
-    goTo(isReview ? REVIEW_CHAPTER : target?.id, undefined, { replace: true });
+    goTo(isReview ? REVIEW_CHAPTER : target?.id, undefined, {
+      replace: true,
+      state: { afterTraining },
+    });
   };
 
   const toggleAnnotated = () => {
@@ -432,9 +456,9 @@ export function useTrainingSession({
   const gotIt = () => {
     if (status !== 'ready' || !isFinalQuestion) {
       next();
-    } else if (!isFinishingRef.current) {
+    } else if (question && !isFinishingRef.current) {
       isFinishingRef.current = true;
-      goTo(chapterId, questionId, { state: { finished: true } });
+      goToQuestion(question.id, true);
     }
   };
 
@@ -453,15 +477,15 @@ export function useTrainingSession({
     const following = questions[questionIndex + 1];
     goTo(REVIEW_CHAPTER, (following ?? question).id, {
       replace: !following,
-      state: { roundId, queue: [...others, question.id] },
+      state: { roundId, queue: [...others, question.id], afterTraining },
     });
   };
 
   /** Take the current Question out of the Review, then move on. */
   const mastered = () => {
-    if (!question) return;
+    if (!question || isFinishingRef.current) return;
     updateQuestion.mutate({ id: question.id, isAnnotated: false });
-    next();
+    gotIt();
   };
 
   return {
@@ -511,6 +535,13 @@ export function useTrainingSession({
     annotatedCount: review.annotatedQuery.isError
       ? undefined
       : (review.annotatedQuery.data?.length ?? 0),
+    /**
+     * Whether to suggest the Review: something is flagged, or that is unknown.
+     * Not while a flag is being saved, the last one may just be going away.
+     */
+    suggestsReview:
+      review.annotatedQuery.isError ||
+      (review.isCurrent && review.annotatedQuery.data?.length !== 0),
     /** A flag could not be saved; the learner may have moved on since. */
     saveFailed,
     dismissSaveFailed: () => setSaveFailed(false),
