@@ -62,7 +62,7 @@ export function ChapterSidebar<T extends ChapterItem>({
   const { t } = useTranslation();
 
   return (
-    <div className="min-w-0 overflow-hidden bg-surface-container-low border border-border rounded-xl shadow-sm p-4 h-fit lg:sticky lg:top-8">
+    <div className="min-w-0 overflow-hidden bg-surface-container-low border border-border rounded-xl shadow-sm p-4 h-fit lg:sticky lg:top-24">
       <div className="flex items-center justify-between mb-4">
         <h3 className="text-sm font-semibold text-on-surface-variant uppercase tracking-wide">
           {title}
