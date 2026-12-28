@@ -53,6 +53,8 @@ export const GlobalSearch = () => {
       navigate(`/learn/${lectureId}/${chapterId}`);
       setShowResults(false);
       setQuery('');
+      // The opened page uses the arrow keys for its own navigation.
+      inputRef.current?.blur();
     },
     [navigate],
   );
