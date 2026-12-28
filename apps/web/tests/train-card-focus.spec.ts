@@ -1,0 +1,96 @@
+import { expect, test } from '@playwright/test';
+
+// Space activates a focused button. If Next, Previous or the owl kept the focus
+// after a click, Space would activate it again instead of flipping the card.
+test.describe('Lecture Train - card focus', () => {
+  test.beforeEach(async ({ page }) => {
+    const lectureId = 'lecture-focus-2';
+    const questions = [1, 2, 3].map((n) => ({
+      id: `q${n}`,
+      chapterId: 'c1',
+      question: `Question text ${n}`,
+      answer: `A${n}`,
+      order: n - 1,
+      isAnnotated: false,
+    }));
+    const responses: Record<string, () => unknown> = {
+      'lectures.getLecture': () => ({
+        id: lectureId,
+        title: 'Focus',
+        description: 'd',
+      }),
+      'chapters.getChapters': () => [{ id: 'c1', lectureId, order: 0 }],
+      'questions.getFirstQuestionsByLecture': () => ({ c1: questions[0] }),
+      'questions.getAnnotatedQuestionsByLecture': () =>
+        questions.filter((question) => question.isAnnotated),
+      'questions.getQuestionCountsByLecture': () => questions.length,
+      'questions.getQuestionCountsPerChapter': () => ({ c1: questions.length }),
+      'questions.getQuestions': () => questions,
+    };
+    for (const [procedure, data] of Object.entries(responses)) {
+      await page.route(`**/api/trpc/${procedure}?*`, (route) =>
+        route.fulfill({ json: { result: { data: data() } } }),
+      );
+    }
+    await page.route('**/api/trpc/questions.updateQuestion*', (route) => {
+      const { id, isAnnotated } = route.request().postDataJSON();
+      const question = questions.find((q) => q.id === id);
+      if (question) question.isAnnotated = isAnnotated;
+      return route.fulfill({ json: { result: { data: question } } });
+    });
+
+    await page.goto(`/#/train/${lectureId}/c1/q1`);
+    await expect(page.getByText('Question 1 of 3')).toBeVisible();
+  });
+
+  test('Space flips the card after a click on its controls', async ({
+    page,
+  }) => {
+    // Both clicks lead to the second question: on the first and the last one the
+    // clicked button is disabled, and the browser itself takes the focus away.
+    await page.getByRole('button', { name: 'Next' }).click();
+    await expect(page.getByText('Question 2 of 3')).toBeVisible();
+    await page.keyboard.press('Space');
+    await expect(page.getByText('A2')).toBeVisible();
+
+    // The arrow keys show the next card on its question side.
+    await page.keyboard.press('ArrowRight');
+    await page.getByRole('button', { name: 'Previous' }).click();
+    await expect(page.getByText('Question 2 of 3')).toBeVisible();
+    await page.keyboard.press('Space');
+    await expect(page.getByText('A2')).toBeVisible();
+
+    await page.keyboard.press('ArrowLeft');
+    await page.getByTitle('Question not highlighted').click();
+    await expect(page.getByTitle('Question highlighted')).toBeVisible();
+    await page.keyboard.press('Space');
+    await expect(page.getByText('A1')).toBeVisible();
+  });
+
+  test('the controls keep the focus when used with the keyboard', async ({
+    page,
+  }) => {
+    const next = page.getByRole('button', { name: 'Next' });
+    await next.focus();
+    await page.keyboard.press('Space');
+    await expect(page.getByText('Question 2 of 3')).toBeVisible();
+    await expect(next).toBeFocused();
+    await page.keyboard.press('Space');
+    await expect(page.getByText('Question 3 of 3')).toBeVisible();
+
+    const previous = page.getByRole('button', { name: 'Previous' });
+    await previous.focus();
+    await page.keyboard.press('Enter');
+    await expect(page.getByText('Question 2 of 3')).toBeVisible();
+    await expect(previous).toBeFocused();
+    await page.keyboard.press('Enter');
+    await expect(page.getByText('Question 1 of 3')).toBeVisible();
+
+    const annotate = page.getByTitle('Question not highlighted');
+    await annotate.focus();
+    await page.keyboard.press('Space');
+    await expect(page.getByTitle('Question highlighted')).toBeFocused();
+    await page.keyboard.press('Space');
+    await expect(annotate).toBeFocused();
+  });
+});
