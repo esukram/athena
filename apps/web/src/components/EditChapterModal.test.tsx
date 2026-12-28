@@ -137,7 +137,6 @@ describe('EditChapterModal', () => {
               order,
               isAnnotated: false,
             })),
-          deleteQuestion: () => true,
         },
       });
       function Editor() {
@@ -159,10 +158,13 @@ describe('EditChapterModal', () => {
       });
       expand.focus();
       await user.tab();
-      await user.keyboard('{Enter}');
+      // Held down, so that the key repeats on the neighbour.
+      await user.keyboard('{Enter>4/}');
 
       expect(expand).not.toBeInTheDocument();
-      expect(screen.getByRole('button', { name: focused })).toHaveFocus();
+      const neighbour = screen.getByRole('button', { name: focused });
+      expect(neighbour).toHaveFocus();
+      expect(neighbour).toHaveAttribute('aria-expanded', 'false');
     },
   );
 });

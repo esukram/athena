@@ -278,6 +278,11 @@ export const EditChapterModal = ({
                         onClick={() =>
                           setExpandedKey(isExpanded ? null : eq.key)
                         }
+                        // Enter held on a delete button repeats here, on the
+                        // neighbour that got the focus.
+                        onKeyDown={(e) => {
+                          if (e.key === 'Enter' && e.repeat) e.preventDefault();
+                        }}
                         aria-expanded={isExpanded}
                         className="flex items-center gap-3 flex-1 min-w-0 text-left after:absolute after:inset-0"
                       >
