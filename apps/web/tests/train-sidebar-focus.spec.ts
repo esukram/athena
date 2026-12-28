@@ -9,10 +9,12 @@ test.describe('Lecture Train - sidebar focus', () => {
     const chapters = [
       { id: 'c1', lectureId, order: 0 },
       { id: 'c2', lectureId, order: 1 },
+      { id: 'c3', lectureId, order: 2 },
     ];
     const firstQuestions = {
       c1: { question: 'Q1 Chapter 1' },
       c2: { question: 'Q1 Chapter 2' },
+      c3: { question: 'Q1 Chapter 3' },
     };
     const questionsByChapter: Record<string, unknown[]> = {
       c1: [
@@ -64,11 +66,12 @@ test.describe('Lecture Train - sidebar focus', () => {
     );
     await page.route(
       '**/api/trpc/questions.getQuestionCountsByLecture*',
-      async (r) => r.fulfill({ json: { result: { data: 3 } } }),
+      async (r) => r.fulfill({ json: { result: { data: 4 } } }),
     );
     await page.route(
       '**/api/trpc/questions.getQuestionCountsPerChapter*',
-      async (r) => r.fulfill({ json: { result: { data: { c1: 1, c2: 2 } } } }),
+      async (r) =>
+        r.fulfill({ json: { result: { data: { c1: 1, c2: 2, c3: 1 } } } }),
     );
     await page.route('**/api/trpc/questions.getQuestions?*', async (route) => {
       const url = new URL(route.request().url());
@@ -107,8 +110,44 @@ test.describe('Lecture Train - sidebar focus', () => {
     await expect(page).toHaveURL(new RegExp(`/train/${lectureId}/c2$`));
     await expect(page.getByText('Q1 Chapter 2', { exact: true })).toBeVisible();
     await expect(c2).toBeFocused();
-    await page.keyboard.press('ArrowLeft');
-    await expect(page).toHaveURL(new RegExp(`/train/${lectureId}/c1/`));
+
+    // Moving on with the arrow keys releases the focus, also within a chapter.
+    await page.keyboard.press('ArrowRight');
+    await expect(page.getByText('Q2 Chapter 2', { exact: true })).toBeVisible();
+    await expect(c2).not.toBeFocused();
+    await page.keyboard.press('Space');
+    await expect(page.getByText('A3')).toBeVisible();
+
+    // From one chapter into the next, no entry keeps the focus outline.
+    await c1.focus();
+    await page.keyboard.press('Space');
+    await expect(page).toHaveURL(new RegExp(`/train/${lectureId}/c1$`));
+    await expect(page.getByText('Q1 Chapter 1', { exact: true })).toBeVisible();
+    await page.keyboard.press('ArrowRight');
+    await expect(page.getByText('Q1 Chapter 2', { exact: true })).toBeVisible();
+    await expect(c1).not.toBeFocused();
+    await expect(c2).not.toBeFocused();
+    await page.keyboard.press('Space');
+    await expect(page.getByText('A2')).toBeVisible();
+
+    // Shift+Tab leads back to the active entry, not to the end of the list.
+    await page.keyboard.press('Shift+Tab');
+    await expect(c2).toBeFocused();
+    await page.keyboard.press('Shift+Tab');
     await expect(c1).toBeFocused();
+    await page.keyboard.press('Enter');
+    await expect(page.getByText('Q1 Chapter 1', { exact: true })).toBeVisible();
+
+    // The browser's back into another chapter releases the focus too.
+    await page.goBack();
+    await expect(page.getByText('Q1 Chapter 2', { exact: true })).toBeVisible();
+    await page.keyboard.press('Space');
+    await expect(page.getByText('A2')).toBeVisible();
+
+    await c2.focus();
+    await page.keyboard.press('ArrowLeft');
+    await expect(page.getByText('Q1 Chapter 1', { exact: true })).toBeVisible();
+    await page.keyboard.press('Space');
+    await expect(page.getByText('A1')).toBeVisible();
   });
 });
