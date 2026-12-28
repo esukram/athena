@@ -99,8 +99,10 @@ describe('EditChapterModal', () => {
     expect(expand.nextElementSibling).toHaveAccessibleName(
       'editChapterModal.deleteQuestion',
     );
+    expect(expand).toHaveAttribute('aria-expanded', 'false');
     expand.focus();
     await user.keyboard('{Enter}');
+    expect(expand).toHaveAttribute('aria-expanded', 'true');
     expect(screen.getByDisplayValue('Second')).toBeInTheDocument();
 
     await user.tab();

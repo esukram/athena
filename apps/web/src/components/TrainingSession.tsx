@@ -22,6 +22,7 @@ import {
   type TrainingLocationState,
   useTrainingSession,
 } from '../hooks/useTrainingSession';
+import { hasModifierKey } from '../utils/hasModifierKey';
 import { highlightText } from '../utils/highlightText';
 import { trpc } from '../utils/trpc';
 import { Accordion } from './Accordion';
@@ -183,11 +184,7 @@ const TrainingSessionContent = ({
         return;
       }
 
-      // Keys with a modifier are browser shortcuts (Alt+Left is "back",
-      // Shift+Space scrolls up).
-      if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) {
-        return;
-      }
+      if (hasModifierKey(event)) return;
 
       if (event.code === 'Space') {
         // Don't hijack Space when a button/link is focused — the browser needs

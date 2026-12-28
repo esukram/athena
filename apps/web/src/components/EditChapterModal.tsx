@@ -262,6 +262,7 @@ export const EditChapterModal = ({
                         onClick={() =>
                           setExpandedKey(isExpanded ? null : eq.key)
                         }
+                        aria-expanded={isExpanded}
                         className="flex items-center gap-3 flex-1 min-w-0 text-left after:absolute after:inset-0"
                       >
                         <span className="shrink-0 w-6 h-6 flex items-center justify-center bg-primary-100 text-primary-700 font-semibold rounded-full text-xs">
