@@ -183,6 +183,12 @@ const TrainingSessionContent = ({
         return;
       }
 
+      // Keys with a modifier are browser shortcuts (Alt+Left is "back",
+      // Shift+Space scrolls up).
+      if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) {
+        return;
+      }
+
       if (event.code === 'Space') {
         // Don't hijack Space when a button/link is focused — the browser needs
         // it to activate the focused control (Space-to-click). Only flip when
@@ -197,11 +203,6 @@ const TrainingSessionContent = ({
         }
         event.preventDefault();
         flip();
-        return;
-      }
-
-      // Arrow keys with a modifier are browser shortcuts (Alt+Left is "back").
-      if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) {
         return;
       }
 
