@@ -255,40 +255,38 @@ export const EditChapterModal = ({
                     className="border border-border rounded-lg overflow-hidden"
                   >
                     {/* Accordion Header */}
-                    <button
-                      type="button"
-                      onClick={() => setExpandedKey(isExpanded ? null : eq.key)}
-                      className="w-full flex items-center justify-between p-4 bg-bg-tint hover:bg-surface-2 transition-colors text-left"
-                    >
-                      <div className="flex items-center gap-3 flex-1 min-w-0">
+                    <div className="relative flex items-center gap-2 p-4 bg-bg-tint hover:bg-surface-2 transition-colors">
+                      {/* after: makes the whole header, chevron included, expand on click */}
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setExpandedKey(isExpanded ? null : eq.key)
+                        }
+                        className="flex items-center gap-3 flex-1 min-w-0 text-left after:absolute after:inset-0"
+                      >
                         <span className="shrink-0 w-6 h-6 flex items-center justify-center bg-primary-100 text-primary-700 font-semibold rounded-full text-xs">
                           {index + 1}
                         </span>
                         <span className="text-on-surface font-medium truncate">
                           {eq.question || t('editChapterModal.newQuestion')}
                         </span>
-                      </div>
-                      <div className="flex items-center gap-2 ml-2">
-                        {questions.length > 1 && (
-                          <button
-                            type="button"
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              edit.deleteQuestion(eq.key);
-                            }}
-                            className="p-1 text-red-500 hover:bg-red-50 rounded transition-colors"
-                            title={t('editChapterModal.deleteQuestion')}
-                          >
-                            <Trash2 size={16} />
-                          </button>
-                        )}
-                        {isExpanded ? (
-                          <ChevronUp size={20} className="text-ink-faint" />
-                        ) : (
-                          <ChevronDown size={20} className="text-ink-faint" />
-                        )}
-                      </div>
-                    </button>
+                      </button>
+                      {questions.length > 1 && (
+                        <button
+                          type="button"
+                          onClick={() => edit.deleteQuestion(eq.key)}
+                          className="relative p-1 text-red-500 hover:bg-red-50 rounded transition-colors"
+                          title={t('editChapterModal.deleteQuestion')}
+                        >
+                          <Trash2 size={16} />
+                        </button>
+                      )}
+                      {isExpanded ? (
+                        <ChevronUp size={20} className="text-ink-faint" />
+                      ) : (
+                        <ChevronDown size={20} className="text-ink-faint" />
+                      )}
+                    </div>
 
                     {/* Accordion Content */}
                     {isExpanded && (
