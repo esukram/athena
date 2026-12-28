@@ -175,4 +175,61 @@ test.describe('Chapter editor', () => {
     expect(createChapterCallCount).toBe(1);
     expect(createQuestionCallCount).toBe(2);
   });
+
+  test('the delete button is large enough for touch and leaves room for the chevron', async ({
+    page,
+  }) => {
+    const questions = ['First', 'Second'].map((question, order) => ({
+      id: `q${order}`,
+      chapterId: 'c1',
+      question,
+      answer: '',
+      order,
+      isAnnotated: false,
+    }));
+    const responses: Record<string, unknown> = {
+      'lectures.getLecture': { id: lectureId, title: 'Test', description: '' },
+      'lectures.getLectures': [],
+      'chapters.getChapters': [
+        { id: 'c1', lectureId, order: 0, association: '' },
+      ],
+      'chapters.getDistinctAssociations': [],
+      'questions.getFirstQuestionsByLecture': { c1: questions[0] },
+      'questions.getQuestions': questions,
+    };
+    await page.route('**/api/trpc/*', async (route) => {
+      const procedure = new URL(route.request().url()).pathname
+        .split('/')
+        .pop()!;
+      await route.fulfill({
+        json: { result: { data: responses[procedure] ?? null } },
+      });
+    });
+
+    await page.setViewportSize({ width: 375, height: 800 });
+    await page.goto(`/#/edit/${lectureId}`);
+    await page.getByRole('button', { name: 'Edit Chapter' }).click();
+
+    const deleteButtons = page.getByRole('button', { name: 'Delete question' });
+    await expect(deleteButtons).toHaveCount(2);
+    const deleteButton = deleteButtons.first();
+    const header = deleteButton.locator('..');
+    const button = (await deleteButton.boundingBox())!;
+    expect(button.width).toBeGreaterThanOrEqual(44);
+    expect(button.height).toBeGreaterThanOrEqual(44);
+    expect((await header.boundingBox())!.height).toBe(56);
+
+    // Tap by position, on the edge of the chevron next to the delete button.
+    const chevron = (await header.locator('> svg').boundingBox())!;
+    const question = page.getByPlaceholder('Enter question');
+    await expect(question).toHaveValue('First');
+    await page.mouse.click(chevron.x + 1, chevron.y + chevron.height / 2);
+    await expect(question).toHaveCount(0);
+    await expect(deleteButtons).toHaveCount(2);
+
+    // The enlarged area is tappable up to its corner, not only the icon.
+    await deleteButton.click({ position: { x: 2, y: 2 } });
+    await expect(deleteButtons).toHaveCount(0);
+    await expect(page.getByRole('button', { name: /Second/ })).toBeVisible();
+  });
 });
