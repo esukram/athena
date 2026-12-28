@@ -161,6 +161,27 @@ test.describe('Lecture Train', () => {
     await page.keyboard.press('ArrowLeft');
     await expect(page).toHaveURL(new RegExp(`/train/${lectureId}/c1/q1$`));
     expect(await historyLength()).toBe(lengthBefore + 1);
+
+    // The same goes for Space (Shift+Space scrolls up): only plain Space flips
+    // the card. The click takes the focus off the buttons, which need Space.
+    await page.getByText('Question 1 of 2').click();
+    const spaceEvents = await page.evaluateHandle(() => {
+      const events: KeyboardEvent[] = [];
+      window.addEventListener('keydown', (event) => {
+        if (event.code === 'Space') events.push(event);
+      });
+      return events;
+    });
+    for (const modifier of ['Alt', 'Control', 'Meta', 'Shift']) {
+      await page.keyboard.press(`${modifier}+Space`);
+    }
+    await page.keyboard.press('Space');
+    expect(
+      await spaceEvents.evaluate((events) =>
+        events.map((event) => event.defaultPrevented),
+      ),
+    ).toEqual([false, false, false, false, true]);
+    await expect(page.getByText('A1')).toBeVisible();
   });
 
   test('edit button should not be visible in training mode', async ({

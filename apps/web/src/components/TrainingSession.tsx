@@ -184,6 +184,8 @@ const TrainingSessionContent = ({
         return;
       }
 
+      if (hasModifierKey(event)) return;
+
       if (event.code === 'Space') {
         // Don't hijack Space when a button/link is focused — the browser needs
         // it to activate the focused control (Space-to-click). Only flip when
@@ -200,8 +202,6 @@ const TrainingSessionContent = ({
         flip();
         return;
       }
-
-      if (hasModifierKey(event)) return;
 
       if (event.key === 'ArrowRight' && !isLastQuestion) {
         handleNextQuestion();
