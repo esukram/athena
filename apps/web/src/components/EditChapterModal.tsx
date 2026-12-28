@@ -276,7 +276,7 @@ export const EditChapterModal = ({
                         <button
                           type="button"
                           onClick={() => edit.deleteQuestion(eq.key)}
-                          className="relative p-1 text-red-500 hover:bg-red-50 rounded transition-colors"
+                          className="relative grid size-11 place-items-center -my-2.5 text-red-500 hover:bg-red-50 rounded transition-colors"
                           title={t('editChapterModal.deleteQuestion')}
                         >
                           <Trash2 size={16} />
