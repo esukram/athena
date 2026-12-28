@@ -1,11 +1,6 @@
 import { ArrowRight, ListTree } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
-import {
-  Navigate,
-  useNavigate,
-  useParams,
-  useSearchParams,
-} from 'react-router-dom';
+import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
 
 import { useEffect, useState } from 'react';
 
@@ -16,40 +11,27 @@ import { AppHeader } from '../components/AppHeader';
 import { ChapterMenu } from '../components/ChapterMenu';
 import { ErrorState } from '../components/ErrorState';
 import { LoadingState } from '../components/LoadingState';
+import { SpeechPlayButton } from '../components/SpeechPlayButton';
 import { Button } from '../components/buttons/Button';
 import { ExplorerAnswer } from '../components/explorer/ExplorerAnswer';
+import { ExplorerGate } from '../components/explorer/ExplorerGate';
 import { ExplorerRecall } from '../components/explorer/ExplorerRecall';
 import { ExplorerSteps } from '../components/explorer/ExplorerSteps';
 import { LearningPath } from '../components/explorer/LearningPath';
 import { type ExplorerStep, parseStep } from '../components/explorer/steps';
 import { useExploredChapters } from '../hooks/useExploredChapters';
-import { useExplorerStatus } from '../hooks/useExplorerStatus';
 import { trpc } from '../utils/trpc';
 
-/** `#/explore/:id/:chapterId?step=`. Without Explorer it is the Learn page. */
-export const LectureExplore = () => {
+/** `#/explore/:id/:chapterId?step=` */
+export const LectureExplore = () => (
+  <ExplorerGate>
+    <Explorer />
+  </ExplorerGate>
+);
+
+const Explorer = () => {
   const { id, chapterId } = useParams<{ id: string; chapterId?: string }>();
-  const { status } = useExplorerStatus();
-
-  if (status === 'checking') return <LoadingState />;
-  if (status === 'off') {
-    return (
-      <Navigate
-        to={['/learn', id, chapterId].filter(Boolean).join('/')}
-        replace
-      />
-    );
-  }
-  return <Explorer lectureId={id!} chapterId={chapterId} />;
-};
-
-const Explorer = ({
-  lectureId,
-  chapterId,
-}: {
-  lectureId: string;
-  chapterId?: string;
-}) => {
+  const lectureId = id!;
   const { t } = useTranslation();
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
@@ -77,7 +59,15 @@ const Explorer = ({
     { enabled: !!chapter },
   );
 
+  const titlesQuery = trpc.explorer.getLessonTitles.useQuery({ lectureId });
+  const lessonQuery = trpc.explorer.getLesson.useQuery(
+    { chapterId: chapter?.id ?? '' },
+    { enabled: !!chapter },
+  );
+
   const titleOf = (c: Chapter) => {
+    const lessonTitle = titlesQuery.data?.[c.id];
+    if (lessonTitle) return lessonTitle;
     const first = firstQuestionsQuery.data?.[c.id]?.question;
     return first ? cardTitle(first) : t('common.untitled');
   };
@@ -113,30 +103,20 @@ const Explorer = ({
     window.scrollTo(0, 0);
   }, [activeId, step]);
 
-  if (
-    lectureQuery.isLoading ||
-    chaptersQuery.isLoading ||
-    firstQuestionsQuery.isLoading ||
-    questionsQuery.isLoading
-  ) {
-    return <LoadingState />;
-  }
-  if (
-    lectureQuery.isError ||
-    chaptersQuery.isError ||
-    firstQuestionsQuery.isError ||
-    questionsQuery.isError
-  ) {
+  const queries = [
+    lectureQuery,
+    chaptersQuery,
+    firstQuestionsQuery,
+    titlesQuery,
+    ...(chapter ? [questionsQuery, lessonQuery] : []),
+  ];
+  if (queries.some((query) => query.isLoading)) return <LoadingState />;
+  if (queries.some((query) => query.isError)) {
     return (
       <ErrorState
         message={t('explorer.loadFailed')}
         actionLabel={t('common.retry')}
-        onAction={() => {
-          void lectureQuery.refetch();
-          void chaptersQuery.refetch();
-          void firstQuestionsQuery.refetch();
-          if (chapter) void questionsQuery.refetch();
-        }}
+        onAction={() => queries.forEach((query) => void query.refetch())}
       />
     );
   }
@@ -202,6 +182,12 @@ const Explorer = ({
             {step === 'discover' && (
               <Discover
                 title={title}
+                // An intro for cards that have changed since may be wrong.
+                intro={
+                  lessonQuery.data && !lessonQuery.data.isStale
+                    ? lessonQuery.data.intro
+                    : undefined
+                }
                 questions={questions}
                 onContinue={() => goTo(chapter.id, 'read')}
               />
@@ -259,10 +245,12 @@ const Explorer = ({
 
 const Discover = ({
   title,
+  intro,
   questions,
   onContinue,
 }: {
   title: string;
+  intro?: string;
   questions: Question[];
   onContinue: () => void;
 }) => {
@@ -283,6 +271,37 @@ const Discover = ({
           {t('explorer.important')}
         </p>
       )}
+      {intro ? (
+        <p className="explorer-lead">{intro}</p>
+      ) : (
+        <QuestionOutline questions={questions} />
+      )}
+      <div className="mt-8 flex items-center gap-3">
+        <Button
+          size="lg"
+          onClick={onContinue}
+          className="flex items-center gap-2"
+        >
+          {t('explorer.startReading')}
+          <ArrowRight size={19} />
+        </Button>
+        {intro && (
+          // The study content is German, whatever the language of the UI.
+          <SpeechPlayButton
+            text={`${title}. ${intro}`}
+            language="de"
+            playLabel={t('explorer.listen')}
+          />
+        )}
+      </div>
+    </>
+  );
+};
+
+const QuestionOutline = ({ questions }: { questions: Question[] }) => {
+  const { t } = useTranslation();
+  return (
+    <>
       <p className="explorer-lead">
         {t('explorer.questionCount', { count: questions.length })}
       </p>
@@ -293,16 +312,6 @@ const Discover = ({
           ))}
         </ul>
       )}
-      <div className="mt-8">
-        <Button
-          size="lg"
-          onClick={onContinue}
-          className="flex items-center gap-2"
-        >
-          {t('explorer.startReading')}
-          <ArrowRight size={19} />
-        </Button>
-      </div>
     </>
   );
 };

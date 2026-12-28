@@ -15,3 +15,6 @@ export abstract class NotFoundError extends DomainError {}
 
 /** An invariant or value-object precondition was violated. Maps to `BAD_REQUEST`. */
 export abstract class ValidationError extends DomainError {}
+
+/** The request is based on outdated data. Maps to `CONFLICT`. */
+export abstract class ConflictError extends DomainError {}

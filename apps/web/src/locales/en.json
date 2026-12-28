@@ -117,7 +117,8 @@
     "openSearch": "Open search"
   },
   "chapterMenu": {
-    "editChapter": "Edit Chapter"
+    "editChapter": "Edit Chapter",
+    "editLesson": "Edit intro"
   },
   "accordion": {
     "readMore": "Read More",
@@ -186,6 +187,26 @@
     "recallAgain": "Once more",
     "nextChapter": "Next: {{title}}",
     "explored": "Completed",
-    "loadFailed": "The chapter could not be loaded."
+    "loadFailed": "The chapter could not be loaded.",
+    "listen": "Read intro aloud"
+  },
+  "lessonEdit": {
+    "back": "Back to chapter",
+    "title": "Edit intro",
+    "subtitle": "The intro opens the chapter in Explorer. It should only say what is on your cards.",
+    "stale": "Your cards have changed since you accepted this intro. Learners will not see it until you accept it again.",
+    "cards": "Your cards",
+    "titleLabel": "Title",
+    "titlePlaceholder": "For example: Embolism",
+    "introLabel": "Intro",
+    "introPlaceholder": "Two or three short sentences",
+    "introHint": "{{count}} of 600 characters. Up to 200 work best.",
+    "accept": "Accept",
+    "remove": "Remove intro",
+    "confirmRemove": "Do you really want to remove this intro?",
+    "confirmDiscard": "You have unsaved changes. Discard them?",
+    "saveFailed": "Saving failed. Please try again.",
+    "cardsChanged": "The cards changed while you were writing. Check whether your text still fits.",
+    "cardsReviewed": "Checked"
   }
 }

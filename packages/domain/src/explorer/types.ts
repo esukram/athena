@@ -17,3 +17,19 @@ export type ExplorerStatus = 'checking' | 'off' | 'paused' | 'ready';
 export interface ExplorerAccess {
   status(): ExplorerStatus;
 }
+
+/** What an author accepted as the way into one Chapter. */
+export interface ExplorerLesson {
+  chapterId: string;
+  title: string;
+  intro: string;
+  /** The exam content the intro was accepted for, see `sourceTextOf`. */
+  sourceText: string;
+}
+
+export interface ExplorerLessonView {
+  title: string;
+  intro: string;
+  /** The Questions changed since. Learners must not see the intro. */
+  isStale: boolean;
+}
