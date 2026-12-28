@@ -495,6 +495,37 @@ describe('useTrainingSession', () => {
     });
   });
 
+  // The card stays until the navigation has rendered, so both clicks reach it.
+  it.each([
+    { step: 'next', from: 'c1/q1a', to: 'c1/q1b', saves: 0 },
+    { step: 'previous', from: 'c1/q1b', to: 'c1/q1a', saves: 0 },
+    { step: 'gotIt', from: 'c1/q1a', to: 'c1/q1b', saves: 0 },
+    { step: 'reviewAgain', from: 'c1/q1a', to: 'c1/q1b', saves: 1 },
+    { step: 'reviewAgain', from: 'review/q1a', to: 'review/q2a', saves: 1 },
+    { step: 'mastered', from: 'review/q1a', to: 'review/q2a', saves: 1 },
+  ] as const)(
+    'takes a double click on $step at $from as one',
+    async ({ step, from, to, saves }) => {
+      const { result, queryClient } = renderSession(`/train/l1/${from}`, {
+        backend: createBackend(['q1a', 'q2a']),
+      });
+      await waitFor(() => expect(result.current.session.status).toBe('ready'));
+
+      act(() => {
+        result.current.session[step]();
+        result.current.session[step]();
+      });
+      expect(result.current.path).toBe(`/train/l1/${to}`);
+      expect(queryClient.getMutationCache().getAll()).toHaveLength(saves);
+
+      // One Back is enough, and the card can be left again from there.
+      act(() => result.current.navigate(-1));
+      expect(result.current.path).toBe(`/train/l1/${from}`);
+      act(() => result.current.session[step]());
+      expect(result.current.path).toBe(`/train/l1/${to}`);
+    },
+  );
+
   describe('rating the last Question', () => {
     it.each([
       { mode: 'regular', url: '/train/l1/c3/q3b' },

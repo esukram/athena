@@ -345,15 +345,31 @@ export function useTrainingSession({
     if (start) goTo(start, undefined, { replace: true });
   }, [start, goTo]);
 
+  // The card stays until the navigation has rendered, so the second click of a
+  // double click still reaches it: it must neither add another history entry
+  // nor save the flag again. Reset instead of comparing keys, because Back
+  // returns to an entry with the same key.
+  const isSteppingRef = useRef(false);
+  useEffect(() => {
+    isSteppingRef.current = false;
+  }, [location.key]);
+
+  /** `goTo` for leaving the current card, at most once until that rendered. */
+  const stepTo: typeof goTo = (...args) => {
+    if (isSteppingRef.current) return;
+    isSteppingRef.current = true;
+    return goTo(...args);
+  };
+
   /** To a Question where the learner is: in the Chapter or in the round. */
   const goToQuestion = (id: string, finished?: boolean) => {
     if (!isReview) {
-      goTo(routeChapter?.id, id, { state: { finished } });
+      stepTo(routeChapter?.id, id, { state: { finished } });
       return;
     }
     // Always with the order: a reload shuffles the remaining cards differently.
     const queue = questions.map((q) => q.id);
-    goTo(REVIEW_CHAPTER, id, {
+    stepTo(REVIEW_CHAPTER, id, {
       state: { roundId, queue, afterTraining, finished },
     });
   };
@@ -364,7 +380,7 @@ export function useTrainingSession({
     if (step?.kind === 'question') {
       goToQuestion(questions[step.questionIndex].id);
     } else if (step?.kind === 'chapter-start') {
-      goTo(chapters[step.chapterIndex].id);
+      stepTo(chapters[step.chapterIndex].id);
     }
   };
 
@@ -378,7 +394,7 @@ export function useTrainingSession({
     if (step?.kind === 'question') {
       goToQuestion(questions[step.questionIndex].id);
     } else if (step?.kind === 'chapter-end') {
-      goTo(chapters[step.chapterIndex].id, LAST_QUESTION);
+      stepTo(chapters[step.chapterIndex].id, LAST_QUESTION);
     }
   };
 
@@ -441,19 +457,11 @@ export function useTrainingSession({
     });
   };
 
-  // The card stays until the navigation has rendered, so the second click of a
-  // double click still reaches it and would add another finished entry.
-  const isFinishingRef = useRef(false);
-  useEffect(() => {
-    isFinishingRef.current = false;
-  }, [location.key]);
-
   /** Move on after a rating; the last Question finishes the session. */
   const gotIt = () => {
     if (status !== 'ready' || !isFinalQuestion) {
       next();
-    } else if (question && !isFinishingRef.current) {
-      isFinishingRef.current = true;
+    } else if (question) {
       goToQuestion(question.id, true);
     }
   };
@@ -463,7 +471,7 @@ export function useTrainingSession({
    * comes up again at the end of the round; as the last card, right away.
    */
   const reviewAgain = () => {
-    if (!question || isFinishingRef.current) return;
+    if (!question || isSteppingRef.current) return;
     updateQuestion.mutate({ id: question.id, isAnnotated: true });
     if (!isReview) {
       gotIt();
@@ -471,7 +479,7 @@ export function useTrainingSession({
     }
     const others = questions.filter((q) => q !== question).map((q) => q.id);
     const following = questions[questionIndex + 1];
-    goTo(REVIEW_CHAPTER, (following ?? question).id, {
+    stepTo(REVIEW_CHAPTER, (following ?? question).id, {
       replace: !following,
       state: { roundId, queue: [...others, question.id], afterTraining },
     });
@@ -479,7 +487,7 @@ export function useTrainingSession({
 
   /** Take the current Question out of the Review, then move on. */
   const mastered = () => {
-    if (!question || isFinishingRef.current) return;
+    if (!question || isSteppingRef.current) return;
     updateQuestion.mutate({ id: question.id, isAnnotated: false });
     gotIt();
   };
