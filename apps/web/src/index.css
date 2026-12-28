@@ -206,6 +206,16 @@
   --shadow-elevate-raised: 0 12px 24px -10px rgb(var(--shadow-color) / 0.75);
 }
 
+/* ---------------------------------------------------------------------------
+   Sticky app header. Elements that stick below it use `top-below-app-header`,
+   so they follow when its height changes.
+--------------------------------------------------------------------------- */
+@theme {
+  /* Without the 1px border at the bottom. */
+  --spacing-app-header: 4.5rem;
+  --spacing-below-app-header: calc(var(--spacing-app-header) + 1.5rem);
+}
+
 @layer base {
   body {
     @apply bg-background text-on-surface;
