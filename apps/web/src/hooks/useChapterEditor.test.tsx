@@ -1,11 +1,13 @@
 import { describe, expect, it, vi } from 'vitest';
 
 import { act, renderHook, waitFor } from '@testing-library/react';
+import { getQueryKey } from '@trpc/react-query';
 import type { inferRouterInputs, inferRouterOutputs } from '@trpc/server';
 
 import type { AppRouter, Chapter, Question } from '@athena/api';
 
 import { createTrpcTestWrapper, deferred } from '../test/trpcTestLink';
+import { trpc } from '../utils/trpc';
 import { useChapterEditor } from './useChapterEditor';
 
 type In = inferRouterInputs<AppRouter>;
@@ -112,7 +114,7 @@ function createBackend() {
 
 function renderEditor(backend = createBackend()) {
   const onAutoSaved = vi.fn();
-  const { Wrapper } = createTrpcTestWrapper(backend);
+  const { Wrapper, queryClient } = createTrpcTestWrapper(backend);
   const { result } = renderHook(
     () => useChapterEditor({ lectureId: 'l1', onAutoSaved }),
     { wrapper: Wrapper },
@@ -124,7 +126,7 @@ function renderEditor(backend = createBackend()) {
     return open;
   };
   const questionTexts = () => edit().draft.questions.map((q) => q.question);
-  return { result, edit, questionTexts, backend, onAutoSaved };
+  return { result, edit, questionTexts, backend, onAutoSaved, queryClient };
 }
 
 /** Lets queued writes and their re-renders run. */
@@ -405,6 +407,25 @@ describe('useChapterEditor', () => {
         answer: 'A2',
         order: 1,
       });
+    });
+
+    it('drops the cached question counts after a write', async () => {
+      const { edit, result, queryClient } = renderEditor();
+      const countsKey = getQueryKey(
+        trpc.questions.getQuestionCountsPerChapter,
+        { lectureId: 'l1' },
+        'query',
+      );
+      queryClient.setQueryData(countsKey, { c1: 0 });
+      act(() => result.current.openExisting(existingChapter));
+      await waitFor(() => expect(result.current.edit).not.toBeNull());
+
+      act(() =>
+        edit().updateQuestion(edit().draft.questions[0].key, { answer: 'A' }),
+      );
+      await act(() => edit().save());
+
+      expect(queryClient.getQueryData(countsKey)).toBeUndefined();
     });
 
     it('keeps a removed Question when the editor is closed without saving', async () => {

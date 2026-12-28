@@ -150,6 +150,9 @@ export function useChapterEditor({
       utils.explorer.getDraft.invalidate({ chapterId }),
       utils.explorer.getReviewList.invalidate({ lectureId }),
       utils.questions.getFirstQuestionsByLecture.invalidate({ lectureId }),
+      // Dropped, not only outdated: training would skip a Chapter that just
+      // got its first Question until the refetch is done.
+      utils.questions.getQuestionCountsPerChapter.reset({ lectureId }),
     ]);
   };
 
