@@ -420,7 +420,8 @@ test('a picture is corrected and accepted, then explains its parts', async ({
 test('nothing typed into the editor is lost without a question', async ({
   page,
 }) => {
-  const { statuses, setLesson, picture } = await mockApi(page, 'ready');
+  const { statuses, setLesson, picture, cards } = await mockApi(page, 'ready');
+  cards[0].answer = `[Embolie](#/learn/${lectureId}/c2)`;
   picture.current = {
     id: 'p1',
     alt: 'Eine Vene',
@@ -463,6 +464,7 @@ test('nothing typed into the editor is lost without a question', async ({
   await expect.poll(() => questions).toBe(2);
   await page.goBack();
   await expect.poll(() => questions).toBe(3);
+  await page.getByRole('link', { name: 'Embolie' }).click();
 
   await expect(page).toHaveURL(/c1\/edit$/);
   await expect(intro).toHaveValue('Nicht gespeichert.');

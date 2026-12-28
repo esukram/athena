@@ -269,7 +269,18 @@ const LessonForm = ({
                     {cardTitle(question.question)}
                   </h3>
                   <div className="prose prose-sm dark:prose-invert max-w-none">
-                    <ReactMarkdown>{question.answer}</ReactMarkdown>
+                    <ReactMarkdown
+                      components={{
+                        // In a new tab, so that it never leaves this page.
+                        a: ({ href, children }) => (
+                          <a href={href} target="_blank" rel="noreferrer">
+                            {children}
+                          </a>
+                        ),
+                      }}
+                    >
+                      {question.answer}
+                    </ReactMarkdown>
                   </div>
                 </div>
               ))}
