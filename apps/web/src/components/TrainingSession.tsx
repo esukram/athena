@@ -68,6 +68,7 @@ const TrainingSessionContent = ({
   const searchInputRef = useRef<HTMLInputElement>(null);
   const chapterButtonsRef = useRef<Map<number, HTMLButtonElement>>(new Map());
   const reviewButtonRef = useRef<HTMLButtonElement>(null);
+  const paneRef = useRef<HTMLDivElement>(null);
 
   const clearFlipTimers = useCallback(() => {
     flipTimersRef.current.forEach((id) => window.clearTimeout(id));
@@ -127,10 +128,10 @@ const TrainingSessionContent = ({
       : chapterButtonsRef.current.get(selectedChapterIndex);
     if (!button) return;
     button.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
-    // Selecting a chapter leaves DOM focus on its sidebar button. Keyboard
-    // navigation moves the active chapter via the URL (handled by a global
-    // listener) without moving focus, so the previously-selected button would
-    // keep its :focus-visible outline — a stray border on the wrong chapter.
+    // Tab can put DOM focus on a sidebar button. Keyboard navigation moves the
+    // active chapter via the URL (handled by a global listener) without moving
+    // focus, so that button would keep its :focus-visible outline — a stray
+    // border on the wrong chapter.
     // When a chapter button still holds focus, move it to the active chapter so
     // the outline tracks the highlight. The Review counts as a chapter here.
     // Focus is only touched when a chapter button has it, never stealing it from the card or its nav controls.
@@ -221,6 +222,11 @@ const TrainingSessionContent = ({
     flip,
   ]);
 
+  // A selected sidebar entry must not keep the focus: Space would activate it
+  // again instead of flipping the card. The pane takes it, not the card, which
+  // is not there while its questions load.
+  const focusPane = () => paneRef.current?.focus({ preventScroll: true });
+
   if (session.status === 'loading' && sortedChapters.length === 0) {
     return <LoadingState />;
   }
@@ -264,7 +270,10 @@ const TrainingSessionContent = ({
               chapters={sortedChapters}
               filteredChapters={filteredChapters}
               selectedIndex={selectedChapterIndex}
-              onSelect={session.selectChapter}
+              onSelect={(chapter) => {
+                session.selectChapter(chapter);
+                focusPane();
+              }}
               isSearchOpen={isSearchOpen}
               onSearchToggle={() => setIsSearchOpen(!isSearchOpen)}
               searchQuery={searchQuery}
@@ -283,13 +292,16 @@ const TrainingSessionContent = ({
                     ref={reviewButtonRef}
                     count={session.annotatedCount}
                     isActive={isReview}
-                    onSelect={session.startReview}
+                    onSelect={() => {
+                      session.startReview();
+                      focusPane();
+                    }}
                   />
                 )
               }
             />
 
-            <div className="min-w-0">
+            <div ref={paneRef} tabIndex={-1} className="min-w-0 outline-none">
               {notice ??
                 (() => {
                   const question = session.question;
