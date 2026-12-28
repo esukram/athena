@@ -1,14 +1,21 @@
 import Database from 'better-sqlite3';
-import { beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { type AppContext, appRouter } from '@athena/api';
 import {
   type ExplorerStatus,
+  GenerationError,
+  type LessonDrafter,
   type Question,
   sourceTextOf,
 } from '@athena/domain';
 
-import { createExplorerLessonRepository } from './explorer-repositories.js';
+import {
+  createExplorerLessonRepository,
+  createGenerationBudget,
+  createLessonDraftRepository,
+} from './explorer-repositories.js';
+import { createExplorerWorker } from './explorer-worker.js';
 import { runMigrations } from './migration.js';
 import {
   createChapterRepository,
@@ -22,6 +29,8 @@ let api: ReturnType<typeof appRouter.createCaller>;
 let chapterId: string;
 let lectureId: string;
 let first: Question;
+const draft = vi.fn<LessonDrafter['draft']>();
+const recheck = vi.fn(async () => {});
 
 const lesson = { title: 'Embolie', intro: 'Etwas verstopft ein Gefäß.' };
 const cards = async () =>
@@ -31,13 +40,26 @@ beforeEach(async () => {
   const db = new Database(':memory:');
   runMigrations(db);
   status = 'ready';
-  api = appRouter.createCaller({
-    lectureRepository: createLectureRepository(db),
+  draft.mockReset();
+  recheck.mockReset();
+  const deps = {
     chapterRepository: createChapterRepository(db),
     questionRepository: createQuestionRepository(db),
     lessonRepository: createExplorerLessonRepository(db),
+    draftRepository: createLessonDraftRepository(db),
     unitOfWork: createUnitOfWork(db),
-    explorerAccess: { status: () => status },
+  };
+  const explorerAccess = { status: () => status, recheck };
+  api = appRouter.createCaller({
+    ...deps,
+    explorerAccess,
+    explorerWorker: createExplorerWorker(
+      explorerAccess,
+      { warn: vi.fn(), error: vi.fn() },
+      { ...deps, drafter: { draft }, budget: createGenerationBudget(db) },
+      new AbortController().signal,
+    ),
+    lectureRepository: createLectureRepository(db),
   } as Partial<AppContext> as AppContext);
 
   lectureId = (
@@ -118,5 +140,119 @@ describe('Explorer lessons', () => {
       code: 'PRECONDITION_FAILED',
     });
     expect(await api.explorer.getStatus()).toBe('off');
+  });
+});
+
+describe('Explorer drafts', () => {
+  const text = {
+    title: 'Embolie',
+    sentences: [
+      { text: 'Steht auf der Karte.', quote: 'Was?' },
+      { text: 'Frei erfunden.', quote: 'Steht nirgends' },
+    ],
+  };
+  const getDraft = () => api.explorer.getDraft({ chapterId });
+  const settled = async () => {
+    await vi.waitFor(async () =>
+      expect((await getDraft()).draft?.state).not.toBe('waiting'),
+    );
+    return (await getDraft()).draft;
+  };
+
+  it('writes a requested draft and shows which quotes are real', async () => {
+    draft.mockResolvedValue(text);
+    await api.explorer.requestDraft({ chapterId });
+
+    expect(await settled()).toEqual({
+      state: 'ready',
+      isStale: false,
+      error: null,
+      text: {
+        title: 'Embolie',
+        sentences: [
+          { text: 'Steht auf der Karte.', quote: 'Was?' },
+          { text: 'Frei erfunden.', quote: null },
+        ],
+      },
+    });
+    // A passage that has gone from the cards no longer counts as found.
+    await api.questions.updateQuestion({ id: first.id, question: 'Wer?' });
+    expect((await getDraft()).draft).toMatchObject({
+      isStale: true,
+      text: { sentences: [{ quote: null }, { quote: null }] },
+    });
+    expect(await api.explorer.listDrafts({ lectureId })).toEqual([
+      { chapterId, state: 'ready' },
+    ]);
+    // Learners see nothing of it until it is accepted, which settles it.
+    expect(await api.explorer.getLesson({ chapterId })).toBeNull();
+    await api.explorer.saveLesson({
+      chapterId,
+      ...lesson,
+      sourceText: await cards(),
+    });
+    expect((await getDraft()).draft).toBeNull();
+  });
+
+  it('refuses to draft from cards without answers', async () => {
+    for (const { id } of await api.questions.getQuestions({ chapterId })) {
+      await api.questions.updateQuestion({ id, answer: ' ' });
+    }
+    await expect(
+      api.explorer.requestDraft({ chapterId }),
+    ).rejects.toMatchObject({ code: 'BAD_REQUEST' });
+  });
+
+  it('drops an answer that comes after the draft was discarded', async () => {
+    const { promise, resolve } = Promise.withResolvers<typeof text>();
+    draft.mockReturnValue(promise);
+    await api.explorer.requestDraft({ chapterId });
+    await vi.waitFor(() => expect(draft).toHaveBeenCalled());
+
+    await api.explorer.discardDraft({ chapterId });
+    resolve(text);
+    await new Promise(setImmediate);
+
+    expect((await getDraft()).draft).toBeNull();
+  });
+
+  it('gives up at once when the provider refuses', async () => {
+    draft.mockRejectedValue(new GenerationError('refused'));
+    await api.explorer.requestDraft({ chapterId });
+    expect(await settled()).toMatchObject({
+      state: 'failed',
+      error: 'refused',
+    });
+    expect(draft).toHaveBeenCalledTimes(1);
+  });
+
+  it('keeps waiting, and does not hammer, while the provider is unavailable', async () => {
+    draft.mockRejectedValue(new GenerationError('unavailable'));
+    await api.explorer.requestDraft({ chapterId });
+    await vi.waitFor(() => expect(recheck).toHaveBeenCalledTimes(1));
+    await new Promise(setImmediate);
+
+    await api.explorer.requestDraft({ chapterId });
+    await new Promise(setImmediate);
+
+    expect(draft).toHaveBeenCalledTimes(1);
+    expect(await getDraft()).toMatchObject({
+      draft: { state: 'waiting' },
+      pauseReason: 'provider',
+    });
+  });
+
+  it('stops at the daily limit', async () => {
+    draft.mockResolvedValue(text);
+    for (let i = 0; i < 50; i++) {
+      await api.explorer.requestDraft({ chapterId });
+      await settled();
+    }
+    await api.explorer.requestDraft({ chapterId });
+    await vi.waitFor(async () =>
+      expect((await getDraft()).pauseReason).toBe('daily-limit'),
+    );
+    expect(draft).toHaveBeenCalledTimes(50);
+    expect((await getDraft()).draft?.state).toBe('waiting');
   });
 });

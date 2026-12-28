@@ -188,7 +188,8 @@
     "nextChapter": "Next: {{title}}",
     "explored": "Completed",
     "loadFailed": "The chapter could not be loaded.",
-    "listen": "Read intro aloud"
+    "listen": "Read intro aloud",
+    "toReview": "To review ({{count}})"
   },
   "lessonEdit": {
     "back": "Back to chapter",
@@ -207,6 +208,33 @@
     "confirmDiscard": "You have unsaved changes. Discard them?",
     "saveFailed": "Saving failed. Please try again.",
     "cardsChanged": "The cards changed while you were writing. Check whether your text still fits.",
-    "cardsReviewed": "Checked"
+    "cardsReviewed": "Checked",
+    "skip": "Skip",
+    "toReview_one": "1 draft left to review",
+    "toReview_other": "{{count}} drafts left to review"
+  },
+  "lessonDraft": {
+    "title": "AI draft",
+    "request": "Create AI draft",
+    "requestHint": "Uses only your cards. Learners will not see it until you accept it.",
+    "waiting": {
+      "working": "The draft is being written …",
+      "daily-limit": "The daily limit is reached. The draft will be written tomorrow.",
+      "provider": "OpenAI is not available right now, or its credit is used up. Athena keeps trying."
+    },
+    "failed": {
+      "denied": "The API key lacks a permission at OpenAI. It needs write access to “Responses”.",
+      "unavailable": "OpenAI is not available right now.",
+      "refused": "OpenAI rejected this content.",
+      "failed": "No usable draft was written."
+    },
+    "stale": "Your cards have changed since this draft.",
+    "quoteFound": "Passage found: “{{quote}}”",
+    "quoteMissing": "No matching passage on your cards. Please check.",
+    "again": "Write again",
+    "discard": "Discard draft",
+    "arrived": "A new draft is ready. Your own text is still in the form.",
+    "use": "Replace with draft",
+    "noAnswers": "This chapter has no answers yet to write a draft from."
   }
 }

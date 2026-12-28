@@ -1,12 +1,14 @@
 import { useTranslation } from 'react-i18next';
 import ReactMarkdown from 'react-markdown';
-import { useNavigate, useParams } from 'react-router-dom';
+import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
 
 import { type FormEvent, useState } from 'react';
 
 import type { Question } from '@athena/api';
 import {
+  type DraftView,
   type ExplorerLessonView,
+  type PauseReason,
   cardTitle,
   sourceTextOf,
 } from '@athena/domain/explorer';
@@ -15,13 +17,18 @@ import { AppHeader } from '../components/AppHeader';
 import { ErrorState } from '../components/ErrorState';
 import { LoadingState } from '../components/LoadingState';
 import { Button } from '../components/buttons/Button';
+import { DraftPanel } from '../components/explorer/DraftPanel';
 import { ExplorerGate } from '../components/explorer/ExplorerGate';
+import { useDraftsToReview } from '../hooks/useDraftsToReview';
 import { trpc } from '../utils/trpc';
 
 const TITLE_MAX = 80;
 const INTRO_MAX = 600;
 
-/** `#/explore/:id/:chapterId/edit`: writes the way into one Chapter. */
+/**
+ * `#/explore/:id/:chapterId/edit`: writes the way into one Chapter. With
+ * `?review`, it goes on to the next draft that awaits the author.
+ */
 export const LessonEdit = () => {
   const { id, chapterId } = useParams<{ id: string; chapterId: string }>();
   return (
@@ -41,7 +48,14 @@ const LessonEditor = ({
   const { t } = useTranslation();
   const lessonQuery = trpc.explorer.getLesson.useQuery({ chapterId });
   const questionsQuery = trpc.questions.getQuestions.useQuery({ chapterId });
-  const queries = [lessonQuery, questionsQuery];
+  const draftQuery = trpc.explorer.getDraft.useQuery(
+    { chapterId },
+    {
+      refetchInterval: ({ state }) =>
+        state.data?.draft?.state === 'waiting' ? 2_000 : false,
+    },
+  );
+  const queries = [lessonQuery, questionsQuery, draftQuery];
 
   // The form starts from the server's answer, never from an older cached one.
   // Once it is open, a failed refetch must not take away what was written.
@@ -53,13 +67,20 @@ const LessonEditor = ({
     setIsOpen(true);
   }
 
-  if (isOpen && questionsQuery.data && lessonQuery.data !== undefined) {
+  if (
+    isOpen &&
+    questionsQuery.data &&
+    draftQuery.data &&
+    lessonQuery.data !== undefined
+  ) {
     return (
       <LessonForm
         lectureId={lectureId}
         chapterId={chapterId}
         lesson={lessonQuery.data}
         questions={questionsQuery.data}
+        draft={draftQuery.data.draft}
+        pauseReason={draftQuery.data.pauseReason}
       />
     );
   }
@@ -80,6 +101,8 @@ interface LessonFormProps {
   chapterId: string;
   lesson: ExplorerLessonView | null;
   questions: Question[];
+  draft: DraftView | null;
+  pauseReason: PauseReason | null;
 }
 
 const LessonForm = ({
@@ -87,29 +110,81 @@ const LessonForm = ({
   chapterId,
   lesson,
   questions,
+  draft,
+  pauseReason,
 }: LessonFormProps) => {
   const { t } = useTranslation();
   const navigate = useNavigate();
   const utils = trpc.useUtils();
-  const [title, setTitle] = useState(lesson?.title ?? '');
-  const [intro, setIntro] = useState(lesson?.intro ?? '');
-  const isDirty =
-    title !== (lesson?.title ?? '') || intro !== (lesson?.intro ?? '');
+
+  // The form starts from the draft, else from the lesson. When that changes,
+  // it follows, unless the author has written something of their own.
+  const start =
+    draft?.state === 'ready' && draft.text
+      ? {
+          title: draft.text.title,
+          intro: draft.text.sentences.map(({ text }) => text).join(' '),
+        }
+      : { title: lesson?.title ?? '', intro: lesson?.intro ?? '' };
+  const [base, setBase] = useState(start);
+  const [title, setTitle] = useState(start.title);
+  const [intro, setIntro] = useState(start.intro);
+  const isDirty = title !== base.title || intro !== base.intro;
+  const hasNewStart = start.title !== base.title || start.intro !== base.intro;
+  const startOver = () => {
+    setBase(start);
+    setTitle(start.title);
+    setIntro(start.intro);
+  };
+  if (hasNewStart && !isDirty) startOver();
+
   // The cards can change while the author writes. What they accept must rest on
   // the cards they have seen.
   const sourceText = sourceTextOf(questions);
   const [reviewedSource, setReviewedSource] = useState(sourceText);
   const cardsChanged = sourceText !== reviewedSource;
-  const canSave = title.trim() !== '' && intro.trim() !== '' && !cardsChanged;
+  const canSave =
+    title.trim() !== '' &&
+    title.length <= TITLE_MAX &&
+    intro.trim() !== '' &&
+    intro.length <= INTRO_MAX &&
+    !cardsChanged;
 
   const chapterUrl = `/explore/${lectureId}/${chapterId}`;
+  const [searchParams] = useSearchParams();
+  const isReview = searchParams.has('review');
+  const toReview = useDraftsToReview(lectureId);
+  const goOn = () => {
+    const position = toReview.indexOf(chapterId);
+    const next = [
+      ...toReview.slice(position + 1),
+      ...toReview.slice(0, Math.max(position, 0)),
+    ][0];
+    navigate(
+      isReview && next
+        ? `/explore/${lectureId}/${next}/edit?review`
+        : chapterUrl,
+    );
+  };
+  const refreshDraft = () =>
+    Promise.all([
+      utils.explorer.getDraft.invalidate({ chapterId }),
+      utils.explorer.listDrafts.invalidate({ lectureId }),
+    ]);
   const finish = async () => {
     await Promise.all([
       utils.explorer.getLesson.invalidate({ chapterId }),
       utils.explorer.getLessonTitles.invalidate({ lectureId }),
+      refreshDraft(),
     ]);
-    navigate(chapterUrl);
+    goOn();
   };
+  const requestDraft = trpc.explorer.requestDraft.useMutation({
+    onSuccess: refreshDraft,
+  });
+  const discardDraft = trpc.explorer.discardDraft.useMutation({
+    onSuccess: refreshDraft,
+  });
   const save = trpc.explorer.saveLesson.useMutation({
     onSuccess: finish,
     onError: (error) => {
@@ -122,11 +197,13 @@ const LessonForm = ({
           (cached) => cached && { ...cached, isStale: true },
         );
         void utils.explorer.getLesson.invalidate({ chapterId });
+        void utils.explorer.getDraft.invalidate({ chapterId });
       }
     },
   });
   const remove = trpc.explorer.deleteLesson.useMutation({ onSuccess: finish });
-  const isBusy = save.isPending || remove.isPending;
+  const mutations = [save, remove, requestDraft, discardDraft];
+  const isBusy = mutations.some((mutation) => mutation.isPending);
 
   const handleSubmit = (event: FormEvent) => {
     event.preventDefault();
@@ -142,6 +219,11 @@ const LessonForm = ({
       <AppHeader back={{ to: chapterUrl, label: t('lessonEdit.back') }} />
       <main className="container mx-auto px-4 py-8 md:py-10">
         <h1 className="text-3xl md:text-4xl">{t('lessonEdit.title')}</h1>
+        {isReview && toReview.length > 0 && (
+          <p className="mt-2 text-sm font-semibold text-accent-soft-ink">
+            {t('lessonEdit.toReview', { count: toReview.length })}
+          </p>
+        )}
         <p className="mt-2 max-w-2xl text-ink-soft">
           {t('lessonEdit.subtitle')}
         </p>
@@ -180,6 +262,25 @@ const LessonForm = ({
             onSubmit={handleSubmit}
             className="space-y-5 rounded-xl border border-border bg-surface p-5 sm:p-6 lg:sticky lg:top-24"
           >
+            <DraftPanel
+              draft={draft}
+              pauseReason={pauseReason}
+              canRequest={questions.some((q) => q.answer.trim() !== '')}
+              isBusy={isBusy}
+              onRequest={() => requestDraft.mutate({ chapterId })}
+              onDiscard={() => discardDraft.mutate({ chapterId })}
+            />
+            {hasNewStart && isDirty && draft?.state === 'ready' && (
+              <div
+                role="status"
+                className="flex flex-wrap items-center gap-3 rounded-lg bg-accent-soft px-4 py-3 text-sm font-medium text-accent-soft-ink"
+              >
+                <p>{t('lessonDraft.arrived')}</p>
+                <Button size="sm" onClick={startOver}>
+                  {t('lessonDraft.use')}
+                </Button>
+              </div>
+            )}
             <div>
               <label
                 htmlFor="lesson-title"
@@ -236,7 +337,7 @@ const LessonForm = ({
                 </Button>
               </div>
             ) : (
-              (save.isError || remove.isError) && (
+              mutations.some((mutation) => mutation.isError) && (
                 <p role="alert" className="text-sm font-medium text-error">
                   {t('lessonEdit.saveFailed')}
                 </p>
@@ -252,11 +353,11 @@ const LessonForm = ({
                 size="lg"
                 onClick={() => {
                   if (!isDirty || confirm(t('lessonEdit.confirmDiscard'))) {
-                    navigate(chapterUrl);
+                    goOn();
                   }
                 }}
               >
-                {t('common.cancel')}
+                {t(isReview ? 'lessonEdit.skip' : 'common.cancel')}
               </Button>
               {lesson && (
                 <Button

@@ -1,6 +1,6 @@
 import { type Page, expect, test } from '@playwright/test';
 
-import { sourceTextOf } from '@athena/domain/explorer';
+import { type DraftView, sourceTextOf } from '@athena/domain/explorer';
 
 const lectureId = 'lecture-1';
 const chapters = [
@@ -44,6 +44,7 @@ async function mockApi(
 ) {
   const updates: unknown[] = [];
   const cards = questions.map((question) => ({ ...question }));
+  const drafts = new Map<string, DraftView>();
   let lesson: { title: string; intro: string; isStale: boolean } | null = null;
   const lecture = { id: lectureId, title: 'Pathologie', description: 'A & B' };
   await page.route('**/api/trpc/**', async (route) => {
@@ -59,6 +60,23 @@ async function mockApi(
         return reply(input.chapterId === 'c1' ? lesson : null);
       case 'explorer.getLessonTitles':
         return reply(lesson ? { c1: lesson.title } : {});
+      case 'explorer.getDraft':
+        return reply({
+          draft: drafts.get(input.chapterId) ?? null,
+          pauseReason: null,
+        });
+      case 'explorer.listDrafts':
+        return reply(
+          [...drafts].map(([chapterId, { state }]) => ({ chapterId, state })),
+        );
+      case 'explorer.requestDraft':
+        drafts.set(route.request().postDataJSON().chapterId, {
+          state: 'waiting',
+          text: null,
+          isStale: false,
+          error: null,
+        });
+        return reply(null);
       case 'explorer.saveLesson': {
         const { title, intro, sourceText } = route.request().postDataJSON();
         const current = cards.filter((q) => q.chapterId === 'c1');
@@ -71,6 +89,7 @@ async function mockApi(
           });
         }
         lesson = { title, intro, isStale: false };
+        drafts.delete('c1');
         return reply(null);
       }
       case 'questions.deleteQuestion':
@@ -95,7 +114,7 @@ async function mockApi(
         return route.abort();
     }
   });
-  return { updates, cards };
+  return { updates, cards, drafts };
 }
 
 test('without a valid key there is no Explorer, and its links open Learn', async ({
@@ -234,4 +253,68 @@ test('an intro is never accepted for cards the author has not seen', async ({
   await accept.click();
   await expect(page.getByText('Mein Text')).toBeVisible();
   await expect(page).toHaveURL(new RegExp(`#/explore/${lectureId}/c1$`));
+});
+
+const readyDraft = (title: string): DraftView => ({
+  state: 'ready',
+  isStale: false,
+  error: null,
+  text: {
+    title,
+    sentences: [
+      { text: 'Blut gerinnt.', quote: 'Blutgerinnsel' },
+      { text: 'Das kommt selten vor.', quote: null },
+    ],
+  },
+});
+
+test('a requested draft fills the form with its sources and can be accepted', async ({
+  page,
+}) => {
+  const { drafts } = await mockApi(page, 'ready');
+  await page.goto(`/#/explore/${lectureId}/c1/edit`);
+  await page.getByRole('button', { name: 'Create AI draft' }).click();
+  await expect(page.getByText('The draft is being written')).toBeVisible();
+
+  drafts.set('c1', readyDraft('Thrombose'));
+  await expect(page.getByText('Passage found: “Blutgerinnsel”')).toBeVisible();
+  await expect(page.getByText('No matching passage')).toHaveCount(1);
+  await expect(page.getByLabel('Title')).toHaveValue('Thrombose');
+  await page.getByRole('button', { name: 'Accept' }).click();
+  await expect(
+    page.getByText('Blut gerinnt. Das kommt selten vor.'),
+  ).toBeVisible();
+});
+
+test('a new draft never overwrites what the author has typed', async ({
+  page,
+}) => {
+  const { drafts } = await mockApi(page, 'ready');
+  await page.goto(`/#/explore/${lectureId}/c1/edit`);
+  await page.getByRole('button', { name: 'Create AI draft' }).click();
+  await page.getByLabel('Title').fill('Mein Titel');
+  drafts.set('c1', readyDraft('Thrombose'));
+
+  await expect(page.getByText('A new draft is ready')).toBeVisible();
+  await expect(page.getByLabel('Title')).toHaveValue('Mein Titel');
+  await page.getByRole('button', { name: 'Replace with draft' }).click();
+  await expect(page.getByLabel('Title')).toHaveValue('Thrombose');
+});
+
+test('reviewing goes from one draft to the next', async ({ page }) => {
+  const { drafts } = await mockApi(page, 'ready');
+  drafts.set('c1', readyDraft('Thrombose'));
+  drafts.set('c2', readyDraft('Embolie'));
+  await page.goto(`/#/explore/${lectureId}/c2`);
+  await page.getByRole('button', { name: 'To review (2)' }).click();
+
+  await expect(page.getByText('2 drafts left to review')).toBeVisible();
+  await expect(page.getByLabel('Title')).toHaveValue('Thrombose');
+  await page.getByRole('button', { name: 'Accept' }).click();
+
+  await expect(page).toHaveURL(/c2\/edit\?review$/);
+  await expect(page.getByText('1 draft left to review')).toBeVisible();
+  await expect(page.getByLabel('Title')).toHaveValue('Embolie');
+  await page.getByRole('button', { name: 'Skip' }).click();
+  await expect(page).toHaveURL(new RegExp(`#/explore/${lectureId}/c2$`));
 });

@@ -1,4 +1,4 @@
-import { ArrowRight, ListTree } from 'lucide-react';
+import { ArrowRight, ListTree, Sparkles } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
 
@@ -19,6 +19,7 @@ import { ExplorerRecall } from '../components/explorer/ExplorerRecall';
 import { ExplorerSteps } from '../components/explorer/ExplorerSteps';
 import { LearningPath } from '../components/explorer/LearningPath';
 import { type ExplorerStep, parseStep } from '../components/explorer/steps';
+import { useDraftsToReview } from '../hooks/useDraftsToReview';
 import { useExploredChapters } from '../hooks/useExploredChapters';
 import { trpc } from '../utils/trpc';
 
@@ -38,6 +39,7 @@ const Explorer = () => {
   const step = parseStep(searchParams.get('step'));
   const [isPathOpen, setIsPathOpen] = useState(false);
   const { explored, markExplored } = useExploredChapters();
+  const toReview = useDraftsToReview(lectureId);
 
   const lectureQuery = trpc.lectures.getLecture.useQuery({ id: lectureId });
   const chaptersQuery = trpc.chapters.getChapters.useQuery({ lectureId });
@@ -158,6 +160,23 @@ const Explorer = () => {
               .join(' · ')}
           </p>
           <div className="flex shrink-0 items-center gap-2">
+            {toReview.length > 0 && (
+              <Button
+                variant="secondary"
+                onClick={() =>
+                  navigate(`/explore/${lectureId}/${toReview[0]}/edit?review`)
+                }
+                className="flex items-center gap-2"
+              >
+                <Sparkles size={16} />
+                <span className="max-sm:sr-only">
+                  {t('explorer.toReview', { count: toReview.length })}
+                </span>
+                <span aria-hidden className="sm:hidden">
+                  {toReview.length}
+                </span>
+              </Button>
+            )}
             <ChapterMenu chapter={chapter} lectureId={lectureId} />
             <Button
               variant="ghost"
@@ -165,7 +184,9 @@ const Explorer = () => {
               className="flex items-center gap-2 bg-surface"
             >
               <ListTree size={18} />
-              {t('explorer.learningPath')}
+              <span className="max-sm:sr-only">
+                {t('explorer.learningPath')}
+              </span>
             </Button>
           </div>
         </div>

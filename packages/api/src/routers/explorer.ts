@@ -2,7 +2,13 @@ import { z } from 'zod';
 
 import { TRPCError } from '@trpc/server';
 
-import { getLesson, saveLesson } from '@athena/domain';
+import {
+  getDraft,
+  getLesson,
+  listDrafts,
+  requestDraft,
+  saveLesson,
+} from '@athena/domain';
 
 import { publicProcedure, router } from '../trpc.js';
 
@@ -19,6 +25,7 @@ const explorerProcedure = publicProcedure.use(({ ctx, next }) => {
 });
 
 const chapterInput = z.object({ chapterId: z.string() });
+const lectureInput = z.object({ lectureId: z.string() });
 
 export const explorerRouter = router({
   getStatus: publicProcedure.query(({ ctx }) => ctx.explorerAccess.status()),
@@ -26,7 +33,7 @@ export const explorerRouter = router({
     .input(chapterInput)
     .query(({ ctx, input }) => getLesson(ctx, input)),
   getLessonTitles: explorerProcedure
-    .input(z.object({ lectureId: z.string() }))
+    .input(lectureInput)
     .query(({ ctx, input }) =>
       ctx.lessonRepository.getTitlesByLectureId(input.lectureId),
     ),
@@ -40,6 +47,22 @@ export const explorerRouter = router({
       }),
     )
     .mutation(({ ctx, input }) => saveLesson(ctx, input)),
+  getDraft: explorerProcedure.input(chapterInput).query(({ ctx, input }) => ({
+    draft: getDraft(ctx, input),
+    pauseReason: ctx.explorerWorker.pauseReason(),
+  })),
+  listDrafts: explorerProcedure
+    .input(lectureInput)
+    .query(({ ctx, input }) => listDrafts(ctx, input)),
+  requestDraft: explorerProcedure
+    .input(chapterInput)
+    .mutation(({ ctx, input }) => {
+      requestDraft(ctx, { ...input, now: Date.now() });
+      ctx.explorerWorker.wake();
+    }),
+  discardDraft: explorerProcedure
+    .input(chapterInput)
+    .mutation(({ ctx, input }) => ctx.draftRepository.delete(input.chapterId)),
   deleteLesson: explorerProcedure
     .input(chapterInput)
     .mutation(({ ctx, input }) => ctx.lessonRepository.delete(input.chapterId)),

@@ -14,6 +14,7 @@ const KEY = 'sk-proj-secret';
 const log = { info: vi.fn(), warn: vi.fn() };
 const fetchMock =
   vi.fn<(url: string, init: RequestInit) => Promise<Response>>();
+let stop: AbortController;
 let access: ReturnType<typeof createOpenAiAccess>;
 
 beforeEach(() => {
@@ -21,11 +22,12 @@ beforeEach(() => {
   vi.stubGlobal('fetch', fetchMock);
   vi.stubEnv('OPENAI_API_KEY', KEY);
   vi.stubEnv('OPENAI_API_KEY_FILE', undefined);
-  access = createOpenAiAccess(log);
+  stop = new AbortController();
+  access = createOpenAiAccess(log, stop.signal);
 });
 
 afterEach(() => {
-  access.stop();
+  stop.abort();
   vi.useRealTimers();
   vi.unstubAllGlobals();
   vi.unstubAllEnvs();
@@ -158,7 +160,7 @@ describe('OpenAI access', () => {
     await vi.advanceTimersByTimeAsync(1_000);
     expect(fetchMock).toHaveBeenCalledTimes(4);
 
-    access.stop();
+    stop.abort();
     await vi.advanceTimersByTimeAsync(60 * 60_000);
     expect(fetchMock).toHaveBeenCalledTimes(4);
   });
