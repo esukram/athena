@@ -70,6 +70,9 @@ vi.mock('../utils/trpc', () => ({
         getLectures: { invalidate: vi.fn().mockResolvedValue(undefined) },
       },
     }),
+    explorer: {
+      getStatus: { useQuery: () => ({ data: 'off', isError: false }) },
+    },
     lectures: {
       getLectures: {
         useQuery: () => ({ data: lectures, isLoading: false, isError: false }),

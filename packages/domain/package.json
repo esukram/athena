@@ -13,6 +13,10 @@
       "types": "./dist/curriculum/index.d.ts",
       "import": "./dist/curriculum/index.js"
     },
+    "./explorer": {
+      "types": "./dist/explorer/index.d.ts",
+      "import": "./dist/explorer/index.js"
+    },
     "./speech": {
       "types": "./dist/speech/index.d.ts",
       "import": "./dist/speech/index.js"

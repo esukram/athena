@@ -1,8 +1,10 @@
+import { Compass } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { useNavigate } from 'react-router-dom';
 
 import type { LectureListItem } from '@athena/api';
 
+import { useExplorerStatus } from '../hooks/useExplorerStatus';
 import { trpc } from '../utils/trpc';
 import { ExpandableButton } from './buttons';
 import { Button } from './buttons/Button';
@@ -13,6 +15,7 @@ export const LectureCard = ({ lecture }: { lecture: LectureListItem }) => {
   const { t } = useTranslation();
   const navigate = useNavigate();
   const utils = trpc.useUtils();
+  const { isAvailable: hasExplorer } = useExplorerStatus();
 
   const deleteLecture = trpc.lectures.deleteLecture.useMutation({
     onSuccess: () => {
@@ -80,7 +83,16 @@ export const LectureCard = ({ lecture }: { lecture: LectureListItem }) => {
           </p>
         </div>
 
-        <div className="mt-5 flex gap-2.5 border-t border-border-soft pt-4">
+        <div className="mt-5 flex flex-wrap gap-2.5 border-t border-border-soft pt-4">
+          {hasExplorer && (
+            <Button
+              onClick={() => navigate(`/explore/${lecture.id}`)}
+              className="flex basis-full items-center justify-center gap-2 py-2.5"
+            >
+              <Compass size={18} />
+              {t('lectureCard.explore')}
+            </Button>
+          )}
           <Button
             variant="secondary"
             onClick={() => navigate(`/learn/${lecture.id}`)}
@@ -90,7 +102,7 @@ export const LectureCard = ({ lecture }: { lecture: LectureListItem }) => {
           </Button>
 
           <ExpandableButton
-            variant="primary"
+            variant={hasExplorer ? 'secondary' : 'primary'}
             onClick={() => navigate(`/train/${lecture.id}`)}
             actions={[
               {

@@ -51,6 +51,16 @@ lectures=$(curl --silent --show-error --fail --max-time 5 \
 [[ $lectures == '{"result":'* ]] || fail "unexpected API response: $lectures"
 echo 'ok: API reads the database'
 
+# Without an OpenAI key the app runs as before, and the log says why Explorer
+# is missing.
+explorer=$(curl --silent --show-error --fail --max-time 5 \
+  "$url/api/trpc/explorer.getStatus") || fail 'the Explorer status failed'
+[[ $explorer == '{"result":{"data":"off"}}' ]] ||
+  fail "Explorer is not off without a key: $explorer"
+[[ $(docker logs "$container" 2>&1) == *'Explorer is off: no OpenAI API key'* ]] ||
+  fail 'the log does not say why Explorer is off'
+echo 'ok: Explorer is off without a key'
+
 # Check the content type too: a server that answers unknown paths with
 # index.html would return a 200 for a missing bundle.
 script=$(curl --silent --show-error --fail --max-time 5 "$url/" |

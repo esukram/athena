@@ -7,6 +7,7 @@ import { httpLink } from '@trpc/client';
 
 import { AddLecture } from './pages/LectureAdd';
 import { EditLecture } from './pages/LectureEdit';
+import { LectureExplore } from './pages/LectureExplore';
 import { LectureLearn } from './pages/LectureLearn';
 import { LectureTrain } from './pages/LectureTrain';
 import { LectureTrainRandomized } from './pages/LectureTrainRandomized';
@@ -40,6 +41,10 @@ export default function App() {
             <Route
               path="/train-random/:id/:chapterId?/:questionId?"
               element={<LectureTrainRandomized />}
+            />
+            <Route
+              path="/explore/:id/:chapterId?"
+              element={<LectureExplore />}
             />
             <Route path="/learn/:id/:chapterId?" element={<LectureLearn />} />
           </Routes>

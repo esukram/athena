@@ -29,6 +29,7 @@ Athena uses a strict three-tier hierarchy to keep learning materials organized:
 - **Voice Interaction & Evaluation:** The app reads questions aloud, allows users to respond via voice, and provides AI-driven evaluation on correctness and feedback.
   - Pluggable TTS backend selected via the `TTS_PROVIDER` env var — currently Azure Cognitive Services (SSML-driven) and Google Cloud TTS (Chirp3-HD with `[pause]` markup), with multi-voice support across English and German.
 - **Training Mode:** Shuffle/randomized review with auto-advance, and progress-aware ordering that surfaces unreviewed questions first.
+- **Explorer:** A guided way through one chapter: discover it, read the exam knowledge, recall it. Needs an OpenAI API key (see [Explorer](#-explorer)).
 - **Progress Tracking:** Visual indicators of mastery for each topic.
 - **Localization:** Full UI in English and German, with browser-language auto-detection.
 - **Global Search:** Search chapters across all courses from anywhere in the app.
@@ -78,6 +79,23 @@ See [ARCHITECTURE.md](ARCHITECTURE.md) for more information on the architecture 
 Athena has no built-in login. Every API route is public, and the server listens on `0.0.0.0:4000`. Anyone who can reach it can read, change, and delete all lectures and, if a text-to-speech provider is configured, use that paid service. Always run Athena behind a reverse proxy that requires a login, over HTTPS. The login must cover every path, including `/api/`.
 
 Never publish port `4000` directly, because that bypasses the proxy and its login. With Docker, bind it to loopback (`-p 127.0.0.1:4000:4000`) or keep it on an internal container network that the proxy shares.
+
+## **🧭 Explorer**
+
+Explorer is optional. Without a valid OpenAI API key it is not shown, and Athena works as before. The server log says at startup whether Explorer is on, and if not, why.
+
+- `OPENAI_API_KEY`: the key, or
+- `OPENAI_API_KEY_FILE`: path to a file with the key, for example a Docker secret.
+
+At startup Athena looks up the two models it uses. This checks the key and costs nothing. A restricted key needs these permissions:
+
+| Permission in the OpenAI dashboard | Setting |
+| :--------------------------------- | :------ |
+| List models                        | Read    |
+| Model capabilities → Responses     | Write   |
+| Model capabilities → Images        | Request |
+
+If OpenAI cannot be reached, Explorer still works, only its AI pauses. Athena checks again after about 30 seconds, then waits twice as long each time, up to 15 minutes, or as long as OpenAI asks. After changing a key, restart Athena.
 
 ## **📄 License**
 

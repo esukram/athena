@@ -15,6 +15,7 @@ import { type AppRouter, appRouter, createContext } from '@athena/api';
 import { createDatabase } from './db.js';
 import { waitForResponsesOnClose } from './graceful-close.js';
 import { runMigrations } from './migration.js';
+import { createOpenAiAccess } from './openai-access.js';
 import {
   createChapterSearchQuery,
   createLectureOverviewQuery,
@@ -37,6 +38,8 @@ const server = Fastify({
   forceCloseConnections: true,
 });
 waitForResponsesOnClose(server, DRAIN_TIMEOUT_MS);
+
+const explorerAccess = createOpenAiAccess(server.log);
 
 async function main() {
   // Open the database and run migrations
@@ -65,6 +68,7 @@ async function main() {
         questionStatsQuery,
         unitOfWork,
         speechService,
+        explorerAccess,
       }),
       onError({ error, path, req }) {
         // Clients only get a generic message for these (see `errorFormatter`).
@@ -89,6 +93,9 @@ async function main() {
   await server.listen({ port: 4000, host: '0.0.0.0' });
   console.log('Server running on http://localhost:4000');
 
+  // In the background: the app must start with or without Explorer.
+  void explorerAccess.start();
+
   return db;
 }
 
@@ -101,6 +108,7 @@ async function shutdown(signal: NodeJS.Signals) {
 
   try {
     const db = await startup;
+    explorerAccess.stop();
     await server.close();
     db.close();
     server.log.info('Shutdown complete');

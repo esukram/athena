@@ -44,7 +44,7 @@ The repository is organized into `apps` (deployable applications) and `packages`
 
 ### **2.2 Packages**
 
-- **domain**: The application & domain tier. Pure TypeScript with **zero runtime dependencies**: entities, value objects, repository ports, read-model query ports, the `UnitOfWork` transactional boundary, typed domain errors, and use cases — organised by bounded context (`curriculum`, `training`, `speech`). Both `api` (presentation) and `server` (infrastructure) depend on it; it depends on neither.
+- **domain**: The application & domain tier. Pure TypeScript with **zero runtime dependencies**: entities, value objects, repository ports, read-model query ports, the `UnitOfWork` transactional boundary, typed domain errors, and use cases — organised by bounded context (`curriculum`, `training`, `explorer`, `speech`). Both `api` (presentation) and `server` (infrastructure) depend on it; it depends on neither.
 - **api**: Contains the `appRouter` definition, Zod schemas, and context creators. Routers are thin adapters: they parse input, call one domain use case, and let the error-mapping middleware translate domain errors to tRPC codes. Imported by `server` (to implement) and `web` (to consume types), ensuring perfect type synchronization.
 - **eslint-config**: Shared ESLint flat-config presets consumed by every workspace.
 - **typescript-config**: Centralized `tsconfig.json` files to ensure consistent compiler options across the monorepo.
@@ -61,13 +61,16 @@ Tier 3 — Infrastructure   apps/server (SQLite repositories & queries, transact
                           migrations, TTS adapters, Fastify host, composition root)
 ```
 
-The domain tier is split into three **bounded contexts**:
+The domain tier is split into four **bounded contexts**:
 
 - **Curriculum** (authoring): lectures, chapters, questions, ordering, search, and the
   read-model queries behind the overview/edit screens. The _Lecture_ is the aggregate
   root that owns chapter membership and contiguous chapter ordering.
 - **Training** (studying): session sequencing, chapter ordering (annotated-first /
   shuffle), progress measurement, and previous/next navigation rules.
+- **Explorer** (guided learning): one Chapter as three steps, how an answer is laid out, and
+  whether Explorer is offered at all (`ExplorerAccess`). Exam content always comes live from
+  the Questions. The OpenAI adapter (`openai-access.ts`) lives in `server`.
 - **Speech**: TTS text-preparation vocabulary (`verbalizeSymbols`), the `SpeechService`
   port, and the speakable `LanguageCode`. Concrete Azure/Google adapters live in `server`.
 
@@ -91,6 +94,7 @@ concept enters the code, give it its glossary name rather than an improvised one
 | **Order**    | The 0-based contiguous position of a chapter in its lecture, or a question in its chapter. | Modelled by the `OrderIndex` value object. |
 | **Annotated**| A question the learner flagged to revisit; surfaces its chapter first in regular training. | |
 | **Training session** | One pass through a Lecture's Chapters in the Training context, in regular (Annotated-first) or randomized order. Its position (Chapter, Question) lives in the URL; order is fixed for the session's lifetime. Randomized order is derived from a shuffle seed in the URL (`?seed=`), so reloads, Back/Forward and shared links keep it. | Code: `useTrainingSession`. |
+| **Explorer** | The guided way through one Chapter: discover, read (exam knowledge), recall. Its position lives in the URL (`#/explore/:lecture/:chapter?step=`). | Only offered with a valid OpenAI API key; without it, its links open Learn. |
 | **Chapter editor** | Editing one Chapter's Tag and Questions. Adding a Question auto-saves; Save writes the rest and closes. Writes run one at a time, and a Question keeps its identity before and after it is first saved. | Code: `useChapterEditor`. |
 
 ## **3. UI Design Guidelines**
