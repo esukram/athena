@@ -276,7 +276,9 @@ export const EditChapterModal = ({
                         <button
                           type="button"
                           onClick={() => edit.deleteQuestion(eq.key)}
-                          className="relative grid size-11 place-items-center -my-2.5 text-red-500 hover:bg-red-50 rounded transition-colors"
+                          // The running save would not delete it any more.
+                          disabled={isSaving}
+                          className="relative grid size-11 place-items-center -my-2.5 text-red-500 hover:bg-red-50 disabled:opacity-50 rounded transition-colors"
                           title={t('editChapterModal.deleteQuestion')}
                         >
                           <Trash2 size={16} />

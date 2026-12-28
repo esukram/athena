@@ -264,7 +264,7 @@ test('an accepted intro opens the chapter until its cards change', async ({
   // Changing the cards right here must hide the intro, but keep the title.
   await page.getByTestId('chapter-edit-button').click();
   await page.getByRole('button', { name: 'Delete question' }).last().click();
-  await page.getByRole('button', { name: 'Cancel' }).click();
+  await page.getByRole('button', { name: 'Save', exact: true }).click();
   await expect(page.getByText('Ein Thrombus entsteht.')).toHaveCount(0);
   await expect(
     page.getByRole('heading', { level: 1, name: 'Blutgerinnsel im Gefäß' }),
