@@ -107,8 +107,32 @@ test.describe('Lecture Train - sidebar focus', () => {
     await expect(page).toHaveURL(new RegExp(`/train/${lectureId}/c2$`));
     await expect(page.getByText('Q1 Chapter 2', { exact: true })).toBeVisible();
     await expect(c2).toBeFocused();
-    await page.keyboard.press('ArrowLeft');
-    await expect(page).toHaveURL(new RegExp(`/train/${lectureId}/c1/`));
+
+    // Moving on with the arrow keys releases the focus, also within a chapter.
+    await page.keyboard.press('ArrowRight');
+    await expect(page.getByText('Q2 Chapter 2', { exact: true })).toBeVisible();
+    await expect(c2).not.toBeFocused();
+    await page.keyboard.press('Space');
+    await expect(page.getByText('A3')).toBeVisible();
+
+    // From one chapter into the next, no entry keeps the focus outline.
+    await c1.focus();
+    await page.keyboard.press('Space');
+    await expect(page).toHaveURL(new RegExp(`/train/${lectureId}/c1$`));
+    await expect(page.getByText('Q1 Chapter 1', { exact: true })).toBeVisible();
+    await page.keyboard.press('ArrowRight');
+    await expect(page.getByText('Q1 Chapter 2', { exact: true })).toBeVisible();
+    await expect(c1).not.toBeFocused();
+    await expect(c2).not.toBeFocused();
+    await page.keyboard.press('Space');
+    await expect(page.getByText('A2')).toBeVisible();
+
+    // The list is one Shift+Tab away, to select a chapter with the keyboard.
+    await page.keyboard.press('Shift+Tab');
+    await expect(c2).toBeFocused();
+    await page.keyboard.press('Shift+Tab');
     await expect(c1).toBeFocused();
+    await page.keyboard.press('Enter');
+    await expect(page.getByText('Q1 Chapter 1', { exact: true })).toBeVisible();
   });
 });

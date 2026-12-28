@@ -123,30 +123,30 @@ const TrainingSessionContent = ({
     }
   }, [isSearchOpen]);
 
+  // Space activates a focused sidebar entry, which would restart its chapter
+  // instead of flipping the card, so the pane takes the focus from the entry.
+  const moveFocusFromSidebarToPane = useCallback(() => {
+    const active = document.activeElement;
+    const entries = [
+      reviewButtonRef.current,
+      ...chapterButtonsRef.current.values(),
+    ];
+    if (entries.some((entry) => entry !== null && entry === active)) {
+      paneRef.current?.focus({ preventScroll: true });
+    }
+  }, []);
+
   useEffect(() => {
     const button = isReview
       ? reviewButtonRef.current
       : chapterButtonsRef.current.get(selectedChapterIndex);
     if (!button) return;
     button.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
-    // With the keyboard, DOM focus can be on a sidebar button. The arrow keys
-    // move the active chapter via the URL (handled by a global listener)
-    // without moving focus, so that button would keep its :focus-visible
-    // outline — a stray border on the wrong chapter.
-    // When a chapter button still holds focus, move it to the active chapter so
-    // the outline tracks the highlight. The Review counts as a chapter here.
-    // Focus is only touched when a chapter button has it, never stealing it from the card or its nav controls.
-    const active = document.activeElement;
-    const focusOnChapterButton =
-      active instanceof HTMLButtonElement &&
-      active !== button &&
-      [reviewButtonRef.current, ...chapterButtonsRef.current.values()].includes(
-        active,
-      );
-    if (focusOnChapterButton) {
-      button.focus({ preventScroll: true });
-    }
-  }, [selectedChapterIndex, isReview]);
+    // The browser's back and forward change the active chapter without moving
+    // the focus, so the outline would stay on the previous entry. An entry that
+    // was just selected with the keyboard is the active one and keeps the focus.
+    if (document.activeElement !== button) moveFocusFromSidebarToPane();
+  }, [selectedChapterIndex, isReview, moveFocusFromSidebarToPane]);
 
   // Reset the flip state whenever the active card changes. Sidebar clicks,
   // arrow navigation and the __last__ replace-redirect can all switch questions
@@ -204,8 +204,10 @@ const TrainingSessionContent = ({
       }
 
       if (event.key === 'ArrowRight' && !isLastQuestion) {
+        moveFocusFromSidebarToPane();
         handleNextQuestion();
       } else if (event.key === 'ArrowLeft' && !isFirstQuestion) {
+        moveFocusFromSidebarToPane();
         handlePrevQuestion();
       }
     };
@@ -218,6 +220,7 @@ const TrainingSessionContent = ({
     handleNextQuestion,
     handlePrevQuestion,
     flip,
+    moveFocusFromSidebarToPane,
   ]);
 
   // A clicked sidebar entry, Next, Previous or the owl must not keep the focus:

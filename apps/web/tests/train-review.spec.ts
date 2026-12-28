@@ -127,10 +127,11 @@ test('the review collects the flagged cards until they are known', async ({
   await review.click();
   await expect(page.getByText('Answer q4')).toBeHidden();
 
-  // Keyboard focus follows from the review into the chapters.
+  // The review does not keep the keyboard focus when the arrow keys move on.
   await review.focus();
   await page.keyboard.press('ArrowRight');
-  await expect(chapters.nth(0)).toBeFocused();
+  await expect(chapters.nth(0)).toHaveClass(/bg-primary-100/);
+  await expect(review).not.toBeFocused();
   await review.click();
 
   await page.getByRole('button', { name: 'Chapter 3: Text q4' }).click();
