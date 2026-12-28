@@ -372,5 +372,26 @@ test.describe('Lecture Train', () => {
     await expect(page).toHaveURL(
       new RegExp(`/train-random/${lectureId}/c2\\?seed=42$`),
     );
+
+    // Rating the last card finishes the training, also after a reload.
+    const finished = page.getByText('Training finished.');
+    await page.getByRole('button', { name: 'Flip card' }).click();
+    await page.getByRole('button', { name: 'Got it' }).click();
+    await expect(finished).toBeVisible();
+    await page.reload();
+    await expect(finished).toBeVisible();
+
+    // Back returns to the card, on its question side.
+    await page.goBack();
+    await expect(finished).toBeHidden();
+    await page.getByRole('button', { name: 'Flip card' }).click();
+    await page.getByRole('button', { name: 'Review again' }).click();
+    await expect(finished).toBeVisible();
+
+    await page
+      .getByRole('main')
+      .getByRole('button', { name: 'Back to Lectures' })
+      .click();
+    await expect(page).toHaveURL(/#\/$/);
   });
 });

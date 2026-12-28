@@ -234,7 +234,7 @@ const TrainingSessionContent = ({
     return <LoadingState />;
   }
 
-  const notice = sessionNotice(session, t);
+  const notice = sessionNotice(session, t, () => navigate('/'));
   // The Review has a third button, so on a phone the icons go above the text.
   const rateLayout = isReview
     ? 'flex-col gap-1 text-sm sm:flex-row sm:gap-2 sm:text-base'
@@ -456,7 +456,7 @@ const TrainingSessionContent = ({
                           <button
                             type="button"
                             className={`flex-1 max-w-[220px] py-3.5 rounded-lg font-semibold inline-flex items-center justify-center ${rateLayout} bg-success text-accent-ink transition-colors hover:opacity-90 active:translate-y-px`}
-                            onClick={handleNextQuestion}
+                            onClick={session.gotIt}
                           >
                             <Check size={18} />
                             {t('lectureTrain.gotIt')}
@@ -523,7 +523,11 @@ const Notice = ({
 );
 
 /** What the main pane shows instead of a card, or `null` when ready. */
-function sessionNotice(session: Session, t: TFunction) {
+function sessionNotice(
+  session: Session,
+  t: TFunction,
+  backToLectures: () => void,
+) {
   switch (session.status) {
     case 'ready':
       return null;
@@ -542,6 +546,18 @@ function sessionNotice(session: Session, t: TFunction) {
         />
       ) : (
         <Notice message={t('lectureTrain.noContentYet')} italic />
+      );
+    case 'finished':
+      return (
+        <Notice
+          message={t('lectureTrain.finished')}
+          actions={[
+            {
+              label: t('lectureTrain.backToLectures'),
+              onClick: backToLectures,
+            },
+          ]}
+        />
       );
     case 'error':
       return (

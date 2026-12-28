@@ -1,6 +1,6 @@
 import { useLocation, useNavigate } from 'react-router-dom';
 
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 
 import { useIsMutating } from '@tanstack/react-query';
 import { getMutationKey } from '@trpc/react-query';
@@ -44,6 +44,8 @@ export interface TrainingLocationState {
   roundId?: string;
   /** ...and its order at this point, so Back also undoes "Review again". */
   queue?: string[];
+  /** The last Question was rated: the session ends here, Back returns to it. */
+  finished?: boolean;
 }
 
 const EMPTY: never[] = [];
@@ -58,7 +60,7 @@ function parseSeed(value: string | null): number | undefined {
 const newSeed = () => Math.floor(Math.random() * 2 ** 32);
 
 export type TrainingSessionStatus =
-  'loading' | 'empty' | 'ready' | 'error' | 'not-found';
+  'loading' | 'empty' | 'ready' | 'finished' | 'error' | 'not-found';
 
 /**
  * One Training session over a Lecture: loads and orders its Chapters once,
@@ -202,6 +204,13 @@ export function useTrainingSession({
     ? chapters.find((c) => c.id === question?.chapterId)
     : routeChapter;
 
+  // No Question follows; Chapters without any do not count. As long as the
+  // counts are unknown, a later Chapter may have some.
+  const questionCounts = questionCountsPerChapterQuery.data;
+  const isFinalQuestion =
+    questionIndex === questions.length - 1 &&
+    chapters.slice(chapterIndex + 1).every((c) => questionCounts?.[c.id] === 0);
+
   let status: TrainingSessionStatus;
   let notFound: 'chapter' | 'question' | undefined;
   if (!isOrdered) {
@@ -234,7 +243,12 @@ export function useTrainingSession({
     // Resolving: the effect below replaces the URL.
     status = 'loading';
   } else if (question) {
-    status = 'ready';
+    // Not if Questions were added since. Until the counts are known, the entry
+    // is trusted, so that a reload does not show the card for a moment.
+    status =
+      locationState?.finished && (isFinalQuestion || !questionCounts)
+        ? 'finished'
+        : 'ready';
   } else if (questionId) {
     status = 'not-found';
     notFound = 'question';
@@ -252,7 +266,9 @@ export function useTrainingSession({
     currentChapterQuestionCount: questions.length,
     chapterCount: chapters.length,
   };
-  const isFirst = !canStep || computeIsFirstQuestion(cursor);
+  // From the finished state, previous leads back to the card.
+  const isFirst =
+    status !== 'finished' && (!canStep || computeIsFirstQuestion(cursor));
   const isLast = !canStep || computeIsLastQuestion(cursor);
 
   // React Router keys the first history entry 'default', but a replace gives
@@ -269,11 +285,11 @@ export function useTrainingSession({
       {
         replace = false,
         toSeed = seed,
-        review: reviewState,
+        state,
       }: {
         replace?: boolean;
         toSeed?: number;
-        review?: Pick<TrainingLocationState, 'roundId' | 'queue'>;
+        state?: Pick<TrainingLocationState, 'roundId' | 'queue' | 'finished'>;
       } = {},
     ) =>
       navigate(
@@ -285,7 +301,7 @@ export function useTrainingSession({
           replace,
           state: {
             ...(replace && { firstEntry: isFirstEntry, skipReview }),
-            ...reviewState,
+            ...state,
           } satisfies TrainingLocationState,
         },
       ),
@@ -325,7 +341,7 @@ export function useTrainingSession({
     }
     // Always with the order: a reload shuffles the remaining cards differently.
     const order = questions.map((q) => q.id);
-    goTo(REVIEW_CHAPTER, id, { review: { roundId, queue: order } });
+    goTo(REVIEW_CHAPTER, id, { state: { roundId, queue: order } });
   };
 
   const next = () => {
@@ -339,6 +355,10 @@ export function useTrainingSession({
   };
 
   const previous = () => {
+    if (status === 'finished' && question) {
+      goToQuestion(question.id);
+      return;
+    }
     if (!canStep) return;
     const step = prevTrainingStep(cursor);
     if (step?.kind === 'question') {
@@ -401,22 +421,39 @@ export function useTrainingSession({
     });
   };
 
+  // The card stays until the navigation has rendered, so the second click of a
+  // double click still reaches it and would add another finished entry.
+  const isFinishingRef = useRef(false);
+  useEffect(() => {
+    isFinishingRef.current = false;
+  }, [location.key]);
+
+  /** Move on after a rating; the last Question finishes the session. */
+  const gotIt = () => {
+    if (status !== 'ready' || !isFinalQuestion) {
+      next();
+    } else if (!isFinishingRef.current) {
+      isFinishingRef.current = true;
+      goTo(chapterId, questionId, { state: { finished: true } });
+    }
+  };
+
   /**
    * Flag the current Question for review, then move on. In the Review it also
    * comes up again at the end of the round; as the last card, right away.
    */
   const reviewAgain = () => {
-    if (!question) return;
+    if (!question || isFinishingRef.current) return;
     updateQuestion.mutate({ id: question.id, isAnnotated: true });
     if (!isReview) {
-      next();
+      gotIt();
       return;
     }
     const others = questions.filter((q) => q !== question).map((q) => q.id);
     const following = questions[questionIndex + 1];
     goTo(REVIEW_CHAPTER, (following ?? question).id, {
       replace: !following,
-      review: { roundId, queue: [...others, question.id] },
+      state: { roundId, queue: [...others, question.id] },
     });
   };
 
@@ -461,11 +498,12 @@ export function useTrainingSession({
             sortedChapters: chapters,
             selectedChapterIndex: chapterIndex,
             selectedQuestionIndex: cursor.selectedQuestionIndex,
-            questionCountsPerChapter: questionCountsPerChapterQuery.data ?? {},
+            questionCountsPerChapter: questionCounts ?? {},
           }),
           total: totalQuestionsQuery.data,
         },
     toggleAnnotated,
+    gotIt,
     reviewAgain,
     mastered,
     annotatedChapterIds: review.annotatedChapterIds,

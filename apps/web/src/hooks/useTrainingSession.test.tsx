@@ -479,6 +479,77 @@ describe('useTrainingSession', () => {
     });
   });
 
+  describe('rating the last Question', () => {
+    it.each([
+      { mode: 'regular', url: '/train/l1/c3/q3b' },
+      // Seed 7 orders the Chapters c2, c3, c1.
+      { mode: 'randomized', url: '/train-random/l1/c1/q1b?seed=7' },
+    ] as const)(
+      'finishes the $mode session, and Back or previous return to the card',
+      async ({ mode, url }) => {
+        const { result, backend } = renderSession(url, { mode });
+        await waitFor(() =>
+          expect(result.current.session.status).toBe('ready'),
+        );
+
+        // A double click finishes only once, so one Back is enough.
+        act(() => {
+          result.current.session.gotIt();
+          result.current.session.gotIt();
+        });
+        expect(result.current.session.status).toBe('finished');
+        expect(result.current.path + result.current.search).toBe(url);
+        expect(backend.questions.updateQuestion).not.toHaveBeenCalled();
+
+        act(() => result.current.navigate(-1));
+        expect(result.current.session.status).toBe('ready');
+
+        act(() => result.current.session.reviewAgain());
+        expect(result.current.session.status).toBe('finished');
+        await waitFor(() =>
+          expect(result.current.session.annotatedCount).toBe(1),
+        );
+        expect(result.current.session.status).toBe('finished');
+
+        expect(result.current.session.isFirst).toBe(false);
+        act(() => result.current.session.previous());
+        expect(result.current.session.status).toBe('ready');
+        expect(result.current.path + result.current.search).toBe(url);
+      },
+    );
+
+    it('finishes before empty Chapters, until they get a Question', async () => {
+      const backend = createBackend();
+      const counts = vi.fn(() => ({ c6: 1, c7: 0 }));
+      backend.questions.getQuestionCountsPerChapter = counts;
+      backend.chapters.getChapters.mockReturnValue([
+        chapter('c6', 'l3', 0),
+        chapter('c7', 'l3', 1),
+      ]);
+      const { result, queryClient } = renderSession('/train/l3/c6', {
+        backend,
+      });
+      const countsKey = getQueryKey(
+        trpc.questions.getQuestionCountsPerChapter,
+        { lectureId: 'l3' },
+        'query',
+      );
+      await waitForQuestion(result, 'q6a');
+      await waitFor(() =>
+        expect(queryClient.getQueryData(countsKey)).toBeDefined(),
+      );
+
+      act(() => result.current.session.gotIt());
+      expect(result.current.session.status).toBe('finished');
+
+      counts.mockReturnValue({ c6: 1, c7: 1 });
+      await act(() => queryClient.invalidateQueries({ queryKey: countsKey }));
+      await waitFor(() => expect(result.current.session.status).toBe('ready'));
+      act(() => result.current.session.gotIt());
+      expect(result.current.path).toBe('/train/l3/c7');
+    });
+  });
+
   describe('progress', () => {
     it('counts the Questions of earlier Chapters plus the current one', async () => {
       const { result } = renderSession('/train/l1/c3/q3a');
