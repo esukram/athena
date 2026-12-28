@@ -22,6 +22,7 @@ import { LearningPath } from '../components/explorer/LearningPath';
 import { type ExplorerStep, parseStep } from '../components/explorer/steps';
 import { useExploredChapters } from '../hooks/useExploredChapters';
 import { useReviewList } from '../hooks/useReviewList';
+import { hasModifierKey } from '../utils/hasModifierKey';
 import { trpc } from '../utils/trpc';
 
 /** `#/explore/:id/:chapterId?step=` */
@@ -88,6 +89,7 @@ const Explorer = () => {
       ) {
         return;
       }
+      if (hasModifierKey(event)) return;
       const target =
         event.key === 'ArrowRight'
           ? next

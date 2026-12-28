@@ -16,6 +16,7 @@ import { LectureNavigation } from '../components/LectureNavigation';
 import { LoadingState } from '../components/LoadingState';
 import { VoicePlaybackButton } from '../components/VoicePlaybackButton';
 import { useLectureVoicePlayback } from '../hooks/useLectureVoicePlayback';
+import { hasModifierKey } from '../utils/hasModifierKey';
 import { highlightText } from '../utils/highlightText';
 import { trpc } from '../utils/trpc';
 
@@ -127,6 +128,7 @@ export const LectureLearn = () => {
     const handleKeyDown = (event: KeyboardEvent) => {
       // Don't trigger navigation if search is focused
       if (document.activeElement === searchInputRef.current) return;
+      if (hasModifierKey(event)) return;
 
       if (event.key === 'ArrowRight') {
         goToChapter(selectedChapterIndex + 1);

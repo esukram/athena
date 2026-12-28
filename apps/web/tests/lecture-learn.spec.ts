@@ -117,6 +117,15 @@ test.describe('Lecture Learn', () => {
     ).toBeVisible();
     await expect(page.getByText('Answer 2')).toBeVisible();
 
+    // Arrow keys with a modifier belong to the browser (Alt+Left is "back").
+    const historyLength = () => page.evaluate(() => window.history.length);
+    const lengthBefore = await historyLength();
+    for (const modifier of ['Alt', 'Control', 'Meta', 'Shift']) {
+      await page.keyboard.press(`${modifier}+ArrowLeft`);
+      await page.keyboard.press(`${modifier}+ArrowRight`);
+    }
+    expect(await historyLength()).toBe(lengthBefore);
+
     // Test Navigation: Previous Button
     const prevButton = page.getByRole('button', { name: 'Previous' });
     await expect(prevButton).toBeVisible();
@@ -127,6 +136,10 @@ test.describe('Lecture Learn', () => {
     await expect(
       page.getByRole('heading', { name: 'Chapter 1 Intro' }),
     ).toBeVisible();
+
+    // Test Navigation: Arrow Key
+    await page.keyboard.press('ArrowRight');
+    await expect(page).toHaveURL(new RegExp(`/learn/${lectureId}/c2$`));
   });
 
   test('voice auto-play button starts playback and resets on chapter change', async ({
