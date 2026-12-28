@@ -199,6 +199,11 @@ const TrainingSessionContent = ({
         return;
       }
 
+      // Arrow keys with a modifier are browser shortcuts (Alt+Left is "back").
+      if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) {
+        return;
+      }
+
       if (event.key === 'ArrowRight' && !isLastQuestion) {
         handleNextQuestion();
       } else if (event.key === 'ArrowLeft' && !isFirstQuestion) {

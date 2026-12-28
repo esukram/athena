@@ -149,6 +149,18 @@ test.describe('Lecture Train', () => {
     await page.getByRole('button', { name: 'Previous' }).click();
     await expect(page).toHaveURL(new RegExp(`/train/${lectureId}/c1/q2$`));
     await expect(page.getByText('Q2 Chapter 1')).toBeVisible();
+
+    // Arrow keys with a modifier belong to the browser (Alt+Left is "back"):
+    // only the plain arrow key changes the Question and adds a history entry.
+    const historyLength = () => page.evaluate(() => window.history.length);
+    const lengthBefore = await historyLength();
+    for (const modifier of ['Alt', 'Control', 'Meta', 'Shift']) {
+      await page.keyboard.press(`${modifier}+ArrowLeft`);
+      await page.keyboard.press(`${modifier}+ArrowRight`);
+    }
+    await page.keyboard.press('ArrowLeft');
+    await expect(page).toHaveURL(new RegExp(`/train/${lectureId}/c1/q1$`));
+    expect(await historyLength()).toBe(lengthBefore + 1);
   });
 
   test('edit button should not be visible in training mode', async ({
