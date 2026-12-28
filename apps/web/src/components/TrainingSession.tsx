@@ -220,12 +220,25 @@ const TrainingSessionContent = ({
     flip,
   ]);
 
-  // A clicked sidebar entry must not keep the focus: Space would activate it
-  // again instead of flipping the card. The pane takes it, not the card, which
-  // is not there while its questions load. With the keyboard (detail is 0) the
-  // focus stays, so that the next entry is one Tab away.
+  // A clicked sidebar entry, Next, Previous or the owl must not keep the focus:
+  // Space would activate it again instead of flipping the card. The pane takes
+  // it, not the card, which is not there while its questions load. With the
+  // keyboard (detail is 0) the focus stays, so that the button can be pressed
+  // again and the next sidebar entry is one Tab away.
   const releaseFocus = (event: React.MouseEvent) => {
     if (event.detail > 0) paneRef.current?.focus({ preventScroll: true });
+  };
+  const handlePrevClick = (event: React.MouseEvent) => {
+    handlePrevQuestion();
+    releaseFocus(event);
+  };
+  const handleNextClick = (event: React.MouseEvent) => {
+    handleNextQuestion();
+    releaseFocus(event);
+  };
+  const handleAnnotateClick = (event: React.MouseEvent) => {
+    session.toggleAnnotated();
+    releaseFocus(event);
   };
 
   if (session.status === 'loading' && sortedChapters.length === 0) {
@@ -373,7 +386,7 @@ const TrainingSessionContent = ({
                           flipping={flipping}
                           annotateButton={
                             <button
-                              onClick={session.toggleAnnotated}
+                              onClick={handleAnnotateClick}
                               className={`p-1 rounded-full transition-all hover:scale-110 ${
                                 question.isAnnotated
                                   ? ''
@@ -417,7 +430,7 @@ const TrainingSessionContent = ({
                             type="button"
                             className="nav-round"
                             disabled={isFirstQuestion}
-                            onClick={handlePrevQuestion}
+                            onClick={handlePrevClick}
                             aria-label={t('common.previous')}
                           >
                             <ChevronLeft size={20} />
@@ -435,7 +448,7 @@ const TrainingSessionContent = ({
                             type="button"
                             className="nav-round"
                             disabled={isLastQuestion}
-                            onClick={handleNextQuestion}
+                            onClick={handleNextClick}
                             aria-label={t('common.next')}
                           >
                             <ChevronRight size={20} />
