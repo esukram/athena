@@ -83,6 +83,16 @@ test.describe('Lecture Learn', () => {
       }
     });
 
+    await page.route('**/api/trpc/chapters.searchChapters?*', async (route) => {
+      await route.fulfill({
+        json: {
+          result: {
+            data: [{ ...chapters[2], firstQuestion: firstQuestions.c3 }],
+          },
+        },
+      });
+    });
+
     // Start at the lecture learn page
     await page.goto(`/#/learn/${lectureId}`);
 
@@ -124,6 +134,14 @@ test.describe('Lecture Learn', () => {
       await page.keyboard.press(`${modifier}+ArrowLeft`);
       await page.keyboard.press(`${modifier}+ArrowRight`);
     }
+    // In a search field, plain arrow keys only move the text cursor.
+    const headerSearch = page
+      .getByRole('banner')
+      .getByPlaceholder('Search chapters...');
+    await headerSearch.press('ArrowRight');
+    const main = page.getByRole('main');
+    await main.getByRole('button', { name: 'Open search' }).click();
+    await main.getByPlaceholder('Search chapters...').press('ArrowRight');
     expect(await historyLength()).toBe(lengthBefore);
 
     // Test Navigation: Previous Button
@@ -139,6 +157,17 @@ test.describe('Lecture Learn', () => {
 
     // Test Navigation: Arrow Key
     await page.keyboard.press('ArrowRight');
+    await expect(page).toHaveURL(new RegExp(`/learn/${lectureId}/c2$`));
+
+    // After Enter opens a header search result, the arrow keys work again.
+    await headerSearch.fill('End');
+    await expect(
+      page.getByRole('banner').getByRole('button', { name: 'Chapter 3 End' }),
+    ).toBeVisible();
+    await headerSearch.press('ArrowDown');
+    await headerSearch.press('Enter');
+    await expect(page).toHaveURL(new RegExp(`/learn/${lectureId}/c3$`));
+    await page.keyboard.press('ArrowLeft');
     await expect(page).toHaveURL(new RegExp(`/learn/${lectureId}/c2$`));
   });
 
