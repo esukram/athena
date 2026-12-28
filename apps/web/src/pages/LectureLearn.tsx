@@ -18,6 +18,7 @@ import { VoicePlaybackButton } from '../components/VoicePlaybackButton';
 import { useLectureVoicePlayback } from '../hooks/useLectureVoicePlayback';
 import { hasModifierKey } from '../utils/hasModifierKey';
 import { highlightText } from '../utils/highlightText';
+import { scrollBelowHeader } from '../utils/scrollBelowHeader';
 import { trpc } from '../utils/trpc';
 
 export const LectureLearn = () => {
@@ -113,7 +114,7 @@ export const LectureLearn = () => {
   useEffect(() => {
     const button = chapterButtonsRef.current.get(selectedChapterIndex);
     if (!button) return;
-    button.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    scrollBelowHeader(button);
     const active = document.activeElement;
     const focusOnChapterButton =
       active instanceof HTMLButtonElement &&

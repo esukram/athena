@@ -24,6 +24,7 @@ import {
 } from '../hooks/useTrainingSession';
 import { hasModifierKey } from '../utils/hasModifierKey';
 import { highlightText } from '../utils/highlightText';
+import { scrollBelowHeader } from '../utils/scrollBelowHeader';
 import { trpc } from '../utils/trpc';
 import { Accordion } from './Accordion';
 import { AppHeader } from './AppHeader';
@@ -147,7 +148,7 @@ const TrainingSessionContent = ({
   useEffect(() => {
     const button = getActiveSidebarEntry();
     if (!button) return;
-    button.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    scrollBelowHeader(button);
     // The browser's back and forward change the active chapter without moving
     // the focus, so the outline would stay on the previous entry. An entry that
     // was just selected with the keyboard is the active one and keeps the focus.
