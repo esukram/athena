@@ -92,6 +92,11 @@ We use our commit messages to help determine version increments during the relea
 
 The git tag of a release (e.g., `v1.2.3`) is the only source of the version. Every `package.json` in this repository stays at `0.0.0`; do not update it for a release.
 
+A pushed `v*` tag publishes the Docker image to GHCR. Only tag a commit that is
+on `main`: the deploy workflow waits for the CI run of that commit on `main` and
+stops if there is none or if it fails. It also runs the smoke test before it
+pushes the image. If CI was fixed by a re-run, re-run the deploy workflow too.
+
 ## 📜 Git Commit Guidelines
 
 We follow the **Conventional Commits** specification. Your commit messages should be structured as follows:
