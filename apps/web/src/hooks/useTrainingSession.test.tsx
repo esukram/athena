@@ -1,4 +1,5 @@
 import {
+  type InitialEntry,
   MemoryRouter,
   Route,
   Routes,
@@ -112,24 +113,35 @@ function createBackend(annotated: string[] = []) {
         Object.fromEntries(
           chaptersOf(lectureId).map((c) => [c.id, questionsOf(c.id).length]),
         ),
-      updateQuestion: vi.fn((input: { id: string; isAnnotated?: boolean }) => {
-        const target = questions.find((q) => q.id === input.id)!;
-        target.isAnnotated = input.isAnnotated ?? target.isAnnotated;
-        return target;
-      }),
+      updateQuestion: vi.fn(
+        (input: {
+          id: string;
+          isAnnotated?: boolean;
+        }): Question | Promise<Question> => {
+          const target = questions.find((q) => q.id === input.id)!;
+          target.isAnnotated = input.isAnnotated ?? target.isAnnotated;
+          return target;
+        },
+      ),
     },
   };
   return { ...handlers, questionsOf };
 }
 
 function renderSession(
-  url: string,
+  url: InitialEntry,
   {
     backend = createBackend(),
     mode = 'regular',
-  }: { backend?: ReturnType<typeof createBackend>; mode?: TrainingMode } = {},
+    client = createTrpcTestWrapper(backend),
+  }: {
+    backend?: ReturnType<typeof createBackend>;
+    mode?: TrainingMode;
+    /** Pass one to several renders to share the cache between them. */
+    client?: ReturnType<typeof createTrpcTestWrapper>;
+  } = {},
 ) {
-  const { Wrapper, queryClient } = createTrpcTestWrapper(backend);
+  const { Wrapper, queryClient } = client;
   const wrapper = ({ children }: { children: ReactNode }) => (
     <Wrapper>
       <MemoryRouter initialEntries={[url]}>
@@ -164,6 +176,7 @@ function renderSession(
         session,
         path: location.pathname,
         search: location.search,
+        location,
         navigate: useNavigate(),
       };
     },
@@ -634,6 +647,96 @@ describe('useTrainingSession', () => {
       expect(result.current.path).toBe('/train/l1/c1');
     });
 
+    it('goes through all other cards again after Back to one that was put back', async () => {
+      const { result } = renderSession('/train/l1/review', {
+        backend: createBackend(['q1a', 'q1b', 'q2a']),
+      });
+      await waitForQuestion(result, 'q1a');
+      act(() => result.current.session.reviewAgain());
+      await waitForQuestion(result, 'q1b');
+
+      act(() => result.current.navigate(-1));
+      await waitForQuestion(result, 'q1a');
+      act(() => result.current.session.next());
+
+      await waitForQuestion(result, 'q1b');
+    });
+
+    it('sends a rating while the list is still refreshing', async () => {
+      const backend = createBackend(['q1a', 'q1b', 'q2a']);
+      const { result } = renderSession('/train/l1/review', { backend });
+      await waitForQuestion(result, 'q1a');
+      backend.questions.getAnnotatedQuestionsByLecture.mockReturnValue(
+        deferred<Question[]>().promise,
+      );
+
+      act(() => result.current.session.mastered());
+      await waitForQuestion(result, 'q1b');
+      act(() => result.current.session.mastered());
+
+      await waitFor(() =>
+        expect(backend.questions.updateQuestion).toHaveBeenCalledTimes(2),
+      );
+    });
+
+    it('waits for a rating that was given on another page', async () => {
+      const backend = createBackend(['q1a', 'q2a']);
+      const client = createTrpcTestWrapper(backend);
+      const first = renderSession('/train/l1/review', { backend, client });
+      await waitForQuestion(first.result, 'q1a');
+      const arrived = deferred<void>();
+      const save = backend.questions.updateQuestion.getMockImplementation()!;
+      backend.questions.updateQuestion.mockImplementation((input) =>
+        arrived.promise.then(() => save(input)),
+      );
+      act(() => first.result.current.session.mastered());
+      first.unmount();
+
+      const { result } = renderSession('/train/l1/review', { backend, client });
+      await act(() => new Promise((resolve) => setTimeout(resolve, 20)));
+      expect(result.current.session.status).toBe('loading');
+      arrived.resolve();
+
+      await waitForQuestion(result, 'q2a');
+      expect(result.current.session.questions).toHaveLength(1);
+    });
+
+    it('reports a rating that could not be saved', async () => {
+      const backend = createBackend(['q1a', 'q2a']);
+      backend.questions.updateQuestion.mockImplementationOnce(() => {
+        throw new Error('offline');
+      });
+      const { result } = renderSession('/train/l1/review', { backend });
+      await waitForQuestion(result, 'q1a');
+
+      act(() => result.current.session.mastered());
+
+      await waitFor(() => expect(result.current.session.saveFailed).toBe(true));
+      expect(result.current.session.annotatedCount).toBe(2);
+    });
+
+    it('shows a text that was corrected during the round', async () => {
+      const backend = createBackend(['q1a']);
+      const { result, queryClient } = renderSession('/train/l1/review', {
+        backend,
+      });
+      await waitForQuestion(result, 'q1a');
+
+      backend.questionsOf('c1')[0].answer = 'Corrected';
+      await act(() => queryClient.invalidateQueries());
+
+      await waitFor(() =>
+        expect(result.current.session.question?.answer).toBe('Corrected'),
+      );
+
+      // Also once the live list no longer holds the card.
+      act(() => result.current.session.toggleAnnotated());
+      await waitFor(() =>
+        expect(result.current.session.question?.isAnnotated).toBe(false),
+      );
+      expect(result.current.session.question?.answer).toBe('Corrected');
+    });
+
     it('starts a new round when training is opened again in the same tab', async () => {
       const { result } = renderSession('/train/l1', {
         backend: createBackend(['q1b']),
@@ -674,6 +777,17 @@ describe('useTrainingSession', () => {
       );
       const { result } = renderSession('/train/l1', { backend });
       await waitForQuestion(result, 'q1a');
+      // Unknown, which is not the same as nothing.
+      expect(result.current.session.annotatedCount).toBeUndefined();
+
+      // The Review offers a retry.
+      act(() => result.current.session.startReview());
+      expect(result.current.session.status).toBe('error');
+      backend.questions.getAnnotatedQuestionsByLecture.mockImplementation(() =>
+        backend.questionsOf('c2'),
+      );
+      act(() => result.current.session.retry());
+      await waitForQuestion(result, 'q2a');
     });
 
     it('waits for a flag written while the list was still loading', async () => {
@@ -710,6 +824,28 @@ describe('useTrainingSession', () => {
       );
     });
 
+    it('keeps the shuffled order of the remaining cards after a reload', async () => {
+      const backend = createBackend(['q1a', 'q1b', 'q2a']);
+      const options = { mode: 'randomized', backend } as const;
+      const before = renderSession('/train-random/l1/review?seed=10', options);
+      await waitForQuestion(before.result, 'q1a');
+      act(() => before.result.current.session.mastered());
+      await waitForQuestion(before.result, 'q2a');
+      await waitFor(() =>
+        expect(before.result.current.session.annotatedCount).toBe(2),
+      );
+      before.unmount();
+
+      // The browser keeps the history entry with its state.
+      const { result } = renderSession(before.result.current.location, options);
+
+      await waitForQuestion(result, 'q2a');
+      expect(result.current.session.questions.map((q) => q.id)).toEqual([
+        'q2a',
+        'q1b',
+      ]);
+    });
+
     it('is empty when nothing is flagged', async () => {
       const { result } = renderSession('/train/l1/review');
       await waitFor(() => expect(result.current.session.status).toBe('empty'));
@@ -718,15 +854,20 @@ describe('useTrainingSession', () => {
     it.each(['q1a', '__last__'])(
       'reports %s, which is not flagged, as not found',
       async (id) => {
-        const { result } = renderSession(`/train/l1/review/${id}`, {
+        const { result } = renderSession('/train/l1/c1/q1b', {
           backend: createBackend(['q2a']),
         });
+        await waitForQuestion(result, 'q1b');
+        act(() => result.current.navigate(`/train/l1/review/${id}`));
         await waitFor(() =>
           expect(result.current.session.status).toBe('not-found'),
         );
 
         act(() => result.current.session.goToCanonical());
         await waitForQuestion(result, 'q2a');
+        // The dead link is gone from the history.
+        act(() => result.current.navigate(-1));
+        expect(result.current.path).toBe('/train/l1/c1/q1b');
       },
     );
   });

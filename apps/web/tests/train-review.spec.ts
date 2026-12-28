@@ -127,6 +127,12 @@ test('the review collects the flagged cards until they are known', async ({
   await review.click();
   await expect(page.getByText('Answer q4')).toBeHidden();
 
+  // Keyboard focus follows from the review into the chapters.
+  await review.click();
+  await page.keyboard.press('ArrowRight');
+  await expect(chapters.nth(0)).toBeFocused();
+  await review.click();
+
   await page.getByRole('button', { name: 'Chapter 3: Text q4' }).click();
   await expect(page).toHaveURL(new RegExp(`/train/${lectureId}/c3/q4$`));
   await review.click();

@@ -104,6 +104,7 @@
     "gotIt": "Verstanden",
     "mastered": "Sitzt",
     "masteredHint": "Sitzt: Karte kommt nicht mehr unter „Wiederholen“",
+    "saveFailed": "Die Markierung einer Karte konnte nicht gespeichert werden.",
     "loadFailed": "Die Trainingsinhalte konnten nicht geladen werden.",
     "chapterNotFound": "Dieses Kapitel gibt es in diesem Fach nicht.",
     "questionNotFound": "Diese Frage gibt es in diesem Kapitel nicht.",

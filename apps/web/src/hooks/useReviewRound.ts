@@ -1,4 +1,4 @@
-import { startTransition, useCallback, useMemo, useState } from 'react';
+import { useMemo, useState } from 'react';
 
 import type { Question } from '@athena/api';
 import { seededRandom, shuffle } from '@athena/domain/training';
@@ -9,6 +9,10 @@ interface ReviewRoundParams {
   lectureId: string;
   /** Shuffles the round; without it the Questions keep the Lecture's order. */
   seed: number | undefined;
+  /** Identifies the round; another id starts a new one. */
+  roundId: string;
+  /** Question ids in the order they come up; without it, as snapshotted. */
+  queue: string[] | undefined;
   /** Whether the learner is in the Review; only then a round starts. */
   isActive: boolean;
   /** Whether a flag is being written, so the Annotated list may be outdated. */
@@ -17,12 +21,13 @@ interface ReviewRoundParams {
 
 /**
  * The Annotated Questions of a Lecture and one round through them. A round is
- * a snapshot: un-flagging a card must not pull it away under the learner. It
- * lasts until `restart`, another Lecture or another seed.
+ * a snapshot: un-flagging a card must not pull it away under the learner.
  */
 export function useReviewRound({
   lectureId,
   seed,
+  roundId,
+  queue,
   isActive,
   isSaving,
 }: ReviewRoundParams) {
@@ -32,79 +37,61 @@ export function useReviewRound({
   );
   const annotated = annotatedQuery.data;
 
-  const [restarts, setRestarts] = useState(0);
   const [round, setRound] = useState<{
     key: string;
     questions: Question[];
-    firstId: string | undefined;
-    requeues: number;
   } | null>(null);
-  const key = `${lectureId}/${seed}/${restarts}`;
-  const questions = round?.key === key ? round.questions : undefined;
+  const key = `${lectureId}/${seed}/${roundId}`;
+  const snapshot = round?.key === key ? round.questions : undefined;
 
-  // A cached list may still hold the cards of the last round.
+  // A cached list may still hold the cards of the last round. Not `isFetching`:
+  // that is also false for a refetch that waits for the network.
   const isCurrent =
-    !isSaving && annotatedQuery.isSuccess && !annotatedQuery.isFetching;
+    !isSaving &&
+    annotatedQuery.isSuccess &&
+    annotatedQuery.fetchStatus === 'idle';
 
   // Set during render, like the Chapter order.
-  if (isActive && !questions && isCurrent) {
-    const ordered =
-      seed === undefined
-        ? annotatedQuery.data
-        : shuffle(annotatedQuery.data, seededRandom(seed));
+  if (isActive && !snapshot && isCurrent) {
     setRound({
       key,
-      questions: ordered,
-      firstId: ordered[0]?.id,
-      requeues: 0,
+      questions:
+        seed === undefined
+          ? annotatedQuery.data
+          : shuffle(annotatedQuery.data, seededRandom(seed)),
     });
   }
 
-  const restart = useCallback(() => setRestarts((n) => n + 1), []);
-
-  /** Moves a card to the end of the round, so it comes up once more. */
-  const requeue = (id: string) =>
-    // A transition like the navigation to the next card, so both show at once.
-    startTransition(() =>
-      setRound(
-        (current) =>
-          current && {
-            ...current,
-            questions: [
-              ...current.questions.filter((q) => q.id !== id),
-              ...current.questions.filter((q) => q.id === id),
-            ],
-            requeues: current.requeues + 1,
-          },
-      ),
-    );
-
-  const annotatedIds = useMemo(
-    () => new Set(annotated?.map((q) => q.id)),
+  // Take over corrected texts; un-flagging a card must not bring the old back.
+  const current = useMemo(
+    () => new Map(annotated?.map((q) => [q.id, q])),
     [annotated],
   );
+  if (snapshot?.some((q) => (current.get(q.id) ?? q) !== q)) {
+    setRound({ key, questions: snapshot.map((q) => current.get(q.id) ?? q) });
+  }
+
   const annotatedChapterIds = useMemo(
     () => new Set(annotated?.map((q) => q.chapterId)),
     [annotated],
   );
+
+  /** The round's Questions with their current flag, in their current order. */
+  const questions = useMemo(() => {
+    // After a reload the round may differ from the queue: new cards go last.
+    const rank = new Map(queue?.map((id, index) => [id, index]));
+    const rankOf = (q: Question) => rank.get(q.id) ?? rank.size;
+    return snapshot
+      ?.map((q) => ({ ...q, isAnnotated: current.has(q.id) }))
+      .sort((a, b) => rankOf(a) - rankOf(b));
+  }, [snapshot, current, queue]);
 
   return {
     annotatedQuery,
     /** Whether the Annotated list is known to be up to date. */
     isCurrent,
     annotatedChapterIds,
-    /** How many Questions are flagged right now; not the size of the round. */
-    annotatedCount: annotated?.length,
-    /** The round's Questions with their current flag, once it has started. */
-    questions: questions?.map((q) => ({
-      ...q,
-      isAnnotated: annotatedIds.has(q.id),
-    })),
-    /** Where the round started, also once that card was put back. */
-    firstId: round?.firstId,
-    /** Changes with every round and every card that was put back. */
-    cardKey: `${key}/${round?.requeues}`,
-    restart,
-    requeue,
+    /** Undefined until the round has started. */
+    questions,
   };
 }

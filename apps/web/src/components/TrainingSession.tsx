@@ -34,6 +34,7 @@ import { ProgressBar } from './ProgressBar';
 import { ReviewEntry } from './ReviewEntry';
 import { ShuffleToggle } from './ShuffleToggle';
 import { SpeechPlayButton } from './SpeechPlayButton';
+import { Toast } from './Toast';
 import { Button } from './buttons/Button';
 
 export type { TrainingMode };
@@ -66,6 +67,7 @@ const TrainingSessionContent = ({
   const flipTimersRef = useRef<number[]>([]);
   const searchInputRef = useRef<HTMLInputElement>(null);
   const chapterButtonsRef = useRef<Map<number, HTMLButtonElement>>(new Map());
+  const reviewButtonRef = useRef<HTMLButtonElement>(null);
 
   const clearFlipTimers = useCallback(() => {
     flipTimersRef.current.forEach((id) => window.clearTimeout(id));
@@ -99,6 +101,8 @@ const TrainingSessionContent = ({
     previous: handlePrevQuestion,
     progress,
     firstQuestionText,
+    cardKey,
+    isReview,
   } = session;
 
   const filteredChapters = useMemo(
@@ -118,7 +122,9 @@ const TrainingSessionContent = ({
   }, [isSearchOpen]);
 
   useEffect(() => {
-    const button = chapterButtonsRef.current.get(selectedChapterIndex);
+    const button = isReview
+      ? reviewButtonRef.current
+      : chapterButtonsRef.current.get(selectedChapterIndex);
     if (!button) return;
     button.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
     // Selecting a chapter leaves DOM focus on its sidebar button. Keyboard
@@ -126,19 +132,19 @@ const TrainingSessionContent = ({
     // listener) without moving focus, so the previously-selected button would
     // keep its :focus-visible outline — a stray border on the wrong chapter.
     // When a chapter button still holds focus, move it to the active chapter so
-    // the outline tracks the highlight. Focus is only touched when a chapter
-    // button has it, never stealing it from the card or its nav controls.
+    // the outline tracks the highlight. The Review counts as a chapter here.
+    // Focus is only touched when a chapter button has it, never stealing it from the card or its nav controls.
     const active = document.activeElement;
     const focusOnChapterButton =
       active instanceof HTMLButtonElement &&
       active !== button &&
-      [...chapterButtonsRef.current.values()].includes(active);
+      [reviewButtonRef.current, ...chapterButtonsRef.current.values()].includes(
+        active,
+      );
     if (focusOnChapterButton) {
       button.focus({ preventScroll: true });
     }
-  }, [selectedChapterIndex]);
-
-  const { cardKey, isReview } = session;
+  }, [selectedChapterIndex, isReview]);
 
   // Reset the flip state whenever the active card changes. Sidebar clicks,
   // arrow navigation and the __last__ replace-redirect can all switch questions
@@ -267,8 +273,9 @@ const TrainingSessionContent = ({
               searchInputRef={searchInputRef}
               chapterButtonsRef={chapterButtonsRef}
               pinnedEntry={
-                (isReview || session.annotatedCount > 0) && (
+                (isReview || session.annotatedCount !== 0) && (
                   <ReviewEntry
+                    ref={reviewButtonRef}
                     count={session.annotatedCount}
                     isActive={isReview}
                     onSelect={session.startReview}
@@ -454,6 +461,13 @@ const TrainingSessionContent = ({
           </div>
         )}
       </main>
+
+      <Toast
+        variant="error"
+        message={t('lectureTrain.saveFailed')}
+        visible={session.saveFailed}
+        onDismiss={session.dismissSaveFailed}
+      />
     </div>
   );
 };

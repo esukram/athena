@@ -104,6 +104,7 @@
     "gotIt": "Got it",
     "mastered": "Mastered",
     "masteredHint": "Mastered: the card leaves the review",
+    "saveFailed": "The mark of a card could not be saved.",
     "loadFailed": "The training content couldn't be loaded.",
     "chapterNotFound": "This chapter doesn't exist in this lecture.",
     "questionNotFound": "This question doesn't exist in this chapter.",
