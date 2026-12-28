@@ -90,6 +90,8 @@ Athena follows [Semantic Versioning 2.0.0](https://semver.org/). Version numbers
 
 We use our commit messages to help determine version increments during the release process.
 
+The git tag of a release (e.g., `v1.2.3`) is the only source of the version. Every `package.json` in this repository stays at `0.0.0`; do not update it for a release.
+
 ## 📜 Git Commit Guidelines
 
 We follow the **Conventional Commits** specification. Your commit messages should be structured as follows:
