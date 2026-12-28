@@ -229,6 +229,14 @@ test('leads through a chapter: discover, read, recall', async ({ page }) => {
   await page.keyboard.press('Escape');
   await expect(path).toBeHidden();
 
+  // Arrow keys with a modifier belong to the browser (Alt+Left is "back").
+  const historyLength = () => page.evaluate(() => window.history.length);
+  const lengthBefore = await historyLength();
+  for (const modifier of ['Alt', 'Control', 'Meta', 'Shift']) {
+    await page.keyboard.press(`${modifier}+ArrowLeft`);
+    await page.keyboard.press(`${modifier}+ArrowRight`);
+  }
+  expect(await historyLength()).toBe(lengthBefore);
   await page.keyboard.press('ArrowLeft');
   await expect(page).toHaveURL(new RegExp(`#/explore/${lectureId}/c1$`));
 });

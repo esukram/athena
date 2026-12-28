@@ -22,6 +22,7 @@ import {
   type TrainingLocationState,
   useTrainingSession,
 } from '../hooks/useTrainingSession';
+import { hasModifierKey } from '../utils/hasModifierKey';
 import { highlightText } from '../utils/highlightText';
 import { trpc } from '../utils/trpc';
 import { Accordion } from './Accordion';
@@ -200,10 +201,7 @@ const TrainingSessionContent = ({
         return;
       }
 
-      // Arrow keys with a modifier are browser shortcuts (Alt+Left is "back").
-      if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) {
-        return;
-      }
+      if (hasModifierKey(event)) return;
 
       if (event.key === 'ArrowRight' && !isLastQuestion) {
         handleNextQuestion();
