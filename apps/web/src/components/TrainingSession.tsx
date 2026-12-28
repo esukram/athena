@@ -136,17 +136,23 @@ const TrainingSessionContent = ({
     }
   }, []);
 
+  const getActiveSidebarEntry = useCallback(
+    () =>
+      isReview
+        ? reviewButtonRef.current
+        : chapterButtonsRef.current.get(selectedChapterIndex),
+    [isReview, selectedChapterIndex],
+  );
+
   useEffect(() => {
-    const button = isReview
-      ? reviewButtonRef.current
-      : chapterButtonsRef.current.get(selectedChapterIndex);
+    const button = getActiveSidebarEntry();
     if (!button) return;
     button.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
     // The browser's back and forward change the active chapter without moving
     // the focus, so the outline would stay on the previous entry. An entry that
     // was just selected with the keyboard is the active one and keeps the focus.
     if (document.activeElement !== button) moveFocusFromSidebarToPane();
-  }, [selectedChapterIndex, isReview, moveFocusFromSidebarToPane]);
+  }, [getActiveSidebarEntry, moveFocusFromSidebarToPane]);
 
   // Reset the flip state whenever the active card changes. Sidebar clicks,
   // arrow navigation and the __last__ replace-redirect can all switch questions
@@ -244,6 +250,17 @@ const TrainingSessionContent = ({
     releaseFocus(event);
   };
 
+  // From the pane, Shift+Tab leads back to the active entry. The browser would
+  // go to the last one, which can be far away in a long list.
+  const handlePaneKeyDown = (event: React.KeyboardEvent) => {
+    if (event.key !== 'Tab' || !event.shiftKey) return;
+    if (event.target !== event.currentTarget) return;
+    const entry = getActiveSidebarEntry();
+    if (!entry) return;
+    event.preventDefault();
+    entry.focus();
+  };
+
   if (session.status === 'loading' && sortedChapters.length === 0) {
     return <LoadingState />;
   }
@@ -318,7 +335,12 @@ const TrainingSessionContent = ({
               }
             />
 
-            <div ref={paneRef} tabIndex={-1} className="min-w-0 outline-none">
+            <div
+              ref={paneRef}
+              tabIndex={-1}
+              onKeyDown={handlePaneKeyDown}
+              className="min-w-0 outline-none"
+            >
               {notice ??
                 (() => {
                   const question = session.question;
