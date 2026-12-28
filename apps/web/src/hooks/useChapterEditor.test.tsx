@@ -444,6 +444,42 @@ describe('useChapterEditor', () => {
       ]);
     });
 
+    it('deletes the only Question with content on save', async () => {
+      const { edit, result, backend } = renderEditor();
+      act(() => result.current.openExisting({ ...existingChapter, id: 'c2' }));
+      await waitFor(() => expect(result.current.edit).not.toBeNull());
+
+      act(() => void edit().addQuestion());
+      act(() => edit().deleteQuestion(edit().draft.questions[0].key));
+      expect(edit().canSave).toBe(true);
+      await act(() => edit().save());
+
+      expect(result.current.edit).toBeNull();
+      expect(backend.questions.deleteQuestion).toHaveBeenCalledWith({
+        id: 'q3',
+      });
+    });
+
+    it('deletes nothing when another write of the save fails', async () => {
+      const { edit, result, backend } = renderEditor();
+      act(() => result.current.openExisting(existingChapter));
+      await waitFor(() => expect(result.current.edit).not.toBeNull());
+      backend.questions.updateQuestion.mockImplementationOnce(() => {
+        throw new Error('offline');
+      });
+
+      const [first, second] = edit().draft.questions;
+      act(() => edit().deleteQuestion(first.key));
+      act(() => edit().updateQuestion(second.key, { answer: 'New' }));
+      await act(() => edit().save());
+      expect(edit().saveFailed).toBe(true);
+      expect(backend.questions.deleteQuestion).not.toHaveBeenCalled();
+
+      await act(() => edit().save());
+      expect(result.current.edit).toBeNull();
+      expect(backend.questions.deleteQuestion).toHaveBeenCalledTimes(1);
+    });
+
     it('stays open when a delete fails, and save retries it', async () => {
       const { edit, result, backend } = renderEditor();
       act(() => result.current.openExisting(existingChapter));

@@ -28,6 +28,8 @@ interface EditorView {
   draft: ChapterDraft;
   /** The draft as last loaded or auto-saved; `isDirty` compares against it. */
   baseline: ChapterDraft;
+  /** Persisted Questions are missing from the draft; `save` deletes them. */
+  hasRemoved: boolean;
   isSaving: boolean;
   saveFailed: boolean;
 }
@@ -53,7 +55,11 @@ const blankQuestion = (order: number, question = ''): DraftQuestion => ({
 
 const hasContent = (q: DraftQuestion) => q.question.trim() !== '';
 
-const isDirty = ({ draft, baseline }: EditorView) =>
+const canSave = ({ draft, hasRemoved }: EditorView) =>
+  hasRemoved || draft.questions.some(hasContent);
+
+const isDirty = ({ draft, baseline, hasRemoved }: EditorView) =>
+  hasRemoved ||
   draft.tag !== baseline.tag ||
   draft.questions.length !== baseline.questions.length ||
   draft.questions.some(
@@ -78,9 +84,16 @@ const newSession = (
 const freshView = (draft: ChapterDraft): EditorView => ({
   draft,
   baseline: draft,
+  hasRemoved: false,
   isSaving: false,
   saveFailed: false,
 });
+
+/** Keys of the persisted Questions that are no longer in the draft. */
+const removedKeys = (s: Session, draft: ChapterDraft) =>
+  [...s.persisted.keys()].filter(
+    (key) => !draft.questions.some((q) => q.key === key),
+  );
 
 /**
  * The Chapter editing lifecycle: opening a new or existing Chapter, the
@@ -107,8 +120,8 @@ export function useChapterEditor({
 
   // A closed (or replaced) session keeps writing, but no longer renders.
   const commit = (s: Session, next: EditorView) => {
-    s.view = next;
-    if (sessionRef.current === s) setView(next);
+    s.view = { ...next, hasRemoved: removedKeys(s, next.draft).length > 0 };
+    if (sessionRef.current === s) setView(s.view);
   };
 
   const begin = (s: Session) => {
@@ -143,10 +156,10 @@ export function useChapterEditor({
   /**
    * Writes the current draft: creates the Chapter if needed, then the Tag and
    * every new or changed Question with content. Only `deleteRemoved` also
-   * deletes the persisted Questions that are no longer in the draft. Returns
-   * the draft it wrote, or null when nothing needed writing. Throws if any
-   * write failed; the ones that succeeded are remembered, so the next write
-   * only retries the rest.
+   * deletes the persisted Questions that are no longer in the draft, once
+   * everything else is written. Returns the draft it wrote, or null when
+   * nothing needed writing. Throws if any write failed; the ones that
+   * succeeded are remembered, so the next write only retries the rest.
    */
   const write = async (
     s: Session,
@@ -155,7 +168,8 @@ export function useChapterEditor({
     if (!s.view) return null;
     const { draft } = s.view;
     const questions = draft.questions.filter(hasContent);
-    if (questions.length === 0) return null;
+    const removed = deleteRemoved ? removedKeys(s, draft) : [];
+    if (questions.length === 0 && removed.length === 0) return null;
 
     let created = false;
     if (s.chapterId === null) {
@@ -206,23 +220,23 @@ export function useChapterEditor({
       }
     }
 
-    if (deleteRemoved) {
-      for (const [key, { id }] of s.persisted) {
-        if (draft.questions.some((q) => q.key === key)) continue;
-        writes.push(
-          utils.client.questions.deleteQuestion
-            .mutate({ id })
-            .then(() => s.persisted.delete(key)),
-        );
-      }
-    }
-
     // Settle every write before the next job starts, even if one fails.
-    const results = await Promise.allSettled(writes);
-    if (created || writes.length > 0) void refresh(chapterId);
+    let results = await Promise.allSettled(writes);
+    // A delete cannot be undone: a save that fails must not have done it.
+    if (results.every((r) => r.status === 'fulfilled')) {
+      results = await Promise.allSettled(
+        removed.map(async (key) => {
+          const { id } = s.persisted.get(key)!;
+          await utils.client.questions.deleteQuestion.mutate({ id });
+          s.persisted.delete(key);
+        }),
+      );
+    }
+    const hasWritten = created || writes.length > 0 || removed.length > 0;
+    if (hasWritten) void refresh(chapterId);
     const failed = results.find((r) => r.status === 'rejected');
     if (failed) throw failed.reason;
-    return created || writes.length > 0 ? draft : null;
+    return hasWritten ? draft : null;
   };
 
   const openNew = (order: number, firstQuestion: string) =>
@@ -307,20 +321,7 @@ export function useChapterEditor({
     enqueue(() => write(s, { deleteRemoved: false })).then(
       (written) => {
         if (!written || !s.view) return;
-        // Removed Questions are still on the server: keep them in the baseline
-        // so that the draft stays dirty until they are deleted.
-        const removed = s.view.baseline.questions.filter(
-          (b) =>
-            s.persisted.has(b.key) &&
-            !written.questions.some((q) => q.key === b.key),
-        );
-        commit(s, {
-          ...s.view,
-          baseline: {
-            ...written,
-            questions: [...written.questions, ...removed],
-          },
-        });
+        commit(s, { ...s.view, baseline: written });
         if (sessionRef.current === s) onAutoSaved?.();
       },
       // ponytail: a failed auto-save stays silent, as before; the next save
@@ -340,8 +341,7 @@ export function useChapterEditor({
   /** Writes the draft after any pending writes, then closes; stays open on failure. */
   const save = async () => {
     const s = sessionRef.current;
-    if (!s?.view || s.view.isSaving || !s.view.draft.questions.some(hasContent))
-      return;
+    if (!s?.view || s.view.isSaving || !canSave(s.view)) return;
     commit(s, { ...s.view, isSaving: true, saveFailed: false });
     try {
       await enqueue(() => write(s, { deleteRemoved: true }));
@@ -358,7 +358,7 @@ export function useChapterEditor({
     edit: view && {
       draft: view.draft,
       isDirty: isDirty(view),
-      canSave: view.draft.questions.some(hasContent),
+      canSave: canSave(view),
       isSaving: view.isSaving,
       saveFailed: view.saveFailed,
       setTag,
