@@ -4,6 +4,8 @@ import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
 
 import { type FormEvent, useState } from 'react';
 
+import { useIsMutating } from '@tanstack/react-query';
+
 import type { Question } from '@athena/api';
 import {
   type DraftView,
@@ -222,6 +224,9 @@ const LessonForm = ({
   });
   const mutations = [save, remove, requestDraft, discardDraft];
   const isBusy = mutations.some((mutation) => mutation.isPending);
+  // Saving ends with leaving the page, which can take seconds if a refetch
+  // fails. What is typed until then, in either form, would be lost.
+  const isLocked = useIsMutating() > 0;
 
   const handleSubmit = (event: FormEvent) => {
     event.preventDefault();
@@ -235,7 +240,7 @@ const LessonForm = ({
   return (
     <div className="min-h-screen bg-background">
       <AppHeader back={{ to: chapterUrl, label: t('lessonEdit.back') }} />
-      <main className="container mx-auto px-4 py-8 md:py-10">
+      <main inert={isLocked} className="container mx-auto px-4 py-8 md:py-10">
         <h1 className="text-3xl md:text-4xl">{t('lessonEdit.title')}</h1>
         {isReview && toReview.length > 0 && (
           <p className="mt-2 text-sm font-semibold text-accent-soft-ink">
