@@ -440,6 +440,22 @@ describe('useTrainingSession', () => {
       await waitForQuestion(result, 'q1b');
     });
 
+    it('skips a Chapter without Questions in both directions', async () => {
+      const { result } = renderSession('/train/l3/c8');
+      await waitForQuestion(result, 'q8a');
+      // One Question in c6, none in c7: the counts have arrived.
+      await waitFor(() =>
+        expect(result.current.session.progress.position).toBe(2),
+      );
+
+      act(() => result.current.session.previous());
+      await waitFor(() => expect(result.current.path).toBe('/train/l3/c6/q6a'));
+      await waitForQuestion(result, 'q6a');
+
+      act(() => result.current.session.gotIt());
+      expect(result.current.path).toBe('/train/l3/c8');
+    });
+
     it('selects a Chapter at its start', async () => {
       const { result } = renderSession('/train/l1/c1/q1b');
       await waitForQuestion(result, 'q1b');
@@ -1037,7 +1053,7 @@ describe('useTrainingSession', () => {
       expect(result.current.session.chapters).toEqual([]);
     });
 
-    it('steps over an empty Chapter in both directions', async () => {
+    it('leads out of an empty Chapter in both directions', async () => {
       const { result } = renderSession('/train/l3/c7');
       await waitFor(() => expect(result.current.session.status).toBe('empty'));
 
@@ -1138,10 +1154,7 @@ describe('useTrainingSession', () => {
     });
 
     it('lands on the Chapter-only URL when that Chapter is empty', async () => {
-      const { result } = renderSession('/train/l3/c8/q8a');
-      await waitForQuestion(result, 'q8a');
-
-      act(() => result.current.session.previous());
+      const { result } = renderSession('/train/l3/c7/__last__');
 
       await waitFor(() => expect(result.current.path).toBe('/train/l3/c7'));
       expect(result.current.session.status).toBe('empty');

@@ -11,7 +11,8 @@ test.describe('Lecture Train', () => {
 
     const chapters = [
       { id: 'c1', lectureId, order: 0 },
-      { id: 'c2', lectureId, order: 1 },
+      { id: 'empty', lectureId, order: 1 },
+      { id: 'c2', lectureId, order: 2 },
     ];
 
     const firstQuestions = {
@@ -80,7 +81,7 @@ test.describe('Lecture Train', () => {
       '**/api/trpc/questions.getQuestionCountsPerChapter*',
       async (route) => {
         await route.fulfill({
-          json: { result: { data: { c1: 2, c2: 2 } } },
+          json: { result: { data: { c1: 2, empty: 0, c2: 2 } } },
         });
       },
     );
@@ -140,7 +141,8 @@ test.describe('Lecture Train', () => {
     // A new card always starts on its question side.
     await expect(page.getByRole('button', { name: 'Flip card' })).toBeVisible();
 
-    // Next from the last Question crosses into Chapter 2 at its start...
+    // Next from the last Question skips the empty Chapter and crosses into
+    // Chapter 2 at its start...
     await page.getByRole('button', { name: 'Next' }).click();
     await expect(page).toHaveURL(new RegExp(`/train/${lectureId}/c2$`));
     await expect(page.getByText('Q1 Chapter 2', { exact: true })).toBeVisible();
@@ -182,6 +184,14 @@ test.describe('Lecture Train', () => {
       ),
     ).toEqual([false, false, false, false, true]);
     await expect(page.getByText('A1')).toBeVisible();
+
+    // An empty Chapter that was opened directly has a button to go on.
+    await page.goto(`/#/train/${lectureId}/empty`);
+    await expect(
+      page.getByText('This chapter has no content yet.'),
+    ).toBeVisible();
+    await page.getByRole('button', { name: 'Next' }).click();
+    await expect(page).toHaveURL(new RegExp(`/train/${lectureId}/c2$`));
   });
 
   test('edit button should not be visible in training mode', async ({

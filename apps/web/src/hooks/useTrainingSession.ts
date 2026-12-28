@@ -207,16 +207,20 @@ export function useTrainingSession({
     ? chapters.find((c) => c.id === question?.chapterId)
     : routeChapter;
 
-  // No Question follows; Chapters without any do not count. As long as the
-  // counts are unknown, a later Chapter may have some.
   const questionCounts = questionCountsPerChapterQuery.data;
   const afterTraining = isReview && locationState?.afterTraining === true;
-  const isFinalQuestion =
-    questionIndex === questions.length - 1 &&
-    (afterTraining ||
-      chapters
-        .slice(chapterIndex + 1)
-        .every((c) => questionCounts?.[c.id] === 0));
+  // The Review sits at -1, right before the first Chapter.
+  const cursor = {
+    selectedChapterIndex: chapterIndex,
+    selectedQuestionIndex: Math.max(questionIndex, 0),
+    currentChapterQuestionCount: questions.length,
+    // No Chapter follows the last card of a Review after the training.
+    chapterQuestionCounts:
+      afterTraining && questions.length > 0
+        ? []
+        : chapters.map((c) => questionCounts?.[c.id]),
+  };
+  const isFinalQuestion = computeIsLastQuestion(cursor);
 
   let status: TrainingSessionStatus;
   let notFound: 'chapter' | 'question' | undefined;
@@ -269,20 +273,12 @@ export function useTrainingSession({
   // Next/previous only move from a settled position: while loading (which
   // includes resolving the placeholder) a second press is ignored.
   const canStep = status === 'ready' || status === 'empty';
-  // The Review sits at -1, right before the first Chapter.
-  const cursor = {
-    selectedChapterIndex: chapterIndex,
-    selectedQuestionIndex: Math.max(questionIndex, 0),
-    currentChapterQuestionCount: questions.length,
-    // No Chapter follows the last card of a Review after the training.
-    chapterCount: afterTraining && questions.length > 0 ? 0 : chapters.length,
-  };
   // From the finished state, previous leads back to the card.
   const isFirst =
     status === 'finished'
       ? !question
       : !canStep || computeIsFirstQuestion(cursor);
-  const isLast = !canStep || computeIsLastQuestion(cursor);
+  const isLast = !canStep || isFinalQuestion;
 
   // React Router keys the first history entry 'default', but a replace gives
   // it a fresh key. The session's own replaces carry the marker forward, so
