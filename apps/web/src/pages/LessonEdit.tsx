@@ -226,7 +226,8 @@ const LessonForm = ({
   const isBusy = mutations.some((mutation) => mutation.isPending);
   // Saving ends with leaving the page, which can take seconds if a refetch
   // fails. What is typed until then, in either form, would be lost.
-  const isLocked = useIsMutating() > 0;
+  // Only Explorer's own mutations: reading aloud is one, too, and can take long.
+  const isLocked = useIsMutating({ mutationKey: [['explorer']] }) > 0;
 
   const handleSubmit = (event: FormEvent) => {
     event.preventDefault();
