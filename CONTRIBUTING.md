@@ -96,6 +96,8 @@ A pushed `v*` tag publishes the Docker image to GHCR. Only tag a commit that is
 on `main`: the deploy workflow waits for the CI run of that commit on `main` and
 stops if there is none or if it fails. It also runs the smoke test before it
 pushes the image. If CI was fixed by a re-run, re-run the deploy workflow too.
+GitHub runs the `deploy.yml` of the tagged commit, so a tag on a commit without
+these checks skips them.
 
 ## 📜 Git Commit Guidelines
 

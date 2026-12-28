@@ -38,13 +38,20 @@ jobs:
 
       - name: Wait for CI to pass on main
         run: |
-          run_id=$(gh run list --workflow ci.yml --branch main --event push \
-            --commit "$GITHUB_SHA" --limit 1 --json databaseId --jq '.[0].databaseId // empty')
-          if [ -z "$run_id" ]; then
-            echo "::error::No CI run on main for $GITHUB_SHA."
-            exit 1
-          fi
-          gh run watch "$run_id" --exit-status --compact --interval 15
+          # Keep polling when the run is not listed yet or a request fails.
+          for _ in $(seq 70); do
+            run=$(gh run list --workflow ci.yml --branch main --event push \
+              --commit "$GITHUB_SHA" --limit 1 --json status,conclusion,url \
+              --jq '.[] | "\(.status) \(.conclusion) \(.url)"') || true
+            echo "CI run: ${run:-not found}"
+            case $run in
+              'completed success '*) exit 0 ;;
+              completed*) echo "::error::CI did not pass: $run"; exit 1 ;;
+            esac
+            sleep 15
+          done
+          echo "::error::No finished CI run on main for $GITHUB_SHA."
+          exit 1
 
   build-and-push:
     needs: require-ci
