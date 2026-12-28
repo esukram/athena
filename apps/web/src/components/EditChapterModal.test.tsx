@@ -7,10 +7,11 @@ import {
   screen,
   waitFor,
 } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 
 import type { Question } from '@athena/api';
 
-import { useChapterEditor } from '../hooks/useChapterEditor';
+import { type ChapterEdit, useChapterEditor } from '../hooks/useChapterEditor';
 import { createTrpcTestWrapper, deferred } from '../test/trpcTestLink';
 import { EditChapterModal } from './EditChapterModal';
 
@@ -68,5 +69,44 @@ describe('EditChapterModal', () => {
 
     expect(screen.getByDisplayValue('What is 2 + 2?')).toBe(input);
     expect(input).toHaveFocus();
+  });
+
+  it('expands and deletes a question with the keyboard', async () => {
+    const user = userEvent.setup();
+    const question = { answer: '', order: 0 };
+    const edit: ChapterEdit = {
+      draft: {
+        tag: '',
+        questions: [
+          { ...question, key: 'a', question: 'First' },
+          { ...question, key: 'b', question: 'Second' },
+        ],
+      },
+      isDirty: false,
+      canSave: true,
+      isSaving: false,
+      saveFailed: false,
+      setTag: vi.fn(),
+      updateQuestion: vi.fn(),
+      addQuestion: vi.fn(),
+      deleteQuestion: vi.fn(),
+      save: vi.fn(),
+      close: vi.fn(),
+    };
+    render(<EditChapterModal edit={edit} />);
+
+    const expand = screen.getByRole('button', { name: /Second/ });
+    expect(expand.nextElementSibling).toHaveAccessibleName(
+      'editChapterModal.deleteQuestion',
+    );
+    expand.focus();
+    await user.keyboard('{Enter}');
+    expect(screen.getByDisplayValue('Second')).toBeInTheDocument();
+
+    await user.tab();
+    await user.keyboard('{Enter}');
+    expect(edit.deleteQuestion).toHaveBeenCalledExactlyOnceWith('b');
+    // Deleting must not toggle the question as well.
+    expect(screen.getByDisplayValue('Second')).toBeInTheDocument();
   });
 });
