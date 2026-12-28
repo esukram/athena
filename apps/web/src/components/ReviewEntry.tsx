@@ -1,13 +1,13 @@
 import { useTranslation } from 'react-i18next';
 
-import type { Ref } from 'react';
+import type { MouseEventHandler, Ref } from 'react';
 
 interface ReviewEntryProps {
   ref?: Ref<HTMLButtonElement>;
   /** How many Questions are flagged right now; undefined if unknown. */
   count: number | undefined;
   isActive: boolean;
-  onSelect: () => void;
+  onSelect: MouseEventHandler;
 }
 
 /** The Review as the first entry of the training sidebar. */

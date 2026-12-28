@@ -40,7 +40,10 @@ describe('ChapterSidebar', () => {
   it('calls onSelect when a chapter is clicked', () => {
     render(<ChapterSidebar {...defaultProps} />);
     fireEvent.click(screen.getByText('2. Chapter 2'));
-    expect(defaultProps.onSelect).toHaveBeenCalledWith(mockChapters[1]);
+    expect(defaultProps.onSelect).toHaveBeenCalledWith(
+      mockChapters[1],
+      expect.anything(),
+    );
   });
 
   it('calls onSearchToggle when search button is clicked', () => {
