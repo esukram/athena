@@ -3,6 +3,7 @@
  * walks questions inside a chapter and then crosses chapter boundaries: moving
  * forward past a chapter's last question lands on the next chapter's first
  * question; moving back before the first lands on the previous chapter's last.
+ * Chapters without questions are skipped.
  */
 export type TrainingStep =
   | { kind: 'question'; chapterIndex: number; questionIndex: number }
@@ -14,10 +15,14 @@ export interface TrainingCursor {
   selectedChapterIndex: number;
   selectedQuestionIndex: number;
   currentChapterQuestionCount: number;
-  chapterCount: number;
+  /**
+   * Questions per chapter in session order. `undefined` is not known (yet):
+   * such a chapter may have questions, so it is not skipped.
+   */
+  chapterQuestionCounts: readonly (number | undefined)[];
 }
 
-/** The step forward, or `null` at the very last question of the last chapter. */
+/** The step forward, or `null` if no question follows. */
 export function nextTrainingStep(cursor: TrainingCursor): TrainingStep {
   if (cursor.selectedQuestionIndex < cursor.currentChapterQuestionCount - 1) {
     return {
@@ -26,16 +31,19 @@ export function nextTrainingStep(cursor: TrainingCursor): TrainingStep {
       questionIndex: cursor.selectedQuestionIndex + 1,
     };
   }
-  if (cursor.selectedChapterIndex < cursor.chapterCount - 1) {
-    return {
-      kind: 'chapter-start',
-      chapterIndex: cursor.selectedChapterIndex + 1,
-    };
+  for (
+    let chapterIndex = cursor.selectedChapterIndex + 1;
+    chapterIndex < cursor.chapterQuestionCounts.length;
+    chapterIndex++
+  ) {
+    if (cursor.chapterQuestionCounts[chapterIndex] !== 0) {
+      return { kind: 'chapter-start', chapterIndex };
+    }
   }
   return null;
 }
 
-/** The step back, or `null` at the very first question of the first chapter. */
+/** The step back, or `null` if no question precedes. */
 export function prevTrainingStep(cursor: TrainingCursor): TrainingStep {
   if (cursor.selectedQuestionIndex > 0) {
     return {
@@ -44,11 +52,14 @@ export function prevTrainingStep(cursor: TrainingCursor): TrainingStep {
       questionIndex: cursor.selectedQuestionIndex - 1,
     };
   }
-  if (cursor.selectedChapterIndex > 0) {
-    return {
-      kind: 'chapter-end',
-      chapterIndex: cursor.selectedChapterIndex - 1,
-    };
+  for (
+    let chapterIndex = cursor.selectedChapterIndex - 1;
+    chapterIndex >= 0;
+    chapterIndex--
+  ) {
+    if (cursor.chapterQuestionCounts[chapterIndex] !== 0) {
+      return { kind: 'chapter-end', chapterIndex };
+    }
   }
   return null;
 }

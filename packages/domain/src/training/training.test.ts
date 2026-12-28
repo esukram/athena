@@ -101,7 +101,7 @@ describe('navigation steps', () => {
     selectedChapterIndex: 0,
     selectedQuestionIndex: 0,
     currentChapterQuestionCount: 2,
-    chapterCount: 2,
+    chapterQuestionCounts: [2, 2],
   };
 
   it('advances within a chapter', () => {
@@ -124,7 +124,7 @@ describe('navigation steps', () => {
       selectedChapterIndex: 1,
       selectedQuestionIndex: 1,
       currentChapterQuestionCount: 2,
-      chapterCount: 2,
+      chapterQuestionCounts: [2, 2],
     };
     expect(nextTrainingStep(last)).toBeNull();
     expect(isLastQuestion(last)).toBe(true);
@@ -140,5 +140,23 @@ describe('navigation steps', () => {
   it('stops at the first question of the first chapter', () => {
     expect(prevTrainingStep(cursor)).toBeNull();
     expect(isFirstQuestion(cursor)).toBe(true);
+  });
+
+  it('skips chapters without questions, but not unknown ones', () => {
+    const at = (
+      selectedChapterIndex: number,
+      chapterQuestionCounts: (number | undefined)[],
+    ) => ({
+      selectedChapterIndex,
+      selectedQuestionIndex: 0,
+      currentChapterQuestionCount: 1,
+      chapterQuestionCounts,
+    });
+
+    expect(nextTrainingStep(at(0, [1, 0, 0, 1]))?.chapterIndex).toBe(3);
+    expect(prevTrainingStep(at(3, [1, 0, 0, 1]))?.chapterIndex).toBe(0);
+    expect(nextTrainingStep(at(1, [0, 1, 0]))).toBeNull();
+    expect(prevTrainingStep(at(1, [0, 1, 0]))).toBeNull();
+    expect(nextTrainingStep(at(0, [1, undefined, 1]))?.chapterIndex).toBe(1);
   });
 });

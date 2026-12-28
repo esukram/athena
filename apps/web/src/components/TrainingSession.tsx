@@ -564,6 +564,10 @@ function sessionNotice(
   t: TFunction,
   backToLectures: () => void,
 ) {
+  // Nothing to go on with if no Question follows.
+  const nextAction = (label: string): NoticeAction[] =>
+    session.isLast ? [] : [{ label, onClick: session.next }];
+
   switch (session.status) {
     case 'ready':
       return null;
@@ -573,15 +577,14 @@ function sessionNotice(
       return session.isReview ? (
         <Notice
           message={t('lectureTrain.reviewEmpty')}
-          actions={[
-            {
-              label: t('lectureTrain.goToFirstChapter'),
-              onClick: session.next,
-            },
-          ]}
+          actions={nextAction(t('lectureTrain.goToFirstChapter'))}
         />
       ) : (
-        <Notice message={t('lectureTrain.noContentYet')} italic />
+        <Notice
+          message={t('lectureTrain.noContentYet')}
+          actions={nextAction(t('common.next'))}
+          italic
+        />
       );
     case 'finished':
       return (
