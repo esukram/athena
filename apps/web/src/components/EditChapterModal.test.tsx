@@ -30,12 +30,15 @@ const fakeEdit = (overrides: Partial<ChapterEdit>): ChapterEdit => ({
   canSave: true,
   missingTextKey: undefined,
   newer: { questions: new Map() },
+  isChapterDeleted: false,
   isSaving: false,
   isSlow: false,
   isAutoSaving: false,
   saveFailed: false,
+  isChangedSinceSave: false,
   isRestored: false,
   setTag: vi.fn(),
+  keepChapter: vi.fn(),
   resolveTag: vi.fn(),
   resolveQuestion: vi.fn(),
   updateQuestion: vi.fn(),
@@ -383,6 +386,14 @@ describe('EditChapterModal', () => {
       expect(neighbour).toHaveAttribute('aria-expanded', 'false');
     },
   );
+
+  it('says that changes made during a save are not saved yet (#457)', () => {
+    const edit = fakeEdit({ isDirty: true, isChangedSinceSave: true });
+    renderInRouter(<EditChapterModal edit={edit} />);
+    expect(
+      screen.getByText('editChapterModal.changedSinceSave'),
+    ).toBeInTheDocument();
+  });
 
   it.each([
     { running: { isSaving: true }, text: 'confirmLeaveWhileSaving' },

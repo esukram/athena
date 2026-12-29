@@ -242,6 +242,7 @@ test.describe('Chapter editor', () => {
         order,
         association: '',
       })),
+      'chapters.getChapter': { id: 'c1', lectureId, order: 0, association: '' },
       'chapters.getDistinctAssociations': [],
       'questions.getFirstQuestionsByLecture': { c1: questions[0] },
       'questions.getQuestions': questions,
@@ -398,9 +399,7 @@ test.describe('Chapter editor', () => {
     });
     page.on('dialog', (dialog) => dialog.accept());
     const heading = page.getByRole('heading', { name: 'Edit Chapter' });
-    const notice = page.getByText(
-      'The new chapter "Typed" has not been saved.',
-    );
+    const notice = page.getByText('The chapter "Typed" has not been saved.');
 
     await page.goto('/');
     await page.getByRole('button', { name: 'Edit lecture' }).click();
@@ -635,6 +634,85 @@ test.describe('Chapter editor', () => {
     await save.click();
     await expect(heading).toHaveCount(0);
     expect(created).toMatchObject({ question: 'First', answer: 'Mine' });
+  });
+
+  test('a chapter deleted in another tab can be kept or given up', async ({
+    page,
+  }) => {
+    await openExistingChapter(page);
+    await page.route('**/api/trpc/chapters.updateChapter*', (route) =>
+      route.fulfill({ json: { result: {} } }),
+    );
+    let created: unknown;
+    await page.route('**/api/trpc/chapters.createChapter*', (route) => {
+      created = route.request().postDataJSON();
+      return route.fulfill({ json: { result: { data: created } } });
+    });
+    const heading = page.getByRole('heading', { name: 'Edit Chapter' });
+    const association = page.getByLabel('Association');
+    const save = page.getByRole('button', { name: 'Save', exact: true });
+    const message = page.getByText('This chapter was deleted in another tab');
+
+    await association.fill('Mine');
+    await save.click();
+    await expect(message).toHaveCount(2);
+    await expect(save).toBeDisabled();
+    await page.getByRole('button', { name: 'Keep the chapter' }).click();
+    await expect(association).toBeFocused();
+    await expect(message).toHaveCount(0);
+    await save.click();
+    await expect(heading).toHaveCount(0);
+    expect(created).toMatchObject({
+      id: 'c1',
+      association: 'Mine',
+      questions: [{ question: 'First' }, { question: 'Second' }],
+    });
+
+    await page.getByRole('button', { name: 'Edit Chapter' }).click();
+    await association.fill('Mine');
+    await save.click();
+    await page.getByRole('button', { name: 'Discard the chapter' }).click();
+    await expect(heading).toHaveCount(0);
+  });
+
+  test('Save keeps the focus, so Enter tries again after a failure (#457)', async ({
+    page,
+  }) => {
+    await openExistingChapter(page);
+    const answers: (() => void)[] = [];
+    await page.route('**/api/trpc/questions.updateQuestion*', async (route) => {
+      const isFirst = answers.length === 0;
+      await new Promise<void>((resolve) => answers.push(resolve));
+      await (isFirst ? route.abort() : fulfillStored(route));
+    });
+    const answer = page.getByPlaceholder('Write your answer in Markdown...');
+    const save = page.getByRole('button', { name: 'Save', exact: true });
+
+    await answer.fill('Mine');
+    await save.focus();
+    await page.keyboard.press('Enter');
+    await expect.poll(() => answers.length).toBe(1);
+    const saving = page.getByRole('button', { name: 'Saving...' });
+    await expect(saving).toBeFocused();
+    await expect(saving).toBeDisabled();
+    // Neither of them starts a second write.
+    await page.keyboard.press('Enter');
+    await page.keyboard.press('Control+Enter');
+
+    answers[0]();
+    await expect(page.getByText('Saving failed.')).toBeVisible();
+    expect(answers).toHaveLength(1);
+    await expect(save).toBeFocused();
+    await page.keyboard.press('Enter');
+    await expect.poll(() => answers.length).toBe(2);
+
+    // What is typed now is not part of that save.
+    await answer.fill('Mine, and more');
+    answers[1]();
+    await expect(
+      page.getByText('Your last changes are not saved yet'),
+    ).toBeVisible();
+    await expect(answer).toHaveValue('Mine, and more');
   });
 
   test('a question with newer text from another tab is not deleted unseen', async ({

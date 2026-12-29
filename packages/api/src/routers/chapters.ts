@@ -18,6 +18,12 @@ export const chaptersRouter = router({
     .query(({ ctx, input }) => {
       return ctx.chapterRepository.getByLectureId(input.lectureId);
     }),
+  getChapter: publicProcedure
+    .input(z.object({ id: z.string() }))
+    .query(({ ctx, input }) => {
+      // `undefined` has no JSON form.
+      return ctx.chapterRepository.getById(input.id) ?? null;
+    }),
   getDistinctAssociations: publicProcedure.query(({ ctx }) => {
     return ctx.chapterSearchQuery.getDistinctAssociations();
   }),

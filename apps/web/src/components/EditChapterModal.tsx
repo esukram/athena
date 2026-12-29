@@ -75,15 +75,18 @@ export const EditChapterModal = ({
     canSave,
     missingTextKey,
     newer,
+    isChapterDeleted,
     isDirty,
     isSaving,
     isAutoSaving,
     isSlow,
     saveFailed,
+    isChangedSinceSave,
     isRestored,
   } = edit;
   // A slow save may never end, so the user can leave or try again.
   const isBlocked = isSaving && !isSlow;
+  const isSaveDisabled = isBlocked || !canSave;
   const isAutoSaveBlocking = isAutoSaving && !isSaving && !isSlow;
   const association = draft.tag;
   const questions = draft.questions;
@@ -230,6 +233,12 @@ export const EditChapterModal = ({
   };
 
   // The clicked button disappears, so move the focus to what it was about.
+  const handleResolveChapter = (keep: 'mine' | 'newer') => {
+    if (keep === 'newer') return close();
+    edit.keepChapter();
+    inputRef.current?.focus();
+    closeSuggestions();
+  };
   const handleResolveTag = (keep: 'mine' | 'newer') => {
     edit.resolveTag(keep);
     inputRef.current?.focus();
@@ -244,26 +253,29 @@ export const EditChapterModal = ({
   const numberOf = (key: string) =>
     questions.findIndex((q) => q.key === key) + 1;
   const [newerQuestion] = newer.questions;
-  const blockedMessage = missingTextKey
-    ? t('editChapterModal.questionWithoutText', {
-        number: numberOf(missingTextKey),
-      })
-    : newer.tag !== undefined
-      ? t('editChapterModal.newerAssociation')
-      : newerQuestion
-        ? t(conflictTexts[newerQuestion[1].conflict].blocked, {
-            number: numberOf(newerQuestion[0]),
-          })
-        : null;
+  const blockedMessage = isChapterDeleted
+    ? t('editChapterModal.chapterDeletedElsewhereBlocked')
+    : missingTextKey
+      ? t('editChapterModal.questionWithoutText', {
+          number: numberOf(missingTextKey),
+        })
+      : newer.tag !== undefined
+        ? t('editChapterModal.newerAssociation')
+        : newerQuestion
+          ? t(conflictTexts[newerQuestion[1].conflict].blocked, {
+              number: numberOf(newerQuestion[0]),
+            })
+          : null;
 
   const handleSave = useCallback(() => {
+    if (isSaveDisabled) return;
     // Save the association to localStorage for future use
     if (association.trim()) {
       localStorage.setItem('lastUsedAssociation', association.trim());
       setLastUsedAssociation(association.trim());
     }
     void edit.save();
-  }, [association, edit]);
+  }, [isSaveDisabled, association, edit]);
 
   const handleCancel = useCallback(() => {
     // A started save cannot be undone, and its failure must stay visible.
@@ -311,7 +323,7 @@ export const EditChapterModal = ({
           handleCancel();
         }
       } else if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) {
-        if (canSave && !isBlocked) {
+        if (!isSaveDisabled) {
           e.preventDefault();
           handleSave();
         }
@@ -323,8 +335,7 @@ export const EditChapterModal = ({
   }, [
     isListVisible,
     closeSuggestions,
-    canSave,
-    isBlocked,
+    isSaveDisabled,
     handleCancel,
     handleSave,
   ]);
@@ -357,6 +368,16 @@ export const EditChapterModal = ({
       )}
 
       <div className="p-6 space-y-4 overflow-y-auto flex-1">
+        {isChapterDeleted && (
+          <div className="rounded-lg overflow-hidden">
+            <NewerText
+              message={t('editChapterModal.chapterDeletedElsewhere')}
+              keepMine={t('editChapterModal.keepChapter')}
+              takeNewer={t('editChapterModal.discardChapter')}
+              onResolve={handleResolveChapter}
+            />
+          </div>
+        )}
         <div
           ref={associationRef}
           className="relative"
@@ -611,9 +632,10 @@ export const EditChapterModal = ({
               Polite, because a text is also cleared to retype it. */}
         <p
           aria-live="polite"
-          className="mr-auto text-sm text-error empty:absolute"
+          className={`mr-auto text-sm empty:absolute ${blockedMessage ? 'text-error' : 'text-on-surface'}`}
         >
-          {blockedMessage}
+          {blockedMessage ??
+            (isChangedSinceSave && t('editChapterModal.changedSinceSave'))}
         </p>
         {/* Mounted again after each failure, so that it is announced again. */}
         {saveFailed && !isAutoSaving && (
@@ -653,9 +675,10 @@ export const EditChapterModal = ({
         </button>
         <button
           onClick={handleSave}
-          disabled={isBlocked || !canSave}
+          // Like Cancel: Enter must work again after a failed save.
+          aria-disabled={isSaveDisabled}
           title={`${t('common.save')} (Ctrl+Enter)`}
-          className="min-w-[7rem] px-4 py-2 inline-flex items-center justify-center gap-2 bg-primary-600 hover:bg-primary-700 disabled:opacity-50 disabled:cursor-not-allowed text-on-primary font-medium rounded-lg transition-colors"
+          className="min-w-[7rem] px-4 py-2 inline-flex items-center justify-center gap-2 bg-primary-600 hover:bg-primary-700 aria-disabled:opacity-50 aria-disabled:cursor-not-allowed text-on-primary font-medium rounded-lg transition-colors"
         >
           {isBlocked && <Loader2 size={16} className="animate-spin" />}
           {isBlocked

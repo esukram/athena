@@ -178,6 +178,23 @@ describe('the position of a new question (#580)', () => {
   });
 });
 
+describe('a chapter deleted in another tab (#589)', () => {
+  it('is reported as missing, and can be created again with its ids', async () => {
+    const { chapterId: id, question } = await createCards();
+    expect(await api.chapters.getChapter({ id })).toMatchObject({ id });
+    await api.chapters.deleteChapter({ id });
+
+    expect(await api.chapters.getChapter({ id })).toBeNull();
+    expect(
+      await api.chapters.updateChapter({ id, association: 'Mine' }),
+    ).toBeUndefined();
+    const { chapterId, ...first } = question;
+    expect(
+      await api.chapters.createChapter({ id, lectureId, questions: [first] }),
+    ).toMatchObject({ id, questions: [{ ...first, chapterId }] });
+  });
+});
+
 describe('a retried create', () => {
   it('returns what is stored, without a copy or a change', async () => {
     const { chapterId, question } = await createCards();
