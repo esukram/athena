@@ -689,6 +689,108 @@ describe('useChapterEditor', () => {
     });
   });
 
+  describe('the message about a failed save', () => {
+    const openWithFailingUpdate = async () => {
+      const editor = renderEditor();
+      const { edit, result, backend } = editor;
+      act(() => result.current.openExisting(existingChapter));
+      await waitFor(() => expect(result.current.edit).not.toBeNull());
+      backend.questions.updateQuestion.mockImplementationOnce(() => {
+        throw new Error('offline');
+      });
+      act(() => edit().updateQuestion('q1', { answer: 'New' }));
+      return editor;
+    };
+
+    it.each(['save', 'addQuestion'] as const)(
+      'appears when %s fails, and disappears after a successful auto-save',
+      async (write) => {
+        const { edit, backend } = await openWithFailingUpdate();
+        act(() => void edit()[write]());
+        await settle();
+        expect(edit().saveFailed).toBe(true);
+
+        const updated = deferred<undefined>();
+        backend.questions.updateQuestion.mockImplementationOnce(
+          () => updated.promise,
+        );
+        // Neither a removal that waits for a save nor typing during the
+        // auto-save must keep the message.
+        act(() => edit().deleteQuestion('q2'));
+        let added: string | undefined;
+        act(() => {
+          added = edit().addQuestion();
+        });
+        await settle();
+        act(() => edit().updateQuestion(added!, { question: 'Typed' }));
+        await act(async () => updated.resolve(undefined));
+        await settle();
+        expect(edit()).toMatchObject({ saveFailed: false, isDirty: true });
+      },
+    );
+
+    it('stays after an auto-save that skips the Question whose write failed', async () => {
+      const { edit } = await openWithFailingUpdate();
+      act(() => void edit().addQuestion());
+      await settle();
+      act(() => edit().updateQuestion('q1', { question: '' }));
+      act(() => void edit().addQuestion());
+      await settle();
+      act(() => edit().updateQuestion('q1', { question: 'One' }));
+      expect(edit().saveFailed).toBe(true);
+    });
+
+    it('stays after an auto-save if a Question could not be deleted', async () => {
+      const { edit, result, backend, onAutoSaved } = renderEditor();
+      act(() => result.current.openExisting(existingChapter));
+      await waitFor(() => expect(result.current.edit).not.toBeNull());
+      backend.questions.deleteQuestion.mockImplementationOnce(() => {
+        throw new Error('offline');
+      });
+      act(() => edit().deleteQuestion('q2'));
+      await act(() => edit().save());
+      act(() => edit().updateQuestion('q1', { answer: 'New' }));
+      act(() => void edit().addQuestion());
+      await settle();
+      expect(edit().saveFailed).toBe(true);
+      expect(onAutoSaved).not.toHaveBeenCalled();
+    });
+
+    it('appears if a Question without text blocks the save after a failed auto-save', async () => {
+      const { edit, result, backend } = renderEditor();
+      const updated = deferred<undefined>();
+      backend.questions.updateQuestion.mockImplementationOnce(
+        () => updated.promise,
+      );
+      act(() => result.current.openExisting(existingChapter));
+      await waitFor(() => expect(result.current.edit).not.toBeNull());
+      act(() => edit().updateQuestion('q1', { answer: 'New' }));
+      act(() => void edit().addQuestion());
+      await settle();
+      act(() => void edit().save());
+      act(() => edit().updateQuestion('q1', { question: '' }));
+      await act(async () => updated.reject(new Error('offline')));
+      await settle();
+      expect(edit()).toMatchObject({ isSaving: false, saveFailed: true });
+    });
+
+    it('does not appear while a save waits for the auto-save that fails', async () => {
+      const { edit, result, backend } = await openWithFailingUpdate();
+      const retried = deferred<undefined>();
+      act(() => void edit().addQuestion());
+      backend.questions.updateQuestion.mockImplementationOnce(
+        () => retried.promise,
+      );
+      act(() => void edit().save());
+      await settle();
+      expect(backend.questions.updateQuestion).toHaveBeenCalledTimes(2);
+      expect(edit()).toMatchObject({ isSaving: true, saveFailed: false });
+
+      await act(async () => retried.resolve(undefined));
+      await waitFor(() => expect(result.current.edit).toBeNull());
+    });
+  });
+
   describe('closing and reopening', () => {
     it('waits for the previous opening to finish writing before reloading the same Chapter', async () => {
       const { edit, result, backend } = renderEditor();
@@ -1082,7 +1184,11 @@ describe('useChapterEditor', () => {
 
         act(() => result.current.openExisting(existingChapter));
         await waitFor(() => expect(result.current.edit).not.toBeNull());
-        expect(edit()).toMatchObject({ isSaving: false, saveFailed });
+        expect(edit()).toMatchObject({
+          isSaving: false,
+          saveFailed,
+          isRestored: true,
+        });
         expect(edit().draft.questions[0].answer).toBe('Unsaved');
 
         // This time, the user discards the draft.
@@ -1090,6 +1196,7 @@ describe('useChapterEditor', () => {
         act(() => result.current.openExisting(existingChapter));
         await waitFor(() => expect(result.current.edit).not.toBeNull());
         expect(edit().draft.questions[0].answer).toBe(stored);
+        expect(edit().isRestored).toBe(false);
       },
     );
 

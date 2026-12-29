@@ -155,7 +155,8 @@
     "loadFailed": "Die Fragen des Kapitels konnten nicht geladen werden. Bitte erneut versuchen.",
     "saveSlow": "Das Speichern dauert länger als erwartet. Prüfen Sie Ihre Verbindung. Sie können warten oder es erneut versuchen.",
     "questionWithoutText": "Frage {{number}} hat keinen Text. Geben Sie vor dem Speichern einen Text ein.",
-    "saveFailed": "Speichern fehlgeschlagen. Bitte erneut versuchen."
+    "saveFailed": "Speichern fehlgeschlagen. Bitte erneut versuchen.",
+    "restored": "Sie bearbeiten einen früheren Entwurf, der nicht vollständig gespeichert wurde. Wenn das Kapitel seitdem geändert wurde, kann das Speichern neueren Text ersetzen."
   },
   "speech": {
     "playQuestion": "Frage vorlesen",

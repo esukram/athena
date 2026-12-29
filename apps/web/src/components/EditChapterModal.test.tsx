@@ -33,6 +33,7 @@ const fakeEdit = (overrides: Partial<ChapterEdit>): ChapterEdit => ({
   isSlow: false,
   isAutoSaving: false,
   saveFailed: false,
+  isRestored: false,
   setTag: vi.fn(),
   updateQuestion: vi.fn(),
   addQuestion: vi.fn(),
