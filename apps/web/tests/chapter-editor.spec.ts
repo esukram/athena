@@ -958,6 +958,28 @@ test.describe('Chapter editor', () => {
     }
   });
 
+  test('Enter adds an empty line to the answer, and Ctrl+Z undoes it (#538)', async ({
+    page,
+  }) => {
+    await openExistingChapter(page);
+    const answer = page.getByPlaceholder('Write your answer in Markdown...');
+    await answer.click();
+    await page.keyboard.type('First second');
+
+    for (let i = 0; i < 'second'.length; i++) {
+      await page.keyboard.press('ArrowLeft');
+    }
+    await page.keyboard.press('Enter');
+    await page.keyboard.type('the ');
+    await expect(answer).toHaveValue('First \n\nthe second');
+
+    await page.keyboard.press('ControlOrMeta+a');
+    await page.keyboard.press('Enter');
+    await expect(answer).toHaveValue('\n\n');
+    await page.keyboard.press('ControlOrMeta+z');
+    await expect(answer).toHaveValue('First \n\nthe second');
+  });
+
   test('a saved question without text blocks Save with a message', async ({
     page,
   }) => {

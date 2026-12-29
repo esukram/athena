@@ -244,7 +244,7 @@ describe('EditChapterModal', () => {
     },
   );
 
-  it('adds a paragraph to the answer with Enter, but not while an IME composes', () => {
+  it('leaves Enter in the answer to an IME that composes', () => {
     const edit = fakeEdit({
       draft: {
         tag: '',
@@ -252,10 +252,9 @@ describe('EditChapterModal', () => {
       },
     });
     renderInRouter(<EditChapterModal edit={edit} />);
-    const answer = screen.getByRole<HTMLTextAreaElement>('textbox', {
+    const answer = screen.getByRole('textbox', {
       name: 'editChapterModal.answerMarkdown',
     });
-    answer.setSelectionRange(4, 4);
 
     // Not prevented, so that the IME can confirm the text.
     expect(fireEvent.keyDown(answer, { key: 'Enter', isComposing: true })).toBe(
@@ -265,12 +264,6 @@ describe('EditChapterModal', () => {
     expect(fireEvent.keyDown(answer, { key: 'Enter', keyCode: 229 })).toBe(
       true,
     );
-    expect(edit.updateQuestion).not.toHaveBeenCalled();
-
-    fireEvent.keyDown(answer, { key: 'Enter', keyCode: 13 });
-    expect(edit.updateQuestion).toHaveBeenCalledExactlyOnceWith('a', {
-      answer: 'Text\n\n',
-    });
   });
 
   it.each([{ isComposing: true }, { keyCode: 229 }])(
