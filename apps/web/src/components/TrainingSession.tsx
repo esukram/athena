@@ -237,11 +237,11 @@ const TrainingSessionContent = ({
     moveFocusFromSidebarToPane,
   ]);
 
-  // A clicked sidebar entry, Next, Previous or the owl must not keep the focus:
-  // Space would activate it again instead of flipping the card. The pane takes
-  // it, not the card, which is not there while its questions load. With the
-  // keyboard (detail is 0) the focus stays, so that the button can be pressed
-  // again and the next sidebar entry is one Tab away.
+  // A clicked sidebar entry, Next, Previous, the owl or the read-aloud button
+  // must not keep the focus: Space would activate it again instead of flipping
+  // the card. The pane takes it, not the card, which is not there while its
+  // questions load. With the keyboard (detail is 0) the focus stays, so that the
+  // button can be pressed again and the next sidebar entry is one Tab away.
   const releaseFocus = (event: React.MouseEvent) => {
     if (event.detail > 0) paneRef.current?.focus({ preventScroll: true });
   };
@@ -442,6 +442,7 @@ const TrainingSessionContent = ({
                                   ? 'de'
                                   : 'en'
                               }
+                              onClick={releaseFocus}
                             />
                           }
                         />

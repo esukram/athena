@@ -1,7 +1,32 @@
-import { expect, test } from '@playwright/test';
+import { readFileSync } from 'node:fs';
 
-// Space activates a focused button. If Next, Previous or the owl kept the focus
-// after a click, Space would activate it again instead of flipping the card.
+import { type Page, expect, test } from '@playwright/test';
+
+/** Reading aloud never ends by itself. Returns the number of its requests. */
+async function mockReadAloud(page: Page): Promise<() => number> {
+  const audioData = readFileSync(
+    new URL('./fixtures/silence.wav', import.meta.url),
+  ).toString('base64');
+  let requests = 0;
+  await page.addInitScript(() => {
+    HTMLMediaElement.prototype.play = () => Promise.resolve();
+  });
+  await page.route('**/api/trpc/speech.isConfigured*', (route) =>
+    route.fulfill({ json: { result: { data: true } } }),
+  );
+  await page.route('**/api/trpc/speech.synthesize*', (route) => {
+    requests += 1;
+    return route.fulfill({
+      json: { result: { data: { audioData, duration: 0 } } },
+    });
+  });
+  await page.reload();
+  return () => requests;
+}
+
+// Space activates a focused button. If Next, Previous, the owl or the read-aloud
+// button kept the focus after a click, Space would activate it again instead of
+// flipping the card.
 test.describe('Lecture Train - card focus', () => {
   test.beforeEach(async ({ page }) => {
     const lectureId = 'lecture-focus-2';
@@ -92,5 +117,35 @@ test.describe('Lecture Train - card focus', () => {
     await expect(page.getByTitle('Question highlighted')).toBeFocused();
     await page.keyboard.press('Space');
     await expect(annotate).toBeFocused();
+  });
+
+  test('Space flips the card after a click on Stop', async ({ page }) => {
+    const requests = await mockReadAloud(page);
+
+    await page.getByRole('button', { name: 'Read question aloud' }).click();
+    await page.getByRole('button', { name: 'Stop' }).click();
+    await expect(
+      page.getByRole('button', { name: 'Read question aloud' }),
+    ).toBeVisible();
+    await page.keyboard.press('Space');
+    await expect(page.getByText('A1')).toBeVisible();
+    expect(requests()).toBe(1);
+  });
+
+  test('reading aloud can be started and stopped with the keyboard', async ({
+    page,
+  }) => {
+    const requests = await mockReadAloud(page);
+
+    const play = page.getByRole('button', { name: 'Read question aloud' });
+    await play.focus();
+    await page.keyboard.press('Space');
+    const stop = page.getByRole('button', { name: 'Stop' });
+    await stop.focus();
+    await page.keyboard.press('Space');
+    await expect(play).toBeFocused();
+    await page.keyboard.press('Enter');
+    await expect(stop).toBeVisible();
+    expect(requests()).toBe(2);
   });
 });
