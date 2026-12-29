@@ -42,7 +42,7 @@ const LAST_QUESTION = '__last__';
 const REVIEW_CHAPTER = 'review';
 
 /** The mutation scope of all flags and ratings from the training. */
-export const SAVE_FLAG_SCOPE = 'annotate-question';
+const SAVE_FLAG_SCOPE = 'annotate-question';
 
 /** What the training pages keep in a history entry. */
 interface TrainingLocationState {
