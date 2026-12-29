@@ -1277,6 +1277,12 @@ describe('useChapterEditor', () => {
       await waitUntilSlow();
       await waitFor(() => expect(result.current.edit).not.toBeNull());
       expect(edit().draft.tag).toBe('Tag');
+
+      // The next opening does not wait for that request again.
+      act(() => edit().close());
+      act(() => result.current.openExisting(existingChapter));
+      await waitFor(() => expect(result.current.edit).not.toBeNull());
+      expect(backend.chapters.getChapters).toHaveBeenCalledTimes(2);
     });
 
     /** Opens c1 again while its last changes are still being saved. */

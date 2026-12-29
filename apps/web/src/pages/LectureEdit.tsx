@@ -68,7 +68,7 @@ const LectureEditor = () => {
   // `UnsavedChapterNotice` leads here to open a draft again. Until the page can
   // show the editor, the notice stays.
   const { state, pathname } = useLocation();
-  const isLoaded = !!lectureQuery.data && !chaptersQuery.isLoading;
+  const isLoaded = !!lectureQuery.data;
   const openDraft = useEffectEvent((draftId: string) => {
     if (!isLoaded) {
       // Another click on the notice after the page could not be loaded.
