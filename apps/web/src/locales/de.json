@@ -251,6 +251,7 @@
     "quoteMissing": "Keine Stelle auf deinen Karten gefunden. Bitte prüfen.",
     "again": "Neu schreiben",
     "discard": "Entwurf verwerfen",
+    "actionFailed": "Das hat nicht geklappt. Bitte erneut versuchen.",
     "arrived": "Ein neuer Entwurf ist fertig. Dein eigener Text steht noch im Formular.",
     "use": "Durch Entwurf ersetzen",
     "noAnswers": "Dieses Kapitel hat noch keine Antworten, aus denen ein Entwurf entstehen kann.",

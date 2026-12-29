@@ -1,4 +1,5 @@
-export type ButtonVariant = 'primary' | 'secondary' | 'ghost' | 'danger';
+export type ButtonVariant =
+  'primary' | 'secondary' | 'ghost' | 'ghost-danger' | 'danger';
 export type ButtonSize = 'sm' | 'md' | 'lg';
 
 export interface ButtonProps extends React.ComponentProps<'button'> {
@@ -16,6 +17,7 @@ const variantClasses: Record<ButtonVariant, string> = {
   secondary: 'bg-accent-soft text-accent-soft-ink hover:bg-accent-soft-hover',
   ghost:
     'border border-border text-ink-soft hover:bg-surface-2 hover:text-ink disabled:opacity-40',
+  'ghost-danger': 'border border-border text-danger hover:bg-surface-2',
   danger: 'bg-danger text-danger-ink hover:bg-danger-press',
 };
 
@@ -27,7 +29,8 @@ const sizeClasses: Record<ButtonSize, string> = {
 
 /**
  * Base button component with consistent styling.
- * Supports multiple variants (primary, secondary, ghost, danger) and sizes.
+ * Supports multiple variants (primary, secondary, ghost, ghost-danger, danger)
+ * and sizes.
  */
 export const Button = ({
   variant = 'primary',
