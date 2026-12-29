@@ -43,16 +43,6 @@ const LectureEditor = () => {
     onAutoSaved: () => setShowSavedToast(true),
   });
 
-  // `UnsavedChapterNotice` leads here to open a draft again.
-  const { state } = useLocation();
-  const openDraft = useEffectEvent((draftId: string) =>
-    chapterEditor.openUnsaved(draftId),
-  );
-  useEffect(() => {
-    const draftId = (state as { draftId?: string } | null)?.draftId;
-    if (draftId) openDraft(draftId);
-  }, [state]);
-
   const lectureQuery = trpc.lectures.getLecture.useQuery(
     { id: id! },
     {
@@ -73,6 +63,19 @@ const LectureEditor = () => {
   const existingAssociations = associationsQuery.data || [];
 
   const chapters = chaptersQuery.data || [];
+  const nextOrder = Math.max(-1, ...chapters.map((c) => c.order)) + 1;
+
+  // `UnsavedChapterNotice` leads here to open a draft again. Until the page can
+  // show the editor, the notice stays.
+  const { state } = useLocation();
+  const isLoaded = !!lectureQuery.data && !!chaptersQuery.data;
+  const openDraft = useEffectEvent((draftId: string) =>
+    chapterEditor.openUnsaved(draftId, nextOrder),
+  );
+  useEffect(() => {
+    const draftId = (state as { draftId?: string } | null)?.draftId;
+    if (draftId && isLoaded) openDraft(draftId);
+  }, [state, isLoaded]);
 
   // Fetch all first questions for this lecture in a single call
   const firstQuestionsQuery =
@@ -131,13 +134,8 @@ const LectureEditor = () => {
     e.preventDefault();
     if (!id || !newChapterQuestion.trim()) return;
 
-    // Calculate the next order number for the new chapter
-    const chapters = chaptersQuery.data || [];
-    const maxOrder =
-      chapters.length > 0 ? Math.max(...chapters.map((c) => c.order)) : -1;
-
     // A new Chapter is only persisted once the editor saves it.
-    chapterEditor.openNew(maxOrder + 1, newChapterQuestion);
+    chapterEditor.openNew(nextOrder, newChapterQuestion);
     setNewChapterQuestion('');
   };
 

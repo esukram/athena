@@ -1397,7 +1397,7 @@ describe('useChapterEditor', () => {
       });
 
       const { edit, result, questionTexts } = renderEditor(backend);
-      act(() => result.current.openUnsaved(unsaved.current!.chapterId));
+      act(() => result.current.openUnsaved(unsaved.current!.chapterId, 5));
       expect(unsaved.current).toBeNull();
       expect(edit()).toMatchObject({ isRestored: true, saveFailed: true });
       expect(questionTexts()).toEqual(['First', '']);
@@ -1405,6 +1405,9 @@ describe('useChapterEditor', () => {
       expect(result.current.edit).toBeNull();
       expect(unsaved.current).toBeNull();
       expect(backend.chapters.createChapter).toHaveBeenCalledTimes(2);
+      expect(backend.chapters.createChapter).toHaveBeenLastCalledWith(
+        expect.objectContaining({ order: 5 }),
+      );
     });
 
     it('is reported while the save is slow, but not once it has succeeded', async () => {
@@ -1427,7 +1430,7 @@ describe('useChapterEditor', () => {
       await settle();
       expect(unsaved.current).toBeNull();
       const { result } = renderEditor(backend);
-      act(() => result.current.openUnsaved(chapterId));
+      act(() => result.current.openUnsaved(chapterId, 2));
       expect(result.current.edit).toBeNull();
     });
   });

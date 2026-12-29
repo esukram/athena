@@ -360,6 +360,7 @@ test.describe('Chapter editor', () => {
   test('a new chapter that was not saved after leaving can be opened again', async ({
     page,
   }) => {
+    await page.clock.install();
     await mockApi(page, []);
     let fail = () => {};
     const held = new Promise<void>((resolve) => (fail = resolve));
@@ -403,7 +404,19 @@ test.describe('Chapter editor', () => {
 
     fail();
     await expect(notice).toBeVisible();
+
+    // The lecture is no longer in the cache. The notice stays until it loads.
+    await page.clock.fastForward('06:00');
+    let load = () => {};
+    const loading = new Promise<void>((resolve) => (load = resolve));
+    await page.route('**/api/trpc/lectures.getLecture?*', async (route) => {
+      await loading;
+      await route.fallback();
+    });
     await page.getByRole('button', { name: 'Open draft' }).click();
+    await expect(page.getByText('Loading...')).toBeVisible();
+    await expect(notice).toBeVisible();
+    load();
     await expect(page).toHaveURL(new RegExp(`/edit/${lectureId}$`));
     await expect(heading).toBeVisible();
     await expect(notice).toHaveCount(0);

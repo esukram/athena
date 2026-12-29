@@ -515,10 +515,15 @@ export function useChapterEditor({
     commit(s, { ...s.view, isRestored: true });
   };
 
-  /** Opens the draft of `useUnsavedChapter` again, if it still exists. */
-  const openUnsaved = (chapterId: string) => {
+  /**
+   * Opens the draft of `useUnsavedChapter` again, if it still exists. Another
+   * Chapter may have taken its place in the meantime, so it gets a new `order`.
+   */
+  const openUnsaved = (chapterId: string, order: number) => {
     const s = writingSessions.get(chapterId);
-    if (s) giveBack(s);
+    if (!s) return;
+    s.order = order;
+    giveBack(s);
   };
 
   const openExisting = (chapter: Chapter) => {
@@ -577,12 +582,12 @@ export function useChapterEditor({
       } finally {
         clearTimeout(loadingTimer);
         clearTimeout(timeoutTimer);
+        timeout.abort();
       }
       // A later opening may have saved newer ones since.
       if (sessionRef.current !== s) return;
       // The page behind the editor must not show older ones.
       utils.questions.getQuestions.setData({ chapterId: chapter.id }, loaded);
-      if (chapters) utils.chapters.getChapters.setData({ lectureId }, chapters);
       s.persistedTag =
         chapters?.find((c) => c.id === chapter.id)?.association ??
         chapter.association;
