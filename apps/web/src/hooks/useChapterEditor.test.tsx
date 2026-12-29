@@ -257,6 +257,7 @@ describe('useChapterEditor', () => {
         saveFailed: false,
         clearedKey: first.key,
       });
+      expect(backend.questions.createQuestion).toHaveBeenCalledTimes(1);
     });
 
     it('stays open after a failed save and retries only what is missing', async () => {

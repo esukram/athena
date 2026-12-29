@@ -361,11 +361,14 @@ export function useChapterEditor({
     if (!s?.view || s.view.isSaving || !canSave(s.view)) return;
     commit(s, { ...s.view, isSaving: true, saveFailed: false });
     try {
-      await enqueue(() => write(s, { deleteRemoved: true }));
-      // An auto-save may have persisted a Question after its text was cleared.
-      if (s.view && findClearedKey(s, s.view.draft)) {
-        commit(s, { ...s.view, isSaving: false });
-      } else if (sessionRef.current === s) close();
+      const isBlocked = await enqueue(async () => {
+        // An auto-save may have persisted a Question after its text was cleared.
+        if (s.view && findClearedKey(s, s.view.draft)) return true;
+        await write(s, { deleteRemoved: true });
+        return false;
+      });
+      if (isBlocked) commit(s, { ...s.view, isSaving: false });
+      else if (sessionRef.current === s) close();
     } catch {
       if (s.view) commit(s, { ...s.view, isSaving: false, saveFailed: true });
     }
