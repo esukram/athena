@@ -1,6 +1,6 @@
 import { Search, X } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
-import { useLocation, useNavigate } from 'react-router-dom';
+import { useMatch, useNavigate } from 'react-router-dom';
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
@@ -18,7 +18,8 @@ export const GlobalSearch = () => {
   const inputRef = useRef<HTMLInputElement>(null);
   const containerRef = useRef<HTMLDivElement>(null);
   const navigate = useNavigate();
-  const { pathname } = useLocation();
+  const learnParams = useMatch('/learn/:id/:chapterId?')?.params;
+  const utils = trpc.useUtils();
 
   // Debounce query
   useEffect(() => {
@@ -52,24 +53,27 @@ export const GlobalSearch = () => {
   );
 
   const handleResultClick = useCallback(
-    ({ id, lectureId, order }: Chapter) => {
-      const lecturePath = `/learn/${lectureId}`;
-      const chapterPath = `${lecturePath}/${id}`;
-      navigate(chapterPath, {
+    ({ id, lectureId }: Chapter) => {
+      // Like in Learn, a missing or unknown id selects the first Chapter.
+      const chapters =
+        learnParams?.id === lectureId
+          ? utils.chapters.getChapters.getData({ lectureId })
+          : undefined;
+      const openChapter =
+        chapters?.find((c) => c.id === learnParams?.chapterId) ?? chapters?.[0];
+      navigate(`/learn/${lectureId}/${id}`, {
         // Render within the event. If the lecture is loaded, an arrow key right
         // after it starts from the opened chapter.
         flushSync: true,
-        // The chapter that is already open gets no new history entry. Without an
-        // id in the URL, that is the first one.
-        replace:
-          pathname === chapterPath || (order === 0 && pathname === lecturePath),
+        // The chapter that is already open gets no new history entry.
+        replace: openChapter?.id === id,
       });
       setShowResults(false);
       setQuery('');
       // The opened page uses the arrow keys for its own navigation.
       inputRef.current?.blur();
     },
-    [navigate, pathname],
+    [learnParams?.chapterId, learnParams?.id, navigate, utils],
   );
 
   // Keyboard navigation

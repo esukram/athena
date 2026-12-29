@@ -112,11 +112,11 @@ export function useLectureVoicePlayback({
     if (questionsReady) autoStart();
   }, [activeId, questionsReady]);
 
-  // Manual Chapter choice: never resumes playback by itself. Stable, so the
-  // caller can subscribe keyboard shortcuts to it. Renders within the call, so
-  // an arrow key right after it starts from the new Chapter; for event handlers
-  // only, not for effects. The Chapter that is already open gets no new history
-  // entry.
+  // Manual Chapter choice: never resumes playback by itself. Changes only with
+  // the open Chapter and the list, so the caller can subscribe keyboard shortcuts
+  // to it. Renders within the call, so an arrow key right after it starts from the
+  // new Chapter; for event handlers only, not for effects. The Chapter that is
+  // already open gets no new history entry.
   const selectChapter = useCallback(
     (index: number) => {
       const target: Chapter | undefined = chapters[index];
