@@ -42,6 +42,7 @@ export const EditChapterModal = ({
   const { close } = edit;
 
   useConfirmLeave(
+    // Undoing an edit during its save looks clean, but the save still runs.
     isDirty || isSaving,
     // A running save goes on without the editor, but nobody sees it fail.
     isSaving

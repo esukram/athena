@@ -221,7 +221,7 @@ describe('EditChapterModal', () => {
   it('asks with its own text when the page is left during a save', async () => {
     const confirm = vi.fn(() => false);
     vi.stubGlobal('confirm', confirm);
-    // Not dirty, like a new chapter that is saved as it was opened.
+    // Not dirty: the edit was undone while its save runs.
     const edit = fakeEdit({ isDirty: false, isSaving: true });
     const router = renderInRouter(<EditChapterModal edit={edit} />);
 
