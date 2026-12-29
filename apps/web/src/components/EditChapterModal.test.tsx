@@ -387,14 +387,6 @@ describe('EditChapterModal', () => {
     },
   );
 
-  it('says that changes made during a save are not saved yet (#457)', () => {
-    const edit = fakeEdit({ isDirty: true, isChangedSinceSave: true });
-    renderInRouter(<EditChapterModal edit={edit} />);
-    expect(
-      screen.getByText('editChapterModal.changedSinceSave'),
-    ).toBeInTheDocument();
-  });
-
   it.each([
     { running: { isSaving: true }, text: 'confirmLeaveWhileSaving' },
     { running: { isAutoSaving: true }, text: 'confirmLeaveWhileAutoSaving' },

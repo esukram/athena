@@ -675,6 +675,46 @@ test.describe('Chapter editor', () => {
     await expect(heading).toHaveCount(0);
   });
 
+  test('learn: a chapter deleted in another tab is kept after a failed try', async ({
+    page,
+  }) => {
+    await mockApi(page, ['c1']);
+    await page.goto(`/#/learn/${lectureId}/c1`);
+    await page.getByRole('button', { name: 'Edit Chapter' }).click();
+    // Without the chapter in this list, Learn would remove the editor.
+    let lists = 0;
+    await page.route('**/api/trpc/chapters.getChapters*', (route) => {
+      lists++;
+      return route.fulfill({ json: { result: { data: [] } } });
+    });
+    await page.route('**/api/trpc/chapters.updateChapter*', (route) =>
+      route.fulfill({ json: { result: {} } }),
+    );
+    let tries = 0;
+    await page.route('**/api/trpc/chapters.createChapter*', (route) =>
+      ++tries === 1
+        ? route.abort()
+        : route.fulfill({
+            json: { result: { data: route.request().postDataJSON() } },
+          }),
+    );
+    const association = page.getByLabel('Association');
+    const save = page.getByRole('button', { name: 'Save', exact: true });
+
+    await association.fill('Mine');
+    await save.click();
+    await page.getByRole('button', { name: 'Keep the chapter' }).click();
+    await save.click();
+    await expect(page.getByText('Saving failed.')).toBeVisible();
+    await expect(association).toHaveValue('Mine');
+    expect(lists).toBe(0);
+
+    await save.click();
+    await expect.poll(() => tries).toBe(2);
+    // The list is loaded again only now.
+    await expect.poll(() => lists).toBeGreaterThan(0);
+  });
+
   test('Save keeps the focus, so Enter tries again after a failure (#457)', async ({
     page,
   }) => {

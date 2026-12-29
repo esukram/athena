@@ -139,6 +139,8 @@ interface Session {
   onSlow?: () => void;
   /** Number of auto-saves that are queued or running. */
   autoSaves: number;
+  /** See `refreshOnceClosed`. */
+  isRefreshDue: boolean;
   /** Null while the Chapter's Questions load. */
   view: EditorView | null;
   /** Renders the view. Not set once the editor is closed or replaced. */
@@ -267,6 +269,7 @@ const newSession = (
   isSlow: false,
   isLeft: false,
   autoSaves: 0,
+  isRefreshDue: false,
   view: null,
 });
 
@@ -402,8 +405,11 @@ export function useChapterEditor({
   };
 
   const end = (s: Session | null) => {
-    s?.render?.(null);
-    if (s) s.render = undefined;
+    if (!s) return;
+    s.render?.(null);
+    s.render = undefined;
+    if (s.isRefreshDue) void refresh(s);
+    s.isRefreshDue = false;
   };
 
   const begin = (s: Session) => {
@@ -487,6 +493,15 @@ export function useChapterEditor({
   };
 
   /**
+   * For a Chapter that may be gone: Learn and Explorer drop the open editor, and
+   * the draft with it, when the Chapter is no longer in their list.
+   */
+  const refreshOnceClosed = (s: Session) => {
+    if (s.render) s.isRefreshDue = true;
+    else void refresh(s);
+  };
+
+  /**
    * Writes the current draft: creates the Chapter with its Questions if needed,
    * then writes the Tag and every new or changed Question with text. What another
    * tab or device has changed or deleted since stays so, and the view shows it.
@@ -534,7 +549,7 @@ export function useChapterEditor({
         )
         .catch((error: unknown) => {
           // Only the answer may be lost: then the Chapter is in the list.
-          void refresh(s);
+          refreshOnceClosed(s);
           throw error;
         });
       s.isChapterCreated = true;
@@ -675,18 +690,25 @@ export function useChapterEditor({
       results = await Promise.allSettled(removed.map(remove));
     }
     const failed = results.find((r) => r.status === 'rejected');
-    // The writes of Questions do not say whether the Chapter is gone as well.
-    if (failed || missing.question || removed.length > 0) {
-      missing.chapter ||= await utils.client.chapters.getChapter
-        .query({ id: chapterId }, { signal })
-        .then(
-          (chapter) => !chapter,
-          () => false,
-        );
+    // Only a write that has stored something shows that the Chapter still exists.
+    const isUnclear =
+      writes.length > 0
+        ? failed || missing.question
+        : deleteRemoved && !created;
+    if (isUnclear && !missing.chapter) {
+      try {
+        missing.chapter = !(await utils.client.chapters.getChapter.query(
+          { id: chapterId },
+          { signal },
+        ));
+      } catch (error) {
+        refreshOnceClosed(s);
+        throw error;
+      }
     }
     if (missing.chapter) {
       setChapterDeleted(s);
-      // No refresh yet: without the Chapter, the page could drop the editor.
+      refreshOnceClosed(s);
       return false;
     }
     const hasWritten = created || writes.length > 0 || removed.length > 0;
@@ -807,8 +829,9 @@ export function useChapterEditor({
 
   const close = () => {
     const s = sessionRef.current;
-    if (s?.isChapterDeleted) void refresh(s);
-    else if (s?.view) s.isLeft = s.view.isSaving || s.autoSaves > 0;
+    if (s?.view) {
+      s.isLeft = !s.isChapterDeleted && (s.view.isSaving || s.autoSaves > 0);
+    }
     end(s);
     sessionRef.current = null;
     notifyUnsaved();

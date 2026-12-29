@@ -348,13 +348,7 @@ describe('useChapterEditor', () => {
     });
 
     it('creates the Chapter with its Question in one request, also after a failure (#503)', async () => {
-      const { edit, result, backend, queryClient } = renderEditor();
-      const chaptersKey = getQueryKey(
-        trpc.chapters.getChapters,
-        { lectureId: 'l1' },
-        'query',
-      );
-      queryClient.setQueryData(chaptersKey, []);
+      const { edit, result, backend } = renderEditor();
       backend.chapters.createChapter.mockImplementationOnce(() => {
         throw new Error('offline');
       });
@@ -362,8 +356,6 @@ describe('useChapterEditor', () => {
 
       await act(() => edit().save());
       expect(edit()).toMatchObject({ saveFailed: true, isDirty: true });
-      // The server may have stored it, and only the answer was lost.
-      expect(queryClient.getQueryState(chaptersKey)?.isInvalidated).toBe(true);
 
       await act(() => edit().save());
       expect(result.current.edit).toBeNull();
@@ -372,6 +364,28 @@ describe('useChapterEditor', () => {
       const questions = [{ question: 'First' }];
       expect(calls).toMatchObject([[{ id, questions }], [{ id, questions }]]);
       expect(backend.questions.createQuestion).not.toHaveBeenCalled();
+    });
+
+    it('loads the list again if the user gives up after a failure', async () => {
+      const { edit, result, backend, queryClient } = renderEditor();
+      const chaptersKey = getQueryKey(
+        trpc.chapters.getChapters,
+        { lectureId: 'l1' },
+        'query',
+      );
+      queryClient.setQueryData(chaptersKey, []);
+      const isInvalidated = () =>
+        queryClient.getQueryState(chaptersKey)?.isInvalidated;
+      backend.chapters.createChapter.mockImplementationOnce(() => {
+        throw new Error('offline');
+      });
+      act(() => result.current.openNew('First'));
+      await act(() => edit().save());
+      // Not while the editor is open: the page could drop it.
+      expect(isInvalidated()).toBe(false);
+      // The server may have stored it, and only the answer was lost.
+      act(() => edit().close());
+      expect(isInvalidated()).toBe(true);
     });
 
     it('saves a Tag changed after the Chapter was created', async () => {
@@ -1030,6 +1044,11 @@ describe('useChapterEditor', () => {
         apply: ({ edit }: Editor) => edit().deleteQuestion('q2'),
         expected: { tag: 'Tag', questions: ['One: A1'] },
       },
+      {
+        change: 'nothing new since the last auto-save',
+        apply: () => {},
+        expected: { tag: 'Tag', questions: ['One: A1', 'Two: A2'] },
+      },
     ])(
       'is reported when $change is saved, and can be kept',
       async ({ apply, expected }) => {
@@ -1096,6 +1115,20 @@ describe('useChapterEditor', () => {
         saveFailed: true,
         canSave: true,
       });
+    });
+
+    it('keeps the editor open while it is not known', async () => {
+      const { edit, result, backend } = renderEditor();
+      act(() => result.current.openExisting(existingChapter));
+      await waitFor(() => expect(result.current.edit).not.toBeNull());
+      backend.chapters.getChapter.mockImplementationOnce(() => {
+        throw new Error('offline');
+      });
+      act(() => edit().deleteQuestion('q2'));
+      await act(() => edit().save());
+      expect(edit()).toMatchObject({ saveFailed: true, canSave: true });
+      await act(() => edit().save());
+      expect(result.current.edit).toBeNull();
     });
 
     it('gives the draft back if the user has left before it is found', async () => {

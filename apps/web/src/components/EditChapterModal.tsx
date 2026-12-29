@@ -265,7 +265,9 @@ export const EditChapterModal = ({
           ? t(conflictTexts[newerQuestion[1].conflict].blocked, {
               number: numberOf(newerQuestion[0]),
             })
-          : null;
+          : canSave
+            ? null
+            : t('editChapterModal.questionNeeded');
 
   const handleSave = useCallback(() => {
     if (isSaveDisabled) return;

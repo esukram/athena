@@ -131,6 +131,8 @@ async function mockApi(
         return reply([{ ...lecture, chapterCount: 2, questionCount: 3 }]);
       case 'lectures.getLecture':
         return reply(lecture);
+      case 'chapters.getChapter':
+        return reply({ id: input.id, lectureId, association: '', order: 0 });
       case 'chapters.getChapters':
         return reply(chapters);
       case 'chapters.searchChapters':

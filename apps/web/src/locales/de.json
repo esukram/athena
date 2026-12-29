@@ -174,6 +174,7 @@
     "changedButDeleted": "Sie haben diese Frage gelöscht, aber sie wurde in einem anderen Tab oder auf einem anderen Gerät geändert:",
     "deletedElsewhereQuestion": "Frage {{number}} wurde in einem anderen Tab oder auf einem anderen Gerät gelöscht. Wählen Sie vor dem Speichern, ob sie bleiben soll.",
     "changedButDeletedQuestion": "Sie haben Frage {{number}} gelöscht, aber sie wurde in einem anderen Tab oder auf einem anderen Gerät geändert. Wählen Sie vor dem Speichern, ob sie bleiben soll.",
+    "questionNeeded": "Geben Sie vor dem Speichern mindestens eine Frage ein.",
     "chapterDeletedElsewhere": "Dieses Kapitel wurde in einem anderen Tab oder auf einem anderen Gerät gelöscht.",
     "keepChapter": "Kapitel behalten",
     "discardChapter": "Kapitel verwerfen",
