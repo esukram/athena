@@ -518,6 +518,40 @@ test('a picture is corrected and accepted, then explains its parts', async ({
   await expect(page.getByText('Das Gerinnsel.')).toHaveCount(0);
 });
 
+// Regression test for #474: the center of the label jumped to the pointer.
+test('a label moves like the pointer, but not out of the picture', async ({
+  page,
+}) => {
+  const { picture, setLesson } = await mockApi(page, 'ready');
+  picture.current = {
+    id: 'p1',
+    alt: 'Eine Vene',
+    labels: [{ x: 40, y: 50, name: 'Thrombus', text: '' }],
+  };
+  setLesson({
+    title: 'Thrombose',
+    intro: 'Mein Text',
+    isStale: false,
+    picture: picture.current,
+  });
+  await page.goto(`/#/explore/${lectureId}/c1/edit`);
+  const handle = page.getByRole('button', { name: 'Move label 1: Thrombus' });
+  await handle.scrollIntoViewIfNeeded();
+  const start = (await handle.boundingBox())!;
+  const grip = { x: start.x + start.width - 4, y: start.y + start.height / 2 };
+  await page.mouse.move(grip.x, grip.y);
+  await page.mouse.down();
+  await page.mouse.move(grip.x + 20, grip.y + 10);
+  const moved = (await handle.boundingBox())!;
+  expect(Math.abs(moved.x - start.x - 20)).toBeLessThan(1);
+  expect(Math.abs(moved.y - start.y - 10)).toBeLessThan(1);
+
+  await page.mouse.move(0, grip.y);
+  await page.mouse.up();
+  await page.getByRole('button', { name: 'Save', exact: true }).click();
+  await expect.poll(() => picture.current!.labels[0].x).toBe(0);
+});
+
 // Regression test for #441: the form was higher than a low window, so its
 // buttons were cut off while it stuck below the app header.
 for (const withDraft of [false, true]) {
