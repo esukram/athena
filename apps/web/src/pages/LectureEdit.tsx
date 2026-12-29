@@ -69,9 +69,10 @@ const LectureEditor = () => {
   // show the editor, the notice stays.
   const { state } = useLocation();
   const isLoaded = !!lectureQuery.data && !!chaptersQuery.data;
-  const openDraft = useEffectEvent((draftId: string) =>
-    chapterEditor.openUnsaved(draftId, nextOrder),
-  );
+  const openDraft = useEffectEvent((draftId: string) => {
+    // The user may have started another Chapter while the page was loading.
+    if (!chapterEditor.edit) chapterEditor.openUnsaved(draftId, nextOrder);
+  });
   useEffect(() => {
     const draftId = (state as { draftId?: string } | null)?.draftId;
     if (draftId && isLoaded) openDraft(draftId);
