@@ -21,7 +21,8 @@ interface ChapterMenuProps {
 
 export const ChapterMenu = ({ chapter, lectureId }: ChapterMenuProps) => {
   const { t } = useTranslation();
-  const { edit, isReopening, openExisting } = useChapterEditor({ lectureId });
+  const { edit, isReopening, hasLoadFailed, dismissLoadFailed, openExisting } =
+    useChapterEditor({ lectureId });
   const isEditing = edit !== null;
   const navigate = useNavigate();
   const { isAvailable: hasExplorer } = useExplorerStatus();
@@ -74,6 +75,12 @@ export const ChapterMenu = ({ chapter, lectureId }: ChapterMenuProps) => {
         visible={isReopening}
         duration={Infinity}
         onDismiss={() => {}}
+      />
+      <Toast
+        message={t('editChapterModal.loadFailed')}
+        variant="error"
+        visible={hasLoadFailed}
+        onDismiss={dismissLoadFailed}
       />
     </>
   );

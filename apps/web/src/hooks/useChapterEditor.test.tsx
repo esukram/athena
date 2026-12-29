@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { onlineManager } from '@tanstack/react-query';
 import { act, renderHook, waitFor } from '@testing-library/react';
 import { getQueryKey } from '@trpc/react-query';
 import type { inferRouterInputs, inferRouterOutputs } from '@trpc/server';
@@ -400,7 +401,26 @@ describe('useChapterEditor', () => {
       expect(edit().draft.tag).toBe('Tag');
     });
 
-    it('opens with one blank Question when loading fails', async () => {
+    it('opens and updates the page behind it, also if the browser wrongly reports to be offline', async () => {
+      const { result, questionTexts, queryClient } = renderEditor();
+      const key = getQueryKey(
+        trpc.questions.getQuestions,
+        { chapterId: 'c1' },
+        'query',
+      );
+      queryClient.setQueryData(key, []);
+      onlineManager.setOnline(false);
+      try {
+        act(() => result.current.openExisting(existingChapter));
+        await waitFor(() => expect(result.current.edit).not.toBeNull());
+      } finally {
+        onlineManager.setOnline(true);
+      }
+      expect(questionTexts()).toEqual(['One', 'Two']);
+      expect(queryClient.getQueryData(key)).toHaveLength(2);
+    });
+
+    it('opens no draft when loading the Questions fails, and can try again', async () => {
       const backend = createBackend();
       backend.questions.getQuestions.mockImplementationOnce(() => {
         throw new Error('offline');
@@ -408,8 +428,13 @@ describe('useChapterEditor', () => {
       const { result, questionTexts } = renderEditor(backend);
       act(() => result.current.openExisting(existingChapter));
 
+      await waitFor(() => expect(result.current.hasLoadFailed).toBe(true));
+      expect(result.current.edit).toBeNull();
+
+      act(() => result.current.openExisting(existingChapter));
+      expect(result.current.hasLoadFailed).toBe(false);
       await waitFor(() => expect(result.current.edit).not.toBeNull());
-      expect(questionTexts()).toEqual(['']);
+      expect(questionTexts()).toEqual(['One', 'Two']);
     });
 
     it('writes nothing when a Question is added without changes', async () => {
@@ -696,7 +721,7 @@ describe('useChapterEditor', () => {
       backend.questions.getQuestions.mockImplementationOnce(
         () => c1Loaded.promise,
       );
-      const { result, questionTexts } = renderEditor(backend);
+      const { result, questionTexts, queryClient } = renderEditor(backend);
 
       act(() => result.current.openExisting(existingChapter));
       await waitFor(() =>
@@ -716,6 +741,13 @@ describe('useChapterEditor', () => {
       c1Loaded.resolve([]);
       await settle();
       expect(questionTexts()).toEqual(['Three']);
+      // Its answer may be older than what the page has loaded since.
+      const c1Key = getQueryKey(
+        trpc.questions.getQuestions,
+        { chapterId: 'c1' },
+        'query',
+      );
+      expect(queryClient.getQueryData(c1Key)).toBeUndefined();
     });
 
     it('lets a write in flight finish after close without reopening the editor', async () => {
