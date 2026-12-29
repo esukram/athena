@@ -106,6 +106,7 @@
     "masteredHint": "Sitzt: Karte kommt nicht mehr unter „Wiederholen“",
     "finished": "Training abgeschlossen. Das war die letzte Frage.",
     "saveFailed": "Die Markierung einer Karte konnte nicht gespeichert werden.",
+    "savesWhenOnline": "Sie sind offline. Die Markierung einer Karte ist noch nicht gespeichert. Lassen Sie diesen Tab geöffnet, bis Sie wieder online sind.",
     "loadFailed": "Die Trainingsinhalte konnten nicht geladen werden.",
     "chapterNotFound": "Dieses Kapitel gibt es in diesem Fach nicht.",
     "questionNotFound": "Diese Frage gibt es in diesem Kapitel nicht.",

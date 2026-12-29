@@ -41,7 +41,6 @@ import { ProgressBar } from './ProgressBar';
 import { ReviewEntry } from './ReviewEntry';
 import { ShuffleToggle } from './ShuffleToggle';
 import { SpeechPlayButton } from './SpeechPlayButton';
-import { Toast } from './Toast';
 import { Button } from './buttons/Button';
 
 export type { TrainingMode };
@@ -370,6 +369,14 @@ const TrainingSessionContent = ({
               onClickCapture={releaseFocus}
               className="min-w-0 outline-none"
             >
+              {session.savesWhenOnline && (
+                <p
+                  role="status"
+                  className="mb-3 text-sm font-medium text-error"
+                >
+                  {t('lectureTrain.savesWhenOnline')}
+                </p>
+              )}
               {notice ??
                 (() => {
                   const question = session.question;
@@ -562,13 +569,6 @@ const TrainingSessionContent = ({
           </div>
         )}
       </main>
-
-      <Toast
-        variant="error"
-        message={t('lectureTrain.saveFailed')}
-        visible={session.saveFailed}
-        onDismiss={session.dismissSaveFailed}
-      />
     </div>
   );
 };
@@ -609,9 +609,13 @@ function sessionNotice(
   t: TFunction,
   backToLectures: () => void,
 ) {
+  const leave = {
+    label: t('lectureTrain.backToLectures'),
+    onClick: backToLectures,
+  };
   // Nothing to go on with if no Question follows.
-  const nextAction = (label: string): NoticeAction[] =>
-    session.isLast ? [] : [{ label, onClick: session.next }];
+  const nextAction = (label: string): NoticeAction =>
+    session.isLast ? leave : { label, onClick: session.next };
 
   switch (session.status) {
     case 'ready':
@@ -622,12 +626,17 @@ function sessionNotice(
       return session.isReview ? (
         <Notice
           message={t('lectureTrain.reviewEmpty')}
-          actions={nextAction(t('lectureTrain.goToFirstChapter'))}
+          actions={[nextAction(t('lectureTrain.goToFirstChapter'))]}
         />
       ) : (
         <Notice
           message={t('lectureTrain.noContentYet')}
-          actions={nextAction(t('common.next'))}
+          actions={[
+            ...(session.isFirst
+              ? []
+              : [{ label: t('common.previous'), onClick: session.previous }]),
+            nextAction(t('common.next')),
+          ]}
           italic
         />
       );
@@ -636,10 +645,7 @@ function sessionNotice(
         <Notice
           message={t('lectureTrain.finished')}
           actions={[
-            {
-              label: t('lectureTrain.backToLectures'),
-              onClick: backToLectures,
-            },
+            leave,
             // Last, as it appears only once the rating is saved.
             ...(session.suggestsReview
               ? [

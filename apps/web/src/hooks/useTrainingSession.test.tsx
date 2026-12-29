@@ -1032,7 +1032,6 @@ describe('useTrainingSession', () => {
       await waitFor(() =>
         expect(result.current.session.question?.isAnnotated).toBe(false),
       );
-      expect(result.current.session.saveFailed).toBe(true);
 
       // Only the answer was lost: the next failure shows what the server has.
       backend.questions.updateQuestion.mockImplementationOnce(() => {
@@ -1227,20 +1226,6 @@ describe('useTrainingSession', () => {
 
       await waitForQuestion(result, 'q2a');
       expect(result.current.session.questions).toHaveLength(1);
-    });
-
-    it('reports a rating that could not be saved', async () => {
-      const backend = createBackend(['q1a', 'q2a']);
-      backend.questions.updateQuestion.mockImplementationOnce(() => {
-        throw new Error('offline');
-      });
-      const { result } = renderSession('/train/l1/review', { backend });
-      await waitForQuestion(result, 'q1a');
-
-      act(() => result.current.session.mastered());
-
-      await waitFor(() => expect(result.current.session.saveFailed).toBe(true));
-      expect(result.current.session.annotatedCount).toBe(2);
     });
 
     it('shows a text that was corrected during the round', async () => {
