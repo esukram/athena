@@ -1236,6 +1236,20 @@ describe('useChapterEditor', () => {
       expect(unsaved.current).toMatchObject({ chapterId: 'c1' });
     });
 
+    it('offers its draft at once while a save runs, until all is saved', async () => {
+      const { edit, unmount, unsaved, backend } = await openEditor();
+      const updated = holdUpdate(backend);
+      act(() => edit().updateQuestion('q1', { answer: 'Mine' }));
+      act(() => void edit().save());
+      await settle();
+      act(() => unmount());
+      expect(unsaved.current).toMatchObject({ chapterId: 'c1' });
+
+      await act(async () => updated.resolve());
+      await settle();
+      expect(unsaved.current).toBeNull();
+    });
+
     it('leaves nothing if nothing is unsaved, or the user has closed it', async () => {
       const unchanged = await openEditor();
       act(() => unchanged.unmount());

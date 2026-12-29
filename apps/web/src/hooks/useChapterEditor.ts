@@ -183,9 +183,9 @@ const notifyUnsaved = () => unsavedListeners.forEach((listener) => listener());
 const findUnlistedUnsaved = () =>
   [...writingSessions.values()].find(
     (s) =>
-      s.isLeft &&
-      (s.isRemoved || !s.isChapterCreated) &&
-      (s.isSlow || !s.slowTimer),
+      // The user did not choose to leave, so it does not wait for a write.
+      s.isRemoved ||
+      (s.isLeft && !s.isChapterCreated && (s.isSlow || !s.slowTimer)),
   );
 
 /**
@@ -262,6 +262,7 @@ const withoutQuestion = (draft: ChapterDraft, key: string): ChapterDraft => {
 
 const discardUnsaved = (s: Session) => {
   s.isLeft = false;
+  s.isRemoved = false;
   // The server may still store the Chapter. It is then in the list.
   s.abort.abort();
   writingSessions.delete(s.chapterId);
