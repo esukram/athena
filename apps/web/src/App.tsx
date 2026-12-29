@@ -95,7 +95,9 @@ export default function App() {
   return (
     <trpc.Provider client={trpcClient} queryClient={queryClient}>
       <QueryClientProvider client={queryClient}>
-        <RouterProvider router={router} />
+        {/* As a transition, a clicked link would render later than an update of
+            the old page, whose redirect would then replace the new entry. */}
+        <RouterProvider router={router} useTransitions={false} />
       </QueryClientProvider>
     </trpc.Provider>
   );

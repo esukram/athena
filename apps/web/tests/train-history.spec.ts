@@ -134,4 +134,37 @@ test.describe('Lecture Train - browser history', () => {
     await page.waitForTimeout(300);
     await expect(page).toHaveURL(/\/c1\/q2$/);
   });
+
+  test('a click on a link wins over the redirect to the first card', async ({
+    page,
+  }) => {
+    // The page holds the answer that the redirect waits for.
+    await page.addInitScript(() => {
+      const { fetch } = window;
+      window.fetch = async (...args) => {
+        const response = await fetch(...args);
+        if (String(args[0]).includes('getAnnotatedQuestionsByLecture')) {
+          const body: unknown = await response.json();
+          response.json = () =>
+            new Promise((resolve) =>
+              window.addEventListener('release', () => resolve(body)),
+            );
+        }
+        return response;
+      };
+    });
+    await openAddress(page, '');
+    const link = page.getByRole('link', { name: 'Back to Lectures' });
+    await expect(link).toBeVisible();
+    await page.waitForLoadState('networkidle');
+
+    // The click comes when the answer is there, but not shown yet.
+    await link.evaluate((element: HTMLElement) => {
+      window.dispatchEvent(new Event('release'));
+      setTimeout(() => element.click());
+    });
+    // The redirect would have happened by now.
+    await page.waitForTimeout(300);
+    await expect(page).toHaveURL(/#\/$/);
+  });
 });
