@@ -2,6 +2,7 @@ import { useTranslation } from 'react-i18next';
 import { useLocation, useNavigate } from 'react-router-dom';
 
 import { useUnsavedChapter } from '../hooks/useChapterEditor';
+import { useConfirmUnload } from '../hooks/useConfirmLeave';
 import { Button } from './buttons/Button';
 
 /**
@@ -13,6 +14,8 @@ export const UnsavedChapterNotice = () => {
   const navigate = useNavigate();
   const { pathname } = useLocation();
   const unsaved = useUnsavedChapter();
+  // The draft is only in memory.
+  useConfirmUnload(unsaved !== null);
   if (!unsaved) return null;
 
   const { lectureId, chapterId, title, discard } = unsaved;
@@ -24,7 +27,9 @@ export const UnsavedChapterNotice = () => {
       className="fixed bottom-20 left-1/2 z-40 flex w-max max-w-[calc(100vw-2rem)] -translate-x-1/2 flex-wrap items-center justify-end gap-2 rounded-lg border border-red-200 bg-red-100 px-4 py-3 text-sm font-medium text-red-800 shadow-sm"
     >
       <p className="mr-auto line-clamp-3 max-w-md min-w-0 break-words">
-        {t('unsavedChapter.message', { title })}
+        {t('unsavedChapter.message', {
+          title: title || t('common.untitled'),
+        })}
       </p>
       <Button
         size="sm"

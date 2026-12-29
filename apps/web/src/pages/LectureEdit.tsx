@@ -67,15 +67,22 @@ const LectureEditor = () => {
 
   // `UnsavedChapterNotice` leads here to open a draft again. Until the page can
   // show the editor, the notice stays.
-  const { state } = useLocation();
-  const isLoaded = !!lectureQuery.data && !!chaptersQuery.data;
+  const { state, pathname } = useLocation();
+  const isLoaded = !!lectureQuery.data && !chaptersQuery.isLoading;
   const openDraft = useEffectEvent((draftId: string) => {
+    if (!isLoaded) {
+      // Another click on the notice after the page could not be loaded.
+      if (lectureQuery.isError) void lectureQuery.refetch();
+      return;
+    }
     // The user may have started another Chapter while the page was loading.
     if (!chapterEditor.edit) chapterEditor.openUnsaved(draftId, nextOrder);
+    // Back must not open it a second time.
+    navigate(pathname, { replace: true, state: null });
   });
   useEffect(() => {
     const draftId = (state as { draftId?: string } | null)?.draftId;
-    if (draftId && isLoaded) openDraft(draftId);
+    if (draftId) openDraft(draftId);
   }, [state, isLoaded]);
 
   // Fetch all first questions for this lecture in a single call

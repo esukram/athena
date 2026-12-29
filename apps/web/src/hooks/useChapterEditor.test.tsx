@@ -1422,6 +1422,34 @@ describe('useChapterEditor', () => {
       expect(unsaved.current).toBeNull();
     });
 
+    it('is no longer reported once the Chapter exists, also if the next save still runs', async () => {
+      const unsaved = renderHook(() => useUnsavedChapter()).result;
+      const { edit, result, backend } = renderEditor();
+      const created = deferred<void>();
+      const store = backend.chapters.createChapter.getMockImplementation()!;
+      backend.chapters.createChapter.mockImplementationOnce((input) =>
+        created.promise.then(() => store(input)),
+      );
+      backend.questions.createQuestion.mockImplementation(never);
+      act(() => result.current.openNew(2, 'First'));
+      let second: string;
+      act(() => {
+        second = edit().addQuestion()!;
+      });
+      await settle();
+      act(() => edit().updateQuestion(second, { question: 'Second' }));
+      act(() => void edit().addQuestion());
+      act(() => edit().close());
+      await waitUntilSlow();
+      expect(unsaved.current).not.toBeNull();
+
+      await act(async () => created.resolve());
+      await waitFor(() =>
+        expect(backend.questions.createQuestion).toHaveBeenCalled(),
+      );
+      expect(unsaved.current).toBeNull();
+    });
+
     it('is gone after the user has discarded it, also if its save is slow', async () => {
       const { unsaved, backend } = await leaveDuringSave();
       await waitUntilSlow();

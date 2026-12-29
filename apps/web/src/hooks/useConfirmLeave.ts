@@ -2,6 +2,16 @@ import { type BlockerFunction, useBlocker } from 'react-router-dom';
 
 import { useEffect, useRef } from 'react';
 
+/** Asks before a reload or a closed tab loses unsaved changes. */
+export function useConfirmUnload(isDirty: boolean) {
+  useEffect(() => {
+    if (!isDirty) return;
+    const ask = (event: BeforeUnloadEvent) => event.preventDefault();
+    window.addEventListener('beforeunload', ask);
+    return () => window.removeEventListener('beforeunload', ask);
+  }, [isDirty]);
+}
+
 interface ConfirmLeaveOptions {
   /** Which navigations lose the changes. By default, all of them do. */
   isLeaving?: BlockerFunction;
@@ -33,12 +43,7 @@ export function useConfirmLeave(
     if (blocker.state === 'blocked') blocker.reset();
   }, [blocker]);
 
-  useEffect(() => {
-    if (!isDirty) return;
-    const ask = (event: BeforeUnloadEvent) => event.preventDefault();
-    window.addEventListener('beforeunload', ask);
-    return () => window.removeEventListener('beforeunload', ask);
-  }, [isDirty]);
+  useConfirmUnload(isDirty);
 
   return () => {
     isDoneRef.current = true;

@@ -412,6 +412,7 @@ export function useChapterEditor({
           throw error;
         });
       s.isChapterCreated = true;
+      notifyUnsaved();
       // Not the draft: an earlier attempt may have created the Chapter.
       s.persistedTag = stored.association;
       // Another tab may have added Questions since; `save` must not delete them.
@@ -511,18 +512,20 @@ export function useChapterEditor({
     if (!s.view) return;
     // Once its writes have ended, closing it again drops the draft.
     if (!s.slowTimer) writingSessions.delete(s.chapterId);
+    // The Chapter may have been moved since.
+    s.lectureId = lectureId;
     begin(s);
     commit(s, { ...s.view, isRestored: true });
   };
 
   /**
    * Opens the draft of `useUnsavedChapter` again, if it still exists. Another
-   * Chapter may have taken its place in the meantime, so it gets a new `order`.
+   * Chapter may have taken its place in the meantime, so it moves to `nextOrder`.
    */
-  const openUnsaved = (chapterId: string, order: number) => {
+  const openUnsaved = (chapterId: string, nextOrder: number) => {
     const s = writingSessions.get(chapterId);
     if (!s) return;
-    s.order = order;
+    s.order = Math.max(s.order, nextOrder);
     giveBack(s);
   };
 
@@ -561,15 +564,20 @@ export function useChapterEditor({
       const timeout = new AbortController();
       const { signal } = timeout;
       const timeoutTimer = setTimeout(() => timeout.abort(), SLOW_AFTER_MS);
-      // Not through the query cache: offline, that waits instead of failing.
       // Reload the Tag too: the caller's Chapter may predate that write.
-      // If that fails, the supplied Tag is good enough.
-      const chaptersLoaded = utils.client.chapters.getChapters
-        .query({ lectureId }, { signal })
-        .catch(() => null);
+      // If that fails or never ends, the supplied Tag is good enough.
+      const chaptersLoaded = Promise.race([
+        utils.chapters.getChapters
+          .fetch({ lectureId }, { networkMode: 'always' })
+          .catch(() => [chapter]),
+        new Promise<Chapter[]>((resolve) =>
+          signal.addEventListener('abort', () => resolve([chapter])),
+        ),
+      ]);
       let loaded: Question[];
-      let chapters: Chapter[] | null;
+      let chapters: Chapter[];
       try {
+        // Not through the query cache: offline, that waits instead of failing.
         loaded = await utils.client.questions.getQuestions.query(
           { chapterId: chapter.id },
           { signal },
@@ -589,7 +597,7 @@ export function useChapterEditor({
       // The page behind the editor must not show older ones.
       utils.questions.getQuestions.setData({ chapterId: chapter.id }, loaded);
       s.persistedTag =
-        chapters?.find((c) => c.id === chapter.id)?.association ??
+        chapters.find((c) => c.id === chapter.id)?.association ??
         chapter.association;
       const questions = loaded.map(({ id, question, answer, order }) => {
         s.persisted.set(id, { question, answer, order });
