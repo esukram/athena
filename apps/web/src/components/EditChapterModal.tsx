@@ -352,26 +352,14 @@ export const EditChapterModal = ({
                           />
                         </div>
 
-                        <div>
-                          <div className="flex items-center justify-between mb-2">
-                            <label
-                              // The preview has no field to point to.
-                              htmlFor={showPreview ? undefined : answerId}
-                              className="block text-sm font-medium text-on-surface"
-                            >
-                              {t('editChapterModal.answerMarkdown')}
-                            </label>
-                            <button
-                              type="button"
-                              tabIndex={-1}
-                              onClick={() => togglePreview(eq.key)}
-                              className="text-sm text-primary-600 hover:text-primary-700"
-                            >
-                              {showPreview
-                                ? t('common.edit')
-                                : t('editChapterModal.preview')}
-                            </button>
-                          </div>
+                        <div className="relative">
+                          <label
+                            // The preview has no field to point to.
+                            htmlFor={showPreview ? undefined : answerId}
+                            className="block text-sm font-medium text-on-surface mb-2"
+                          >
+                            {t('editChapterModal.answerMarkdown')}
+                          </label>
 
                           {showPreview ? (
                             <div className="w-full min-h-[200px] px-4 py-3 rounded-lg border border-border bg-surface prose prose-sm dark:prose-invert max-w-none overflow-y-auto">
@@ -402,6 +390,16 @@ export const EditChapterModal = ({
                               )}
                             />
                           )}
+                          {/* Last, so that Tab goes from the question to the answer. */}
+                          <button
+                            type="button"
+                            onClick={() => togglePreview(eq.key)}
+                            className="absolute top-0 right-0 text-sm text-primary-600 hover:text-primary-700"
+                          >
+                            {showPreview
+                              ? t('common.edit')
+                              : t('editChapterModal.preview')}
+                          </button>
                         </div>
                       </div>
                     )}

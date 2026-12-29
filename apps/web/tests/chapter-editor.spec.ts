@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test';
+import { type Page, expect, test } from '@playwright/test';
 
 // Browser journey proving the Chapter editor modal is wired up. The save and
 // auto-save races are covered at the module's interface in
@@ -176,9 +176,7 @@ test.describe('Chapter editor', () => {
     expect(createQuestionCallCount).toBe(2);
   });
 
-  test('the delete button is large enough for touch and leaves room for the chevron', async ({
-    page,
-  }) => {
+  async function openExistingChapter(page: Page) {
     const questions = ['First', 'Second'].map((question, order) => ({
       id: `q${order}`,
       chapterId: 'c1',
@@ -206,9 +204,42 @@ test.describe('Chapter editor', () => {
       });
     });
 
-    await page.setViewportSize({ width: 375, height: 800 });
     await page.goto(`/#/edit/${lectureId}`);
     await page.getByRole('button', { name: 'Edit Chapter' }).click();
+  }
+
+  test('Tab reaches the answer preview toggle in both modes', async ({
+    page,
+  }) => {
+    await openExistingChapter(page);
+    const question = page.getByPlaceholder('Enter question');
+    const answer = page.getByPlaceholder('Write your answer in Markdown...');
+    const preview = page.getByRole('button', { name: 'Preview', exact: true });
+    const edit = page.getByRole('button', { name: 'Edit', exact: true });
+    await answer.fill('**First answer**');
+
+    for (const key of ['Enter', 'Space']) {
+      await question.press('Tab');
+      await expect(answer).toBeFocused();
+      await page.keyboard.press('Tab');
+      await expect(preview).toBeFocused();
+      await page.keyboard.press(key);
+      await expect(
+        page.getByText('First answer', { exact: true }),
+      ).toBeVisible();
+
+      await question.press('Tab');
+      await expect(edit).toBeFocused();
+      await page.keyboard.press(key);
+      await expect(answer).toHaveValue('**First answer**');
+    }
+  });
+
+  test('the delete button is large enough for touch and leaves room for the chevron', async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 375, height: 800 });
+    await openExistingChapter(page);
 
     const deleteButtons = page.getByRole('button', { name: 'Delete question' });
     await expect(deleteButtons).toHaveCount(2);
