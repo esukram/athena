@@ -4,6 +4,7 @@ import {
   type ChapterPictureView,
   type DraftView,
   type ExplorerLessonView,
+  type PictureLabel,
   sourceTextOf,
 } from '@athena/domain/explorer';
 
@@ -96,7 +97,16 @@ async function mockApi(
         return reply({ ...picture, pauseReason: null });
       case 'explorer.savePicture': {
         const { illustrationId, alt, labels } = route.request().postDataJSON();
-        picture.current = { id: illustrationId, alt, labels };
+        // The server trims the texts.
+        picture.current = {
+          id: illustrationId,
+          alt: alt.trim(),
+          labels: labels.map((label: PictureLabel) => ({
+            ...label,
+            name: label.name.trim(),
+            text: label.text.trim(),
+          })),
+        };
         picture.proposal = null;
         lesson = lesson && { ...lesson, picture: picture.current };
         return reply(null);
@@ -801,6 +811,33 @@ test('the message about a partial save goes away when nothing is unsaved', async
   // The next change has nothing to do with that save.
   await alt.fill('Eine Kapillare');
   await expect(message).toHaveCount(0);
+});
+
+test('a saved picture is not unsaved because of spaces around its texts', async ({
+  page,
+}) => {
+  const { picture, setLesson } = await mockApi(page, 'ready');
+  picture.current = {
+    id: 'p1',
+    alt: 'Eine Vene',
+    labels: [{ x: 40, y: 50, name: 'Thrombus', text: '' }],
+  };
+  setLesson({
+    title: 'Thrombose',
+    intro: 'Mein Text',
+    isStale: false,
+    picture: picture.current,
+  });
+  await page.goto(`/#/explore/${lectureId}/c1/edit`);
+  await page.getByLabel('Description').fill('Eine Arterie ');
+  await page.getByLabel('Name of label 1').fill(' Gerinnsel ');
+  await page.getByLabel('Explanation of label 1').fill('Verstopft das Gefäß. ');
+  await page.getByLabel('Intro', { exact: true }).fill('Ein neuer Text.');
+  await page.getByRole('button', { name: 'Save', exact: true }).click();
+  await expect(page.getByText('Saved. There are more changes')).toBeVisible();
+
+  await page.getByRole('button', { name: 'Accept', exact: true }).click();
+  await expect(page).toHaveURL(/c1$/);
 });
 
 test('nothing typed into the editor is lost without a question', async ({

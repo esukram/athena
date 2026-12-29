@@ -25,6 +25,16 @@ const STEP: Record<string, [number, number]> = {
   ArrowDown: [0, 1],
 };
 const clamp = (value: number) => Math.min(100, Math.max(0, value));
+/** The texts are trimmed like on the server, so that a saved picture is equal. */
+const changesOf = ({ alt, labels }: Pick<PictureView, 'alt' | 'labels'>) => ({
+  alt: alt.trim(),
+  labels: labels.map(({ x, y, name, text }) => ({
+    x,
+    y,
+    name: name.trim(),
+    text: text.trim(),
+  })),
+});
 
 interface PictureFormProps {
   picture: PictureView;
@@ -56,21 +66,9 @@ export const PictureForm = ({
   const [labels, setLabels] = useState(() =>
     picture.labels.map((label) => ({ ...label, key: newClientKey() })),
   );
-  const changes = {
-    alt,
-    labels: labels.map(({ x, y, name, text }) => ({ x, y, name, text })),
-  };
+  const changes = changesOf({ alt, labels });
   const isDirty =
-    JSON.stringify(changes) !==
-    JSON.stringify({
-      alt: picture.alt,
-      labels: picture.labels.map(({ x, y, name, text }) => ({
-        x,
-        y,
-        name,
-        text,
-      })),
-    });
+    JSON.stringify(changes) !== JSON.stringify(changesOf(picture));
   useEffect(() => {
     onDirtyChange(isDirty);
     return () => onDirtyChange(false);
