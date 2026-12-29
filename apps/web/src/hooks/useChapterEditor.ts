@@ -87,9 +87,9 @@ interface Session {
 }
 
 /**
- * Sessions with unfinished writes, or with a draft that failed to be saved
- * after the user had left, by Chapter id. They outlive the editor and its page:
- * the Chapter can be opened again from another one.
+ * Sessions with unfinished writes, by Chapter id. If the user left during a
+ * write and it did not save the whole draft, the session stays here until the
+ * Chapter is opened again. That can be on another page.
  */
 const writingSessions = new Map<string, Session>();
 
@@ -163,6 +163,12 @@ const differsFromPersisted = (s: Session, draft: ChapterDraft) =>
     return saved ? isChanged(saved, q) : !isBlank(q);
   });
 
+/** Unlike `isDirty`, this does not count an auto-save that is still running. */
+const isUnsaved = (s: Session) =>
+  s.view !== null &&
+  (differsFromPersisted(s, s.view.draft) ||
+    removedKeys(s, s.view.draft).length > 0);
+
 /**
  * The Chapter editing lifecycle: opening a new or existing Chapter, the
  * draft, auto-save and manual save as one serialized write path, and what to
@@ -234,9 +240,6 @@ export function useChapterEditor({
         return await job(signal);
       } catch (error) {
         s.writer.attempt++;
-        if (s.isLeft && s.view) {
-          commit(s, { ...s.view, isSaving: false, saveFailed: true });
-        }
         throw error;
       } finally {
         clearTimeout(timer);
@@ -250,7 +253,7 @@ export function useChapterEditor({
     s.queue = ended;
     writingSessions.set(s.chapterId, s);
     void ended.then(() => {
-      if (s.queue !== ended || (s.isLeft && s.view?.saveFailed)) return;
+      if (s.queue !== ended || (s.isLeft && isUnsaved(s))) return;
       writingSessions.delete(s.chapterId);
     });
     return run;
@@ -422,7 +425,7 @@ export function useChapterEditor({
       // A reopened Chapter must observe writes from its previous opening.
       await previous?.queue;
       if (sessionRef.current !== s) return;
-      // Its writes have ended, but it is still there: they failed.
+      // Its writes have ended, but it is still there: not all is saved.
       if (previous && writingSessions.get(chapter.id) === previous) {
         writingSessions.delete(chapter.id);
         return giveBack();
@@ -504,8 +507,10 @@ export function useChapterEditor({
       },
       // ponytail: a failed auto-save stays silent, as before; the next save
       // retries whatever is still missing. Some Questions may be persisted now.
+      // A user who has left gets the message with the draft.
       () => {
-        if (s.view) commit(s, s.view);
+        if (!s.view) return;
+        commit(s, { ...s.view, saveFailed: s.view.saveFailed || s.isLeft });
       },
     );
     return added.key;
@@ -543,11 +548,8 @@ export function useChapterEditor({
       });
       // A retry has taken over.
       if (signal.aborted) return;
-      commit(s, { ...s.view, isSaving: false });
-      const { draft } = s.view;
-      const isSaved =
-        !differsFromPersisted(s, draft) && removedKeys(s, draft).length === 0;
-      if (!isBlocked && isSaved) end(s);
+      commit(s, { ...s.view, isSaving: false, saveFailed: false });
+      if (!isBlocked && !isUnsaved(s)) end(s);
     } catch {
       if (signal.aborted) return;
       if (s.view) commit(s, { ...s.view, isSaving: false, saveFailed: true });

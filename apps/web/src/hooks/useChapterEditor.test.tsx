@@ -951,32 +951,42 @@ describe('useChapterEditor', () => {
       expect(backend.questions.deleteQuestion).toHaveBeenCalledOnce();
     });
 
-    it('gives the draft back once if it fails after the user has left', async () => {
-      const { edit, result, backend } = renderEditor();
-      const updated = deferred<undefined>();
-      backend.questions.updateQuestion.mockImplementationOnce(
-        () => updated.promise,
-      );
-      act(() => result.current.openExisting(existingChapter));
-      await waitFor(() => expect(result.current.edit).not.toBeNull());
-      act(() => edit().updateQuestion('q1', { answer: 'Unsaved' }));
-      act(() => void edit().save());
-      await waitUntilSlow();
-      act(() => edit().close());
-      await act(async () => updated.reject(new Error('timeout')));
-      await settle();
+    it.each([
+      { outcome: 'fails', saveFailed: true, stored: 'A1' },
+      { outcome: 'saves an older text', saveFailed: false, stored: 'Older' },
+    ])(
+      'gives the draft back once if it $outcome after the user has left',
+      async ({ saveFailed, stored }) => {
+        const { edit, result, backend } = renderEditor();
+        const updated = deferred<void>();
+        const store = backend.questions.updateQuestion.getMockImplementation()!;
+        backend.questions.updateQuestion.mockImplementationOnce((input) =>
+          updated.promise.then(() => store(input)),
+        );
+        act(() => result.current.openExisting(existingChapter));
+        await waitFor(() => expect(result.current.edit).not.toBeNull());
+        act(() => edit().updateQuestion('q1', { answer: 'Older' }));
+        act(() => void edit().save());
+        await waitUntilSlow();
+        act(() => edit().updateQuestion('q1', { answer: 'Unsaved' }));
+        act(() => edit().close());
+        await act(async () =>
+          saveFailed ? updated.reject(new Error('timeout')) : updated.resolve(),
+        );
+        await settle();
 
-      act(() => result.current.openExisting(existingChapter));
-      await waitFor(() => expect(result.current.edit).not.toBeNull());
-      expect(edit()).toMatchObject({ isSaving: false, saveFailed: true });
-      expect(edit().draft.questions[0].answer).toBe('Unsaved');
+        act(() => result.current.openExisting(existingChapter));
+        await waitFor(() => expect(result.current.edit).not.toBeNull());
+        expect(edit()).toMatchObject({ isSaving: false, saveFailed });
+        expect(edit().draft.questions[0].answer).toBe('Unsaved');
 
-      // This time, the user has seen the message and discards the draft.
-      act(() => edit().close());
-      act(() => result.current.openExisting(existingChapter));
-      await waitFor(() => expect(result.current.edit).not.toBeNull());
-      expect(edit().draft.questions[0].answer).toBe('A1');
-    });
+        // This time, the user discards the draft.
+        act(() => edit().close());
+        act(() => result.current.openExisting(existingChapter));
+        await waitFor(() => expect(result.current.edit).not.toBeNull());
+        expect(edit().draft.questions[0].answer).toBe(stored);
+      },
+    );
 
     it('does not block another Chapter', async () => {
       const { edit, result, backend, questionTexts } = renderEditor();
