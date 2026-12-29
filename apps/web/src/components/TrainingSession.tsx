@@ -24,9 +24,7 @@ import {
 } from '@athena/domain/training';
 
 import {
-  REVIEW_CHAPTER,
   type TrainingSession as Session,
-  type TrainingLocationState,
   useTrainingSession,
 } from '../hooks/useTrainingSession';
 import { hasModifierKey } from '../utils/hasModifierKey';
@@ -390,17 +388,7 @@ const TrainingSessionContent = ({
                         </div>
                         <ShuffleToggle
                           checked={mode === 'randomized'}
-                          onChange={(checked) =>
-                            navigate(
-                              `/${checked ? 'train-random' : 'train'}/${lectureId}${isReview ? `/${REVIEW_CHAPTER}` : ''}`,
-                              // Changing the order is not a new start.
-                              {
-                                state: {
-                                  skipReview: true,
-                                } satisfies TrainingLocationState,
-                              },
-                            )
-                          }
+                          onChange={session.setRandomized}
                         />
                       </div>
 

@@ -526,6 +526,79 @@ describe('useTrainingSession', () => {
     },
   );
 
+  describe('jumping to another place', () => {
+    const jumps = {
+      chapter: ({ session }: Rendered['current']) =>
+        session.selectChapter(session.chapters[1]),
+      review: ({ session }: Rendered['current']) => session.startReview(),
+      origin: ({ session }: Rendered['current']) => session.goToOrigin(),
+    };
+
+    it.each([
+      { jump: 'chapter', from: 'train/l1/c1/q1b', to: 'train/l1/c2' },
+      { jump: 'review', from: 'train/l1/c1/q1b', to: 'train/l1/review' },
+      { jump: 'origin', from: 'train/l1/review/q1a', to: 'train/l1/c1/q1a' },
+    ] as const)(
+      'takes a double click on $jump as one',
+      async ({ jump, from, to }) => {
+        const { result } = renderSession(`/${from}`, {
+          backend: createBackend(['q1a', 'q2a']),
+        });
+        await waitFor(() =>
+          expect(result.current.session.status).toBe('ready'),
+        );
+
+        act(() => {
+          jumps[jump](result.current);
+          jumps[jump](result.current);
+        });
+        expect(result.current.path).toBe(`/${to}`);
+
+        act(() => result.current.navigate(-1));
+        expect(result.current.path).toBe(`/${from}`);
+      },
+    );
+
+    it('goes to the Chapter that was clicked last', async () => {
+      const { result } = renderSession('/train/l1/c1');
+      await waitForQuestion(result, 'q1a');
+      const { selectChapter, chapters } = result.current.session;
+
+      act(() => {
+        selectChapter(chapters[1]);
+        selectChapter(chapters[2]);
+      });
+      expect(result.current.path).toBe('/train/l1/c3');
+
+      act(() => result.current.navigate('/train/l1/c1'));
+      // Also back to the one that is still shown.
+      act(() => {
+        result.current.session.selectChapter(chapters[1]);
+        result.current.session.selectChapter(chapters[0]);
+      });
+      expect(result.current.path).toBe('/train/l1/c1');
+    });
+
+    it.each(['c2', 'c2/q2a'])(
+      'adds no entry for the Chapter that is open at its start (%s)',
+      async (open) => {
+        const { result } = renderSession('/train/l1/c1/q1a');
+        await waitForQuestion(result, 'q1a');
+        act(() => result.current.navigate(`/train/l1/${open}`));
+        await waitForQuestion(result, 'q2a');
+        const { cardKey, selectChapter, chapters } = result.current.session;
+
+        act(() => selectChapter(chapters[1]));
+        expect(result.current.path).toBe('/train/l1/c2');
+        // Still a new card, so a flipped one shows its question again.
+        expect(result.current.session.cardKey).not.toBe(cardKey);
+
+        act(() => result.current.navigate(-1));
+        expect(result.current.path).toBe('/train/l1/c1/q1a');
+      },
+    );
+  });
+
   describe('rating the last Question', () => {
     it.each([
       { mode: 'regular', url: '/train/l1/c3/q3b' },

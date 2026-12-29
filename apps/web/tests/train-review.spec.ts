@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test';
+import { type Locator, expect, test } from '@playwright/test';
 
 test('the review collects the flagged cards until they are known', async ({
   page,
@@ -83,6 +83,35 @@ test('the review collects the flagged cards until they are known', async ({
   await expect(chapters.nth(0)).not.toHaveClass(/border-l-4/);
   await expect(chapters.nth(1)).toHaveClass(/border-l-4/);
   await expect(chapters.nth(2)).toHaveClass(/border-l-4/);
+
+  // A double click adds one history entry, so one press of Back undoes it.
+  // Clicked in the page: both clicks have to arrive before the next card.
+  const historyLength = () => page.evaluate(() => window.history.length);
+  const start = await historyLength();
+  const doubleClick = (button: Locator) =>
+    button.evaluate((element: HTMLButtonElement) => {
+      element.click();
+      element.click();
+    });
+  await doubleClick(page.getByRole('button', { name: 'Chapter 2: Text q2' }));
+  await expect(page).toHaveURL(new RegExp(`/train/${lectureId}/c2/q3$`));
+  await expect(page.getByText('Question 2 of 2')).toBeVisible();
+  expect(await historyLength()).toBe(start + 1);
+  await doubleClick(review);
+  await expect(page).toHaveURL(new RegExp(`/train/${lectureId}/review$`));
+  await expect(page.getByText('Question 1 of 2')).toBeVisible();
+  expect(await historyLength()).toBe(start + 2);
+  await doubleClick(chapters.nth(2));
+  await expect(page).toHaveURL(new RegExp(`/train/${lectureId}/c3$`));
+  await expect(page.getByText('Question 1 of 1')).toBeVisible();
+  // Neither does a later click on the chapter that is open now.
+  await chapters.nth(2).click();
+  expect(await historyLength()).toBe(start + 3);
+  await doubleClick(page.getByRole('button', { name: 'Shuffle' }));
+  await expect(page).toHaveURL(/\/train-random\/[^/]+\/c\d\?seed=\d+$/);
+  expect(await historyLength()).toBe(start + 4);
+  await page.goto(`/#/train/${lectureId}/review`);
+  await expect(page.getByText('Question 1 of 2')).toBeVisible();
 
   // A card to practise again comes back at the end of the round.
   await flip.click();
