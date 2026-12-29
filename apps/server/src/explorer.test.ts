@@ -109,7 +109,7 @@ beforeEach(async () => {
   lectureId = (
     await api.lectures.createLecture({ title: 'L', description: 'D' })
   ).id;
-  chapterId = (await api.chapters.createChapter({ lectureId, order: 0 })).id;
+  chapterId = (await api.chapters.createChapter({ lectureId })).id;
   const add = (question: string, order: number) =>
     api.questions.createQuestion({ chapterId, question, answer: 'a', order });
   first = await add('Was?', 0);
@@ -514,8 +514,7 @@ describe('Explorer pictures', () => {
       labels,
     });
 
-    const second = (await api.chapters.createChapter({ lectureId, order: 1 }))
-      .id;
+    const second = (await api.chapters.createChapter({ lectureId })).id;
     await api.questions.createQuestion({
       chapterId: second,
       question: 'Q',

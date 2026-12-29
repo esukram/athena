@@ -29,12 +29,15 @@ const fakeEdit = (overrides: Partial<ChapterEdit>): ChapterEdit => ({
   isDirty: false,
   canSave: true,
   missingTextKey: undefined,
+  newer: { questions: new Map() },
   isSaving: false,
   isSlow: false,
   isAutoSaving: false,
   saveFailed: false,
   isRestored: false,
   setTag: vi.fn(),
+  resolveTag: vi.fn(),
+  resolveQuestion: vi.fn(),
   updateQuestion: vi.fn(),
   addQuestion: vi.fn(),
   deleteQuestion: vi.fn(),
@@ -65,7 +68,12 @@ const holdCreateChapter = () => {
   const createChapter = vi.fn(
     async ({ questions = [], ...input }: NewChapterInput) => {
       await created.promise;
-      const chapter = { id: 'chapter-1', association: '', ...input };
+      const chapter = {
+        id: 'chapter-1',
+        association: '',
+        order: 0,
+        ...input,
+      };
       return {
         ...chapter,
         questions: questions.map((q, i) => ({
@@ -89,7 +97,7 @@ const openNewWithHeldCreate = () => {
     const { edit, openNew } = useChapterEditor({ lectureId: 'lecture-1' });
     return (
       <>
-        <button onClick={() => openNew(0, 'First')}>Open</button>
+        <button onClick={() => openNew('First')}>Open</button>
         {edit && <EditChapterModal edit={edit} />}
       </>
     );
@@ -113,7 +121,7 @@ describe('EditChapterModal', () => {
       });
       return (
         <>
-          <button onClick={() => openNew(0, 'What is 2 + 2?')}>Open</button>
+          <button onClick={() => openNew('What is 2 + 2?')}>Open</button>
           {edit && <EditChapterModal edit={edit} />}
         </>
       );

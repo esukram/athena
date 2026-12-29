@@ -161,7 +161,12 @@
     "saveSlow": "Saving takes longer than expected. Check your connection. You can wait or try again.",
     "questionWithoutText": "Question {{number}} has no text. Enter its text before you save.",
     "saveFailed": "Saving failed. Please try again.",
-    "restored": "You are editing an earlier draft that was not fully saved. If the chapter was changed since then, saving can replace newer text."
+    "restored": "You are editing an earlier draft that was not fully saved.",
+    "newerText": "Newer text from another tab or device:",
+    "keepMine": "Keep my text",
+    "takeNewer": "Use the newer text",
+    "newerQuestion": "Question {{number}} was changed in another tab or on another device. Choose which text to keep before you save.",
+    "newerAssociation": "The association was changed in another tab or on another device. Choose which one to keep before you save."
   },
   "unsavedChapter": {
     "message": "The new chapter \"{{title}}\" has not been saved.",

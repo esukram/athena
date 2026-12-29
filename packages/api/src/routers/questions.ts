@@ -47,6 +47,10 @@ export const questionsRouter = router({
         answer: z.string().optional(),
         order: z.number().int().min(0).optional(),
         isAnnotated: z.boolean().optional(),
+        /** The texts that may be replaced. Any other one stays. */
+        replaces: z
+          .array(z.object({ question: z.string(), answer: z.string() }))
+          .optional(),
       }),
     )
     .mutation(({ ctx, input: { writeOrder, ...changes } }) => {

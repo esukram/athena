@@ -559,6 +559,47 @@ test.describe('Chapter editor', () => {
     await expect(restored).toHaveCount(0);
   });
 
+  test('newer text from another tab is kept until the user chooses', async ({
+    page,
+  }) => {
+    await openExistingChapter(page);
+    // Another tab has saved since the editor was opened.
+    let stored = { question: 'First', answer: 'From another tab' };
+    await page.route('**/api/trpc/questions.updateQuestion*', async (route) => {
+      const { id, question, answer, order, replaces } = route
+        .request()
+        .postDataJSON();
+      const isKnown = replaces.some(
+        (known: typeof stored) => known.answer === stored.answer,
+      );
+      if (isKnown) stored = { question, answer };
+      await route.fulfill({
+        json: { result: { data: { id, ...stored, order } } },
+      });
+    });
+    const heading = page.getByRole('heading', { name: 'Edit Chapter' });
+    const answer = page.getByPlaceholder('Write your answer in Markdown...');
+    const save = page.getByRole('button', { name: 'Save', exact: true });
+
+    await answer.fill('Mine');
+    await save.click();
+    await expect(
+      page.getByText('Question 1 was changed in another tab'),
+    ).toBeVisible();
+    await expect(
+      page.getByText('From another tab', { exact: true }),
+    ).toBeVisible();
+    await expect(save).toBeDisabled();
+    expect(stored.answer).toBe('From another tab');
+
+    await page.getByRole('button', { name: 'Keep my text' }).click();
+    await expect(page.getByRole('button', { name: /First/ })).toBeFocused();
+    await expect(answer).toHaveValue('Mine');
+    await save.click();
+    await expect(heading).toHaveCount(0);
+    expect(stored.answer).toBe('Mine');
+  });
+
   test('questions that cannot be loaded give a message instead of an empty editor', async ({
     page,
     context,

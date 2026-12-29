@@ -161,7 +161,12 @@
     "saveSlow": "Das Speichern dauert länger als erwartet. Prüfen Sie Ihre Verbindung. Sie können warten oder es erneut versuchen.",
     "questionWithoutText": "Frage {{number}} hat keinen Text. Geben Sie vor dem Speichern einen Text ein.",
     "saveFailed": "Speichern fehlgeschlagen. Bitte erneut versuchen.",
-    "restored": "Sie bearbeiten einen früheren Entwurf, der nicht vollständig gespeichert wurde. Wenn das Kapitel seitdem geändert wurde, kann das Speichern neueren Text ersetzen."
+    "restored": "Sie bearbeiten einen früheren Entwurf, der nicht vollständig gespeichert wurde.",
+    "newerText": "Neuerer Text aus einem anderen Tab oder von einem anderen Gerät:",
+    "keepMine": "Meinen Text behalten",
+    "takeNewer": "Neueren Text übernehmen",
+    "newerQuestion": "Frage {{number}} wurde in einem anderen Tab oder auf einem anderen Gerät geändert. Wählen Sie vor dem Speichern, welcher Text bleiben soll.",
+    "newerAssociation": "Die Zuordnung wurde in einem anderen Tab oder auf einem anderen Gerät geändert. Wählen Sie vor dem Speichern, welche bleiben soll."
   },
   "unsavedChapter": {
     "message": "Das neue Kapitel „{{title}}“ wurde nicht gespeichert.",

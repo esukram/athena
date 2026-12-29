@@ -5,6 +5,7 @@ import {
   deleteChapter,
   moveChapter,
   reorderChapter,
+  updateChapter,
 } from '@athena/domain';
 
 import { publicProcedure, router } from '../trpc.js';
@@ -31,7 +32,6 @@ export const chaptersRouter = router({
         id: z.uuid().optional(),
         lectureId: z.string(),
         association: z.string().default(''),
-        order: z.number().int().min(0),
         questions: z.array(newQuestionInput).default([]),
       }),
     )
@@ -46,12 +46,13 @@ export const chaptersRouter = router({
       z.object({
         id: z.string(),
         association: z.string().optional(),
+        /** The Tags that may be replaced. Any other one stays. */
+        replaces: z.array(z.string()).optional(),
         order: z.number().int().min(0).optional(),
       }),
     )
-    .mutation(({ ctx, input }) => {
-      const { id, writeOrder, ...data } = input;
-      return ctx.chapterRepository.update(id, data);
+    .mutation(({ ctx, input: { writeOrder, ...changes } }) => {
+      return updateChapter(ctx, changes);
     }),
   deleteChapter: publicProcedure
     .input(z.object({ id: z.string() }))

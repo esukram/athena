@@ -37,6 +37,7 @@ export interface ChapterDraft {
 }
 
 type QuestionContent = Omit<DraftQuestion, 'key'>;
+type QuestionText = Pick<DraftQuestion, 'question' | 'answer'>;
 
 interface PersistedQuestion extends QuestionContent {
   /**
@@ -44,16 +45,34 @@ interface PersistedQuestion extends QuestionContent {
    * not have applied it, so the Question counts as changed.
    */
   unconfirmed?: 'create' | 'update' | 'delete';
+  /**
+   * The texts that the server can hold if nobody else has changed the Question:
+   * the last confirmed one, and those sent since. A write replaces only these.
+   */
+  known: QuestionText[];
+  /**
+   * Another tab or device has written this text. The server kept it, and the
+   * user has not chosen yet.
+   */
+  isNewer?: boolean;
+}
+
+/** What another tab or device has written, where the draft differs from it. */
+interface NewerContent {
+  tag?: string;
+  /** By draft key. */
+  questions: ReadonlyMap<string, QuestionText>;
 }
 
 interface EditorView {
   draft: ChapterDraft;
   /** The draft differs from what this session knows is persisted. */
   isDirty: boolean;
-  /** Persisted Questions are missing from the draft; `save` deletes them. */
-  hasRemoved: boolean;
+  canSave: boolean;
   /** The first Question that needs a text; it blocks `save`. */
   missingTextKey: string | undefined;
+  /** The user has to choose between it and the draft; it blocks `save`. */
+  newer: NewerContent;
   isSaving: boolean;
   /**
    * An auto-save is pending: the server may already hold more than this
@@ -64,10 +83,7 @@ interface EditorView {
   isSlow: boolean;
   /** A write failed, and no later one has made up for it. */
   saveFailed: boolean;
-  /**
-   * The draft comes from an earlier opening. Until the editor closes, it is not
-   * compared with the server, which may hold newer text by now.
-   */
+  /** The draft comes from an earlier opening. */
   isRestored: boolean;
 }
 
@@ -88,9 +104,11 @@ interface Session {
   chapterId: string;
   /** False until the server has confirmed that it stored a new Chapter. */
   isChapterCreated: boolean;
-  order: number;
   /** Null while it is not known which Tag the server holds. */
   persistedTag: string | null;
+  /** Like `known` and `isNewer` of a Question. */
+  knownTags: string[];
+  isTagNewer: boolean;
   /** Questions that the server holds, or may hold, by draft key. */
   persisted: Map<string, PersistedQuestion>;
   /** Writes run one at a time. Resolves when the last one has ended. */
@@ -160,14 +178,42 @@ const hasText = (q: QuestionContent) => q.question.trim() !== '';
 /** A Question that was never persisted can be dropped if it is blank. */
 const isBlank = (q: QuestionContent) => !hasText(q) && q.answer.trim() === '';
 
-const isChanged = (saved: PersistedQuestion, q: QuestionContent) =>
+const isChanged = (
+  saved: QuestionContent & Pick<PersistedQuestion, 'unconfirmed'>,
+  q: QuestionContent,
+) =>
   saved.unconfirmed !== undefined ||
   saved.question.trim() !== q.question.trim() ||
   saved.answer !== q.answer ||
   saved.order !== q.order;
 
-const canSave = ({ draft, hasRemoved, missingTextKey }: EditorView) =>
-  !missingTextKey && (hasRemoved || draft.questions.some(hasText));
+/** Remembers a write that is about to be sent: its answer can get lost. */
+const setSent = (
+  s: Session,
+  id: string,
+  content: QuestionContent,
+  unconfirmed: 'create' | 'update',
+) => {
+  const { question, answer } = content;
+  const known = [...(s.persisted.get(id)?.known ?? []), { question, answer }];
+  s.persisted.set(id, { ...content, unconfirmed, known });
+  return known;
+};
+
+/** Remembers what the server holds after `sent`. */
+const setStored = (
+  s: Session,
+  id: string,
+  { question, answer, order }: QuestionContent,
+  sent: QuestionContent,
+) => {
+  const stored = { question, answer, order };
+  s.persisted.set(id, {
+    ...stored,
+    known: [{ question, answer }],
+    isNewer: isChanged(stored, sent),
+  });
+};
 
 const discardUnsaved = (s: Session) => {
   s.isLeft = false;
@@ -180,11 +226,13 @@ const discardUnsaved = (s: Session) => {
 const newSession = (
   chapter: Pick<
     Session,
-    'lectureId' | 'chapterId' | 'isChapterCreated' | 'order' | 'persistedTag'
+    'lectureId' | 'chapterId' | 'isChapterCreated' | 'persistedTag'
   >,
 ): Session => ({
   ...chapter,
   writer: writerOf(chapter.chapterId),
+  knownTags: [],
+  isTagNewer: false,
   persisted: new Map(),
   queue: Promise.resolve(),
   abort: new AbortController(),
@@ -212,6 +260,22 @@ const findMissingTextKey = (s: Session, draft: ChapterDraft) =>
       !hasText(q) &&
       ((s.isChapterCreated && s.persisted.has(q.key)) || !isBlank(q)),
   )?.key;
+
+const findNewer = (s: Session, draft: ChapterDraft): NewerContent => {
+  const questions = new Map<string, QuestionText>();
+  for (const q of draft.questions) {
+    const saved = s.persisted.get(q.key);
+    if (saved?.isNewer && isChanged(saved, q)) questions.set(q.key, saved);
+  }
+  const isTagNewer = s.isTagNewer && draft.tag !== s.persistedTag;
+  return {
+    tag: isTagNewer ? (s.persistedTag ?? undefined) : undefined,
+    questions,
+  };
+};
+
+const hasNewer = ({ tag, questions }: NewerContent) =>
+  tag !== undefined || questions.size > 0;
 
 /** Ignores removed Questions; `removedKeys` finds them. */
 const differsFromPersisted = (s: Session, draft: ChapterDraft) =>
@@ -266,13 +330,21 @@ export function useChapterEditor({
     s: Session,
     next: Pick<EditorView, 'draft' | 'isSaving' | 'saveFailed' | 'isRestored'>,
   ) => {
-    const hasRemoved = removedKeys(s, next.draft).length > 0;
+    const { draft } = next;
+    const missingTextKey = findMissingTextKey(s, draft);
+    const newer = findNewer(s, draft);
     s.view = {
       ...next,
-      isDirty: hasRemoved || differsFromPersisted(s, next.draft),
+      isDirty:
+        removedKeys(s, draft).length > 0 || differsFromPersisted(s, draft),
       isAutoSaving: s.autoSaves > 0,
-      hasRemoved,
-      missingTextKey: findMissingTextKey(s, next.draft),
+      // Only a new Chapter needs a Question.
+      canSave:
+        !missingTextKey &&
+        !hasNewer(newer) &&
+        (s.isChapterCreated || draft.questions.some(hasText)),
+      missingTextKey,
+      newer,
       isSlow: s.isSlow,
     };
     s.render?.(s.view);
@@ -364,7 +436,8 @@ export function useChapterEditor({
 
   /**
    * Writes the current draft: creates the Chapter with its Questions if needed,
-   * then writes the Tag and every new or changed Question with text. Only
+   * then writes the Tag and every new or changed Question with text. What another
+   * tab or device has changed since stays, and the view shows it. Only
    * `deleteRemoved` also deletes the persisted Questions that are no longer in
    * the draft, once everything else is written. Returns whether anything needed
    * writing. Throws if any write failed; the ones that succeeded are remembered,
@@ -383,23 +456,22 @@ export function useChapterEditor({
       answer: q.answer,
       order: q.order,
     }));
-    const findRemoved = () => (deleteRemoved ? removedKeys(s, draft) : []);
-    if (questions.length === 0 && findRemoved().length === 0) return false;
+    if (!s.isChapterCreated && questions.length === 0) return false;
 
     const { lectureId, chapterId } = s;
     const writeOrder = { writer: s.writer.id, attempt: s.writer.attempt };
     let created = false;
     if (!s.isChapterCreated) {
       for (const { id, ...content } of questions) {
-        s.persisted.set(id, { ...content, unconfirmed: 'create' });
+        setSent(s, id, content, 'create');
       }
       s.persistedTag = null;
+      s.knownTags = [...s.knownTags, draft.tag];
       const stored = await utils.client.chapters.createChapter
         .mutate(
           {
             id: chapterId,
             lectureId,
-            order: s.order,
             association: draft.tag,
             questions,
             writeOrder,
@@ -415,51 +487,62 @@ export function useChapterEditor({
       notifyUnsaved();
       // Not the draft: an earlier attempt may have created the Chapter.
       s.persistedTag = stored.association;
+      // Of all attempts, only the one that was stored counts from now on.
+      s.knownTags = s.knownTags.filter((tag) => tag === stored.association);
       // Another tab may have added Questions since; `save` must not delete them.
       s.persisted = new Map(
-        stored.questions
-          .filter(({ id }) => s.persisted.has(id))
-          .map(({ id, question, answer, order }) => [
-            id,
-            { question, answer, order },
-          ]),
+        stored.questions.flatMap(({ id, question, answer, order }) => {
+          const sent = s.persisted.get(id);
+          if (!sent) return [];
+          const known = sent.known.filter(
+            (text) => text.question === question && text.answer === answer,
+          );
+          return [[id, { question, answer, order, known }]];
+        }),
       );
       created = true;
     }
-    const removed = findRemoved();
+    const removed = deleteRemoved ? removedKeys(s, draft) : [];
 
     const update = async (id: string, content: QuestionContent) => {
-      s.persisted.set(id, { ...content, unconfirmed: 'update' });
-      await utils.client.questions.updateQuestion.mutate(
-        { id, ...content, writeOrder },
+      const replaces = setSent(s, id, content, 'update');
+      const stored = await utils.client.questions.updateQuestion.mutate(
+        { id, ...content, replaces, writeOrder },
         { signal },
       );
-      s.persisted.set(id, content);
+      setStored(s, id, stored ?? content, content);
     };
     const create = async (id: string, content: QuestionContent) => {
-      s.persisted.set(id, { ...content, unconfirmed: 'create' });
-      const { question, answer, order } =
-        await utils.client.questions.createQuestion.mutate(
-          { id, chapterId, ...content, writeOrder },
-          { signal },
-        );
-      const stored = { question, answer, order };
-      s.persisted.set(id, stored);
+      setSent(s, id, content, 'create');
+      const stored = await utils.client.questions.createQuestion.mutate(
+        { id, chapterId, ...content, writeOrder },
+        { signal },
+      );
       // An earlier attempt has created it, with the text of that time.
       if (isChanged(stored, content)) await update(id, content);
+      else setStored(s, id, stored, content);
     };
 
     const writes: Promise<unknown>[] = [];
-    if (draft.tag !== s.persistedTag) {
+    if (draft.tag !== s.persistedTag && !s.isTagNewer) {
       s.persistedTag = null;
+      s.knownTags = [...s.knownTags, draft.tag];
       writes.push(
         utils.client.chapters.updateChapter
           .mutate(
-            { id: chapterId, association: draft.tag, writeOrder },
+            {
+              id: chapterId,
+              association: draft.tag,
+              replaces: s.knownTags,
+              writeOrder,
+            },
             { signal },
           )
-          .then(() => {
-            s.persistedTag = draft.tag;
+          .then((stored) => {
+            const tag = stored?.association ?? draft.tag;
+            s.persistedTag = tag;
+            s.knownTags = [tag];
+            s.isTagNewer = tag !== draft.tag;
           }),
       );
     }
@@ -467,15 +550,18 @@ export function useChapterEditor({
       const saved = s.persisted.get(id);
       if (!saved || saved.unconfirmed === 'create') {
         writes.push(create(id, content));
-      } else if (isChanged(saved, content)) {
+      } else if (isChanged(saved, content) && !saved.isNewer) {
         writes.push(update(id, content));
       }
     }
 
     // Settle every write before the next job starts, even if one fails.
     let results = await Promise.allSettled(writes);
-    // A delete cannot be undone: a save that fails must not have done it.
-    if (results.every((r) => r.status === 'fulfilled')) {
+    // A delete cannot be undone: a save that is not complete must not do it.
+    if (
+      results.every((r) => r.status === 'fulfilled') &&
+      !hasNewer(findNewer(s, draft))
+    ) {
       results = await Promise.allSettled(
         removed.map(async (id) => {
           const saved = s.persisted.get(id);
@@ -495,12 +581,11 @@ export function useChapterEditor({
     return hasWritten;
   };
 
-  const openNew = (order: number, firstQuestion: string) => {
+  const openNew = (firstQuestion: string) => {
     const s = newSession({
       lectureId,
       chapterId: newId(),
       isChapterCreated: false,
-      order,
       persistedTag: '',
     });
     begin(s);
@@ -518,15 +603,10 @@ export function useChapterEditor({
     commit(s, { ...s.view, isRestored: true });
   };
 
-  /**
-   * Opens the draft of `useUnsavedChapter` again, if it still exists. Another
-   * Chapter may have taken its place in the meantime, so it moves to `nextOrder`.
-   */
-  const openUnsaved = (chapterId: string, nextOrder: number) => {
+  /** Opens the draft of `useUnsavedChapter` again, if it still exists. */
+  const openUnsaved = (chapterId: string) => {
     const s = writingSessions.get(chapterId);
-    if (!s) return;
-    s.order = Math.max(s.order, nextOrder);
-    giveBack(s);
+    if (s) giveBack(s);
   };
 
   const openExisting = (chapter: Chapter) => {
@@ -534,7 +614,6 @@ export function useChapterEditor({
       lectureId,
       chapterId: chapter.id,
       isChapterCreated: true,
-      order: chapter.order,
       persistedTag: chapter.association,
     });
     begin(s);
@@ -599,8 +678,10 @@ export function useChapterEditor({
       s.persistedTag =
         chapters.find((c) => c.id === chapter.id)?.association ??
         chapter.association;
+      s.knownTags = [s.persistedTag];
       const questions = loaded.map(({ id, question, answer, order }) => {
-        s.persisted.set(id, { question, answer, order });
+        const content = { question, answer, order };
+        setStored(s, id, content, content);
         return { key: id, question, answer, order };
       });
       show(s, {
@@ -628,6 +709,35 @@ export function useChapterEditor({
   const editDraft = (change: (draft: ChapterDraft) => ChapterDraft) => {
     const s = sessionRef.current;
     if (s?.view) commit(s, { ...s.view, draft: change(s.view.draft) });
+  };
+
+  /** Settles `newer.tag`: `save` writes the kept one. */
+  const resolveTag = (keep: 'mine' | 'newer') => {
+    const s = sessionRef.current;
+    if (!s) return;
+    const newerTag = s.persistedTag;
+    s.isTagNewer = false;
+    editDraft((d) =>
+      keep === 'newer' && newerTag !== null ? { ...d, tag: newerTag } : d,
+    );
+  };
+
+  /** Settles a Question of `newer.questions`, like `resolveTag`. */
+  const resolveQuestion = (key: string, keep: 'mine' | 'newer') => {
+    const saved = sessionRef.current?.persisted.get(key);
+    if (!saved) return;
+    saved.isNewer = false;
+    const { question, answer } = saved;
+    editDraft((d) =>
+      keep === 'newer'
+        ? {
+            ...d,
+            questions: d.questions.map((q) =>
+              q.key === key ? { ...q, question, answer } : q,
+            ),
+          }
+        : d,
+    );
   };
 
   const setTag = (tag: string) => editDraft((d) => ({ ...d, tag }));
@@ -668,7 +778,8 @@ export function useChapterEditor({
         });
         if (!written) return;
         // Not everything is saved while a Question still needs a text.
-        if (s.render && !s.view.missingTextKey && !s.view.saveFailed) {
+        const { missingTextKey, newer, saveFailed } = s.view;
+        if (s.render && !missingTextKey && !hasNewer(newer) && !saveFailed) {
           onAutoSaved?.();
         }
       },
@@ -693,13 +804,14 @@ export function useChapterEditor({
 
   /**
    * Writes the draft after any pending writes, then closes. Stays open on
-   * failure, if a Question still needs a text, and if the draft has changed
-   * since the write started. If a write is slow, this
-   * gives up on it and all that wait for it, and writes the draft now.
+   * failure, if a Question still needs a text, if there is newer text from
+   * another tab or device, and if the draft has changed since the write started.
+   * If a write is slow, this gives up on it and all that wait for it, and writes
+   * the draft now.
    */
   const save = async () => {
     const s = sessionRef.current;
-    if (!s?.view || !canSave(s.view)) return;
+    if (!s?.view?.canSave) return;
     if (s.isSlow) {
       s.abort.abort();
       s.abort = new AbortController();
@@ -709,8 +821,15 @@ export function useChapterEditor({
     commit(s, { ...s.view, isSaving: true, saveFailed: false });
     try {
       const isBlocked = await enqueue(s, async () => {
-        // An auto-save may have persisted a Question after its text was cleared.
-        if (s.view && findMissingTextKey(s, s.view.draft)) return true;
+        // An auto-save may have persisted a Question after its text was cleared,
+        // or found newer text that the user has not seen yet.
+        if (
+          s.view &&
+          (findMissingTextKey(s, s.view.draft) ||
+            hasNewer(findNewer(s, s.view.draft)))
+        ) {
+          return true;
+        }
         await write(s, signal, { deleteRemoved: true });
         return false;
       });
@@ -746,14 +865,17 @@ export function useChapterEditor({
         ? {
             draft: view.draft,
             isDirty: view.isDirty,
-            canSave: canSave(view),
+            canSave: view.canSave,
             missingTextKey: view.missingTextKey,
+            newer: view.newer,
             isSaving: view.isSaving,
             isAutoSaving: view.isAutoSaving,
             isSlow: view.isSlow,
             saveFailed: view.saveFailed,
             isRestored: view.isRestored,
             setTag,
+            resolveTag,
+            resolveQuestion,
             updateQuestion,
             addQuestion,
             deleteQuestion,

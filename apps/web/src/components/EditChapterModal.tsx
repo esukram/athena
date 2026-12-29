@@ -15,6 +15,7 @@ import {
 import type { ChapterEdit } from '../hooks/useChapterEditor';
 import { useConfirmLeave } from '../hooks/useConfirmLeave';
 import { isImeKey } from '../utils/isImeKey';
+import { NewerText } from './NewerText';
 
 interface EditChapterModalProps {
   edit: ChapterEdit;
@@ -46,6 +47,7 @@ export const EditChapterModal = ({
     draft,
     canSave,
     missingTextKey,
+    newer,
     isDirty,
     isSaving,
     isAutoSaving,
@@ -193,6 +195,30 @@ export const EditChapterModal = ({
     closeSuggestions();
   };
 
+  // The clicked button disappears, so move the focus to what it was about.
+  const handleResolveTag = (keep: 'mine' | 'newer') => {
+    edit.resolveTag(keep);
+    inputRef.current?.focus();
+    closeSuggestions();
+  };
+  const handleResolveQuestion = (key: string, keep: 'mine' | 'newer') => {
+    edit.resolveQuestion(key, keep);
+    expandButtonsRef.current.get(key)?.focus();
+  };
+
+  const numberOf = (key: string) =>
+    questions.findIndex((q) => q.key === key) + 1;
+  const [newerKey] = newer.questions.keys();
+  const blockedMessage = missingTextKey
+    ? t('editChapterModal.questionWithoutText', {
+        number: numberOf(missingTextKey),
+      })
+    : newer.tag !== undefined
+      ? t('editChapterModal.newerAssociation')
+      : newerKey !== undefined
+        ? t('editChapterModal.newerQuestion', { number: numberOf(newerKey) })
+        : null;
+
   const handleSave = useCallback(() => {
     // Save the association to localStorage for future use
     if (association.trim()) {
@@ -339,6 +365,13 @@ export const EditChapterModal = ({
               </div>
             )}
           </div>
+          {newer.tag !== undefined && (
+            <div className="rounded-lg overflow-hidden">
+              <NewerText onResolve={handleResolveTag}>
+                {newer.tag || t('editChapterModal.noContentYet')}
+              </NewerText>
+            </div>
+          )}
 
           {/* Questions Section */}
           <div>
@@ -362,6 +395,7 @@ export const EditChapterModal = ({
                 const showPreview = previewKeys.has(eq.key);
                 const questionId = `${id}-question-${eq.key}`;
                 const answerId = `${id}-answer-${eq.key}`;
+                const newerText = newer.questions.get(eq.key);
                 return (
                   <div
                     key={eq.key}
@@ -416,6 +450,20 @@ export const EditChapterModal = ({
                         <ChevronDown size={20} className="text-ink-faint" />
                       )}
                     </div>
+
+                    {newerText && (
+                      <NewerText
+                        onResolve={(keep) =>
+                          handleResolveQuestion(eq.key, keep)
+                        }
+                      >
+                        <p className="font-medium">{newerText.question}</p>
+                        <p>
+                          {newerText.answer ||
+                            t('editChapterModal.noContentYet')}
+                        </p>
+                      </NewerText>
+                    )}
 
                     {/* Accordion Content */}
                     {isExpanded && (
@@ -508,11 +556,7 @@ export const EditChapterModal = ({
             aria-live="polite"
             className="mr-auto text-sm text-error empty:absolute"
           >
-            {missingTextKey &&
-              t('editChapterModal.questionWithoutText', {
-                number:
-                  questions.findIndex((q) => q.key === missingTextKey) + 1,
-              })}
+            {blockedMessage}
           </p>
           {/* Mounted again after each failure, so that it is announced again. */}
           {saveFailed && !isAutoSaving && (

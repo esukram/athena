@@ -36,7 +36,7 @@ beforeEach(async () => {
 async function createCards() {
   const chapterId = randomUUID();
   const id = randomUUID();
-  await api.chapters.createChapter({ id: chapterId, lectureId, order: 0 });
+  await api.chapters.createChapter({ id: chapterId, lectureId });
   const question = { id, chapterId, question: 'Old', answer: 'a', order: 0 };
   await api.questions.createQuestion(question);
   return { chapterId, question };
@@ -55,7 +55,7 @@ describe('a new chapter with its first questions', () => {
       newQuestion(randomUUID(), 0),
       newQuestion(randomUUID(), 1),
     ];
-    const chapter = { id, lectureId, order: 0 };
+    const chapter = { id, lectureId };
 
     const created = await api.chapters.createChapter({ ...chapter, questions });
     expect(created).toMatchObject({ ...chapter, questions });
@@ -75,11 +75,65 @@ describe('a new chapter with its first questions', () => {
     await expect(
       api.chapters.createChapter({
         lectureId,
-        order: 0,
         questions: [newQuestion(duplicate, 0), newQuestion(duplicate, 1)],
       }),
     ).rejects.toThrow();
     expect(await api.chapters.getChapters({ lectureId })).toEqual([]);
+  });
+});
+
+describe('the position of a new chapter', () => {
+  it('is the next free one, and a retry keeps it (#573)', async () => {
+    const first = { id: randomUUID(), lectureId };
+    const second = { id: randomUUID(), lectureId };
+    await api.chapters.createChapter(first);
+    await api.chapters.createChapter(second);
+
+    expect(await api.chapters.createChapter(first)).toMatchObject({ order: 0 });
+    expect(await api.chapters.getChapters({ lectureId })).toMatchObject([
+      { ...first, order: 0 },
+      { ...second, order: 1 },
+    ]);
+  });
+});
+
+describe('an update that names the texts it replaces (#555)', () => {
+  it('keeps a newer question and returns it', async () => {
+    const { chapterId, question } = await createCards();
+    const { id, answer } = question;
+    const newer = { question: 'Old', answer: 'Newer' };
+    await api.questions.updateQuestion({ id, ...newer });
+    contentChanged.mockReset();
+
+    const known = [{ question: 'Old', answer }];
+    const mine = { id, question: 'Mine', answer };
+    expect(
+      await api.questions.updateQuestion({ ...mine, replaces: known }),
+    ).toMatchObject(newer);
+    expect(await api.questions.getQuestions({ chapterId })).toMatchObject([
+      newer,
+    ]);
+    expect(contentChanged).not.toHaveBeenCalled();
+
+    expect(
+      await api.questions.updateQuestion({
+        ...mine,
+        replaces: [...known, newer],
+      }),
+    ).toMatchObject(mine);
+  });
+
+  it('keeps a newer association and returns it', async () => {
+    const { chapterId: id } = await createCards();
+    await api.chapters.updateChapter({ id, association: 'Newer' });
+
+    const mine = { id, association: 'Mine' };
+    expect(
+      await api.chapters.updateChapter({ ...mine, replaces: [''] }),
+    ).toMatchObject({ association: 'Newer' });
+    expect(
+      await api.chapters.updateChapter({ ...mine, replaces: ['', 'Newer'] }),
+    ).toMatchObject(mine);
   });
 });
 
@@ -91,7 +145,6 @@ describe('a retried create', () => {
     const chapter = await api.chapters.createChapter({
       id: chapterId,
       lectureId,
-      order: 0,
       association: 'New',
     });
     expect(chapter).toMatchObject({ id: chapterId, association: '' });
