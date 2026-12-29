@@ -1131,6 +1131,21 @@ describe('useChapterEditor', () => {
       expect(result.current.edit).toBeNull();
     });
 
+    it('is reported by the next try if it was not known at first', async () => {
+      const { edit, backend } = await openAndDeleteElsewhere();
+      backend.chapters.getChapter.mockImplementationOnce(() => {
+        throw new Error('offline');
+      });
+      act(() => edit().updateQuestion('q1', { answer: 'Mine' }));
+      await act(() => edit().save());
+      expect(edit()).toMatchObject({ saveFailed: true, canSave: true });
+      await act(() => edit().save());
+      expect(edit()).toMatchObject({
+        saveFailed: false,
+        isChapterDeleted: true,
+      });
+    });
+
     it('gives the draft back if the user has left before it is found', async () => {
       const unsaved = renderHook(() => useUnsavedChapter()).result;
       const { edit, result, backend } = await openAndDeleteElsewhere();

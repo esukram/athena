@@ -572,7 +572,11 @@ export function useChapterEditor({
       created = true;
     }
     const removed = deleteRemoved ? removedKeys(s, draft) : [];
-    const missing = { chapter: false, question: false };
+    /** A missing Question is no conflict yet: the Chapter may be gone as well. */
+    const missing = {
+      chapter: false,
+      questions: new Map<string, QuestionContent>(),
+    };
 
     const update = async (id: string, content: QuestionContent) => {
       const replaces = setSent(s, id, content, 'update');
@@ -581,12 +585,9 @@ export function useChapterEditor({
         { id, question, answer, replaces, writeOrder },
         { signal },
       );
-      if (!stored) {
-        missing.question = true;
-        setStored(s, id, content, 'deleted');
-      } else if (isChanged(stored, content)) {
-        setStored(s, id, stored, 'changed');
-      } else setStored(s, id, stored);
+      if (!stored) missing.questions.set(id, content);
+      else if (isChanged(stored, content)) setStored(s, id, stored, 'changed');
+      else setStored(s, id, stored);
     };
     const create = async (id: string, content: QuestionContent) => {
       setSent(s, id, content, 'create');
@@ -685,6 +686,7 @@ export function useChapterEditor({
     // A delete cannot be undone: a save that is not complete must not do it.
     if (
       results.every((r) => r.status === 'fulfilled') &&
+      missing.questions.size === 0 &&
       !hasNewer(findNewer(s, draft))
     ) {
       results = await Promise.allSettled(removed.map(remove));
@@ -693,7 +695,7 @@ export function useChapterEditor({
     // Only a write that has stored something shows that the Chapter still exists.
     const isUnclear =
       writes.length > 0
-        ? failed || missing.question
+        ? failed || missing.questions.size > 0
         : deleteRemoved && !created;
     if (isUnclear && !missing.chapter) {
       try {
@@ -711,6 +713,7 @@ export function useChapterEditor({
       refreshOnceClosed(s);
       return false;
     }
+    missing.questions.forEach((sent, id) => setStored(s, id, sent, 'deleted'));
     const hasWritten = created || writes.length > 0 || removed.length > 0;
     if (hasWritten) void refresh(s);
     if (failed) throw failed.reason;
