@@ -466,6 +466,37 @@ for (const withDraft of [false, true]) {
   });
 }
 
+// Accepting deletes the draft, so the author must see that there is one.
+test('a draft that arrives while the form is scrolled down is announced in view', async ({
+  page,
+}) => {
+  const { cards, drafts } = await mockApi(page, 'ready');
+  cards[0].answer = 'Long answer\n\n'.repeat(60);
+  await page.setViewportSize({ width: 1364, height: 500 });
+  await page.goto(`/#/explore/${lectureId}/c1/edit`);
+  await page.getByRole('button', { name: 'Create AI draft' }).click();
+  await expect(page.getByText('is being written')).toBeVisible();
+
+  const title = page.getByLabel('Title');
+  await title.fill('Thrombose');
+  await page.evaluate(() => window.scrollTo(0, 400));
+  await page
+    .locator('form', { has: title })
+    .evaluate((el) => el.scrollTo(0, el.scrollHeight));
+  drafts.set('c1', readyDraft('Blutgerinnsel'));
+
+  const notice = page.getByText('A new draft is ready.');
+  await expect(notice).toBeInViewport({ ratio: 1 });
+
+  // It does not cover a field that gets the focus.
+  await page.getByLabel('Intro', { exact: true }).focus();
+  await page.keyboard.press('Shift+Tab');
+  await expect(title).toBeFocused();
+  const noticeBox = (await notice.locator('..').boundingBox())!;
+  const titleBox = (await title.boundingBox())!;
+  expect(titleBox.y).toBeGreaterThanOrEqual(noticeBox.y + noticeBox.height);
+});
+
 test('nothing typed into the editor is lost without a question', async ({
   page,
 }) => {

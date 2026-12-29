@@ -295,7 +295,7 @@ const LessonForm = ({
 
           <form
             onSubmit={handleSubmit}
-            className="space-y-5 rounded-xl border border-border bg-surface p-5 sm:p-6 lg:sticky lg:top-below-app-header lg:max-h-[calc(100dvh-var(--spacing-below-app-header)-1rem)] lg:overflow-y-auto"
+            className="space-y-5 rounded-xl border border-border bg-surface p-5 sm:p-6 lg:sticky lg:top-below-app-header lg:max-h-[calc(100dvh-var(--spacing-below-app-header)-1rem)] lg:scroll-pt-28 lg:overflow-y-auto"
           >
             <DraftPanel
               draft={draft}
@@ -305,10 +305,11 @@ const LessonForm = ({
               onRequest={() => requestDraft.mutate({ chapterId })}
               onDiscard={() => discardDraft.mutate({ chapterId })}
             />
+            {/* Accepting deletes the draft, so this stays visible (#441). */}
             {hasNewStart && isDirty && draft?.state === 'ready' && (
               <div
                 role="status"
-                className="flex flex-wrap items-center gap-3 rounded-lg bg-accent-soft px-4 py-3 text-sm font-medium text-accent-soft-ink"
+                className="flex flex-wrap items-center gap-3 rounded-lg bg-accent-soft px-4 py-3 text-sm font-medium text-accent-soft-ink lg:sticky lg:-top-6 lg:z-10"
               >
                 <p>{t('lessonDraft.arrived')}</p>
                 <Button size="sm" onClick={startOver}>
