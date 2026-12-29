@@ -339,8 +339,10 @@ export function useChapterEditor({
         if (sessionRef.current === s) onAutoSaved?.();
       },
       // ponytail: a failed auto-save stays silent, as before; the next save
-      // retries whatever is still missing.
-      () => {},
+      // retries whatever is still missing. Some Questions may be persisted now.
+      () => {
+        if (s.view) commit(s, s.view);
+      },
     );
     return added.key;
   };

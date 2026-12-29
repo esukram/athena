@@ -414,7 +414,11 @@ export const EditChapterModal = ({
 
         <div className="p-6 border-t border-border flex flex-wrap items-center gap-3 justify-end">
           {(clearedKey || saveFailed) && (
-            <p role="alert" className="mr-auto text-sm text-error">
+            <p
+              // Clearing a text to retype it must not interrupt a screen reader.
+              role={clearedKey ? 'status' : 'alert'}
+              className="mr-auto text-sm text-error"
+            >
               {clearedKey
                 ? t('editChapterModal.questionWithoutText', {
                     number:
