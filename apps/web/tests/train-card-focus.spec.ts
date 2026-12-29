@@ -96,7 +96,8 @@ test.describe('Lecture Train - card focus', () => {
     // The second click comes when the page has already changed. It hits whatever
     // is at the same place by then.
     const doubleClick = async (button: Locator, changed: Locator) => {
-      await button.hover();
+      // Not in the middle: "Flip card" has the gap between the ratings there.
+      await button.hover({ position: { x: 30, y: 20 } });
       await page.mouse.down();
       await page.mouse.up();
       await expect(changed).toBeVisible();
@@ -120,6 +121,7 @@ test.describe('Lecture Train - card focus', () => {
 
     // ...and the other way round.
     await doubleClick(flip, gotIt);
+    await expect(page.getByText('A2')).toBeVisible();
     await page.keyboard.press('Space');
     await expect(flip).toBeVisible();
     await expect(count(2)).toBeVisible();
