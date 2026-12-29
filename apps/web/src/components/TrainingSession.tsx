@@ -711,8 +711,20 @@ export const TrainingSession = ({
     { enabled: !!lectureId },
   );
 
-  if (lectureQuery.isLoading) {
+  // Pending, not only loading: a request that waits offline has no answer yet.
+  if (lectureQuery.isPending) {
     return <LoadingState />;
+  }
+
+  // A failed refetch keeps what is on the page.
+  if (lectureQuery.isLoadingError) {
+    return (
+      <ErrorState
+        message={t('lectureEdit.loadFailed')}
+        actionLabel={t('common.retry')}
+        onAction={() => void lectureQuery.refetch()}
+      />
+    );
   }
 
   if (!lectureQuery.data) {

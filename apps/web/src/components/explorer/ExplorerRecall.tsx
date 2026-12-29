@@ -134,6 +134,11 @@ export const ExplorerRecall = ({
               {t('explorer.flagFailed')}
             </p>
           )}
+          {annotate.isPaused && (
+            <p role="status" className="mt-4 text-sm font-medium text-error">
+              {t('lectureTrain.savesWhenOnline')}
+            </p>
+          )}
           <div className="mt-7 flex flex-wrap gap-3">
             <Button
               size="lg"

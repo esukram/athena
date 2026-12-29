@@ -252,6 +252,25 @@ test('leads through a chapter: discover, read, recall', async ({ page }) => {
   await expect(page).toHaveURL(new RegExp(`#/explore/${lectureId}/c1$`));
 });
 
+test('a mark that waits for the network says so, then leads on', async ({
+  page,
+  context,
+}) => {
+  await mockApi(page, 'ready');
+  await page.goto(`/#/explore/${lectureId}/c1?step=recall`);
+  await page.getByRole('button', { name: 'Reveal answer' }).click();
+  await context.setOffline(true);
+  await page.getByRole('button', { name: 'Review again' }).click();
+  const waiting = page.getByText(/^You are offline\./);
+  await expect(waiting).toBeVisible();
+
+  await context.setOffline(false);
+  await expect(waiting).toBeHidden();
+  await expect(
+    page.getByRole('heading', { name: 'Virchow-Trias' }),
+  ).toBeVisible();
+});
+
 test('an accepted intro opens the chapter until its cards change', async ({
   page,
 }) => {

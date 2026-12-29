@@ -15,6 +15,7 @@ import { ErrorState } from '../components/ErrorState';
 import { LectureNavigation } from '../components/LectureNavigation';
 import { LoadingState } from '../components/LoadingState';
 import { VoicePlaybackButton } from '../components/VoicePlaybackButton';
+import { Button } from '../components/buttons/Button';
 import { useLectureVoicePlayback } from '../hooks/useLectureVoicePlayback';
 import { hasModifierKey } from '../utils/hasModifierKey';
 import { highlightText } from '../utils/highlightText';
@@ -59,6 +60,7 @@ export const LectureLearn = () => {
     chapter: currentChapter,
     chapterIndex: selectedChapterIndex,
     questions: currentChapterQuestions,
+    questionsQuery,
     available: speechConfigured,
     selectChapter: goToChapter,
   } = voice;
@@ -69,6 +71,10 @@ export const LectureLearn = () => {
       { lectureId: id! },
       { enabled: !!id },
     );
+
+  // Without its first question, a chapter has no name on the page.
+  const pageQueries = [lectureQuery, chaptersQuery, firstQuestionsQuery];
+  const isPageShown = pageQueries.every((query) => !!query.data);
 
   // Build a map of chapterId -> firstQuestion
   const firstQuestionMap = useMemo(() => {
@@ -112,6 +118,7 @@ export const LectureLearn = () => {
   // chapter so the outline tracks the highlight (never stealing focus from
   // other controls).
   useEffect(() => {
+    if (!isPageShown) return;
     const button = chapterButtonsRef.current.get(selectedChapterIndex);
     if (!button) return;
     scrollBelowHeader(button);
@@ -123,9 +130,11 @@ export const LectureLearn = () => {
     if (focusOnChapterButton) {
       button.focus({ preventScroll: true });
     }
-  }, [selectedChapterIndex]);
+  }, [isPageShown, selectedChapterIndex]);
 
   useEffect(() => {
+    // Not on the loading and error screens, which show no chapter.
+    if (!isPageShown) return;
     const handleKeyDown = (event: KeyboardEvent) => {
       // In a text field, the arrow keys move the text cursor.
       const active = document.activeElement as HTMLElement | null;
@@ -148,7 +157,7 @@ export const LectureLearn = () => {
 
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [selectedChapterIndex, goToChapter]);
+  }, [isPageShown, selectedChapterIndex, goToChapter]);
 
   // Keep the question being spoken in view.
   const voiceIndex = voice.currentQuestionIndex;
@@ -160,14 +169,12 @@ export const LectureLearn = () => {
   }, [voiceIndex]);
 
   // Pending, not only loading: a request that waits offline has no answer yet.
-  if (lectureQuery.isPending || chaptersQuery.isPending) {
+  if (pageQueries.some((query) => query.isPending)) {
     return <LoadingState />;
   }
 
   // A failed refetch keeps what is on the page.
-  const failedQueries = [lectureQuery, chaptersQuery].filter(
-    (query) => query.isLoadingError,
-  );
+  const failedQueries = pageQueries.filter((query) => query.isLoadingError);
   if (failedQueries.length > 0) {
     return (
       <ErrorState
@@ -305,7 +312,20 @@ export const LectureLearn = () => {
                         })}
                   </div>
 
-                  {currentChapterQuestions.length > 0 ? (
+                  {questionsQuery.isLoadingError ? (
+                    <div role="alert">
+                      <p className="mb-4 text-error">
+                        {t('explorer.loadFailed')}
+                      </p>
+                      <Button onClick={() => void questionsQuery.refetch()}>
+                        {t('common.retry')}
+                      </Button>
+                    </div>
+                  ) : questionsQuery.isPending ? (
+                    <p className="text-on-surface-variant">
+                      {t('common.loading')}
+                    </p>
+                  ) : currentChapterQuestions.length > 0 ? (
                     <div className="space-y-8">
                       {currentChapterQuestions.map((question, index) => (
                         <div

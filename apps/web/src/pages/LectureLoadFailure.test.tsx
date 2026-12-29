@@ -1,13 +1,25 @@
-import { MemoryRouter, Route, Routes } from 'react-router-dom';
+import { RouterProvider, createMemoryRouter } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import type { ReactElement } from 'react';
+
 import { onlineManager } from '@tanstack/react-query';
-import { act, render, screen, waitFor } from '@testing-library/react';
+import {
+  act,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+} from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { getQueryKey } from '@trpc/react-query';
 
 import { createTrpcTestWrapper } from '../test/trpcTestLink';
+import { trpc } from '../utils/trpc';
 import { EditLecture } from './LectureEdit';
+import { LectureExplore } from './LectureExplore';
 import { LectureLearn } from './LectureLearn';
+import { LectureTrain } from './LectureTrain';
 
 vi.mock('react-i18next', () => ({
   useTranslation: () => ({
@@ -19,7 +31,12 @@ vi.mock('react-i18next', () => ({
 vi.mock('../components/AppHeader', () => ({ AppHeader: () => null }));
 
 const lecture = { id: 'l1', title: 'Physics', description: '', order: 0 };
-const chapter = { id: 'c1', lectureId: 'l1', order: 0, association: 'Motion' };
+const chapters = ['c1', 'c2'].map((id, order) => ({
+  id,
+  lectureId: 'l1',
+  order,
+  association: '',
+}));
 const firstQuestion = {
   id: 'q1',
   chapterId: 'c1',
@@ -40,61 +57,103 @@ beforeEach(() => {
 });
 afterEach(() => onlineManager.setOnline(true));
 
+const renderPage = (path: string, element: ReactElement) => {
+  const getLecture = vi.fn((): typeof lecture | null => lecture);
+  const getChapters = vi.fn(() => chapters);
+  const getFirstQuestionsByLecture = vi.fn(() => ({ c1: firstQuestion }));
+  const getQuestions = vi.fn(({ chapterId }: { chapterId: string }) =>
+    chapterId === 'c1' ? [firstQuestion] : [],
+  );
+  const { Wrapper, queryClient } = createTrpcTestWrapper({
+    lectures: { getLecture, getLectures: () => [] },
+    chapters: { getChapters, getDistinctAssociations: () => [] },
+    questions: {
+      getFirstQuestionsByLecture,
+      getQuestions,
+      getAnnotatedQuestionsByLecture: () => [],
+      getQuestionCountsByLecture: () => 1,
+      getQuestionCountsPerChapter: () => ({ c1: 1, c2: 0 }),
+    },
+    speech: { isConfigured: () => false },
+    explorer: {
+      getStatus: () => 'ready',
+      getLesson: () => null,
+      getLessonTitles: () => ({}),
+      getReviewList: () => ({ chapterIds: [], nextDueAt: null }),
+    },
+  });
+  // Known from the overview, also when the learner is offline by now.
+  queryClient.setQueryData(
+    getQueryKey(trpc.explorer.getStatus, undefined, 'query'),
+    'ready',
+  );
+  const router = createMemoryRouter(
+    [{ path: `${path}/:id/:chapterId?/:questionId?`, element }],
+    { initialEntries: [`${path}/l1`] },
+  );
+  const show = () =>
+    render(<RouterProvider router={router} />, { wrapper: Wrapper });
+  return {
+    getLecture,
+    getChapters,
+    getFirstQuestionsByLecture,
+    getQuestions,
+    queryClient,
+    router,
+    show,
+  };
+};
+const findChapter = () => screen.findAllByText('What is force?');
+const retry = () =>
+  userEvent.click(screen.getByRole('button', { name: 'common.retry' }));
+
 describe.each([
   {
     page: 'lecture page',
+    path: '/edit',
     element: <EditLecture />,
+    lectureFailed: 'lectureEdit.loadFailed',
     noChapters: 'lectureEdit.noChaptersYet',
     chaptersFailed: 'lectureEdit.chaptersLoadFailed',
   },
   {
     page: 'Learn',
+    path: '/learn',
     element: <LectureLearn />,
+    lectureFailed: 'lectureEdit.loadFailed',
     noChapters: 'lectureTrain.noChaptersYet',
     chaptersFailed: 'lectureEdit.loadFailed',
   },
-])('$page', ({ element, noChapters, chaptersFailed }) => {
-  const renderPage = () => {
-    const getLecture = vi.fn((): typeof lecture | null => lecture);
-    const getChapters = vi.fn(() => [chapter]);
-    const { Wrapper, queryClient } = createTrpcTestWrapper({
-      lectures: { getLecture, getLectures: () => [] },
-      chapters: { getChapters, getDistinctAssociations: () => [] },
-      questions: {
-        getFirstQuestionsByLecture: () => ({ c1: firstQuestion }),
-        getQuestions: () => [firstQuestion],
-      },
-      speech: { isConfigured: () => false },
-      explorer: { getStatus: () => 'off' },
-    });
-    const show = () =>
-      render(
-        <MemoryRouter initialEntries={['/l1']}>
-          <Routes>
-            <Route path="/:id" element={element} />
-          </Routes>
-        </MemoryRouter>,
-        { wrapper: Wrapper },
-      );
-    return { getLecture, getChapters, queryClient, show };
-  };
-  const findChapter = () => screen.findAllByText('What is force?');
-  const retry = () =>
-    userEvent.click(screen.getByRole('button', { name: 'common.retry' }));
-
+  {
+    page: 'Training',
+    path: '/train',
+    element: <LectureTrain />,
+    lectureFailed: 'lectureEdit.loadFailed',
+    noChapters: 'lectureTrain.noChaptersYet',
+    chaptersFailed: 'lectureTrain.loadFailed',
+  },
+  {
+    page: 'Explorer',
+    path: '/explore',
+    element: <LectureExplore />,
+    lectureFailed: 'explorer.loadFailed',
+    noChapters: 'lectureTrain.noChaptersYet',
+    chaptersFailed: 'explorer.loadFailed',
+  },
+])('$page', ({ path, element, lectureFailed, noChapters, chaptersFailed }) => {
   it('offers a retry if the lecture fails to load', async () => {
-    const { getLecture, show } = renderPage();
+    const { getLecture, show } = renderPage(path, element);
     getLecture.mockImplementationOnce(fail);
     show();
 
-    await screen.findByText('lectureEdit.loadFailed');
+    await screen.findByText(lectureFailed);
     expect(screen.queryByText('lectureEdit.lectureNotFound')).toBeNull();
     await retry();
     await findChapter();
   });
 
   it('offers a retry if the chapters fail to load', async () => {
-    const { getChapters, show } = renderPage();
+    const { getChapters, show } = renderPage(path, element);
     getChapters.mockImplementationOnce(fail);
     show();
 
@@ -105,7 +164,7 @@ describe.each([
   });
 
   it('says that a lecture does not exist', async () => {
-    const { getLecture, show } = renderPage();
+    const { getLecture, show } = renderPage(path, element);
     getLecture.mockReturnValue(null);
     show();
 
@@ -113,7 +172,10 @@ describe.each([
   });
 
   it('keeps the content if a refetch fails', async () => {
-    const { getLecture, getChapters, queryClient, show } = renderPage();
+    const { getLecture, getChapters, queryClient, show } = renderPage(
+      path,
+      element,
+    );
     show();
     await findChapter();
 
@@ -128,8 +190,62 @@ describe.each([
 
   it('does not call a lecture missing while its request waits offline', () => {
     onlineManager.setOnline(false);
-    renderPage().show();
+    renderPage(path, element).show();
 
     expect(screen.getByText('common.loading')).toBeInTheDocument();
+  });
+});
+
+describe.each([
+  {
+    page: 'lecture page',
+    path: '/edit',
+    element: <EditLecture />,
+    failed: 'lectureEdit.chaptersLoadFailed',
+  },
+  {
+    page: 'Learn',
+    path: '/learn',
+    element: <LectureLearn />,
+    failed: 'lectureEdit.loadFailed',
+  },
+])('$page', ({ path, element, failed }) => {
+  it('does not call chapters untitled if their titles fail to load', async () => {
+    const { getFirstQuestionsByLecture, show } = renderPage(path, element);
+    getFirstQuestionsByLecture.mockImplementationOnce(fail);
+    show();
+
+    await screen.findByText(failed);
+    expect(screen.queryByText(/common\.untitled/)).toBeNull();
+    await retry();
+    await findChapter();
+  });
+});
+
+describe('Learn', () => {
+  it('does not call a chapter empty if its questions fail to load', async () => {
+    const { getQuestions, show } = renderPage('/learn', <LectureLearn />);
+    getQuestions.mockImplementationOnce(fail);
+    show();
+
+    await screen.findByText('explorer.loadFailed');
+    expect(screen.queryByText('lectureTrain.noContentYet')).toBeNull();
+    await retry();
+    await screen.findByText('lectureTrain.noAnswerYet');
+  });
+
+  it('ignores the arrow keys until the page shows a chapter', async () => {
+    const { getLecture, router, show } = renderPage('/learn', <LectureLearn />);
+    getLecture.mockImplementationOnce(fail);
+    show();
+
+    await screen.findByText('lectureEdit.loadFailed');
+    fireEvent.keyDown(window, { key: 'ArrowRight' });
+    expect(router.state.location.pathname).toBe('/learn/l1');
+
+    await retry();
+    await findChapter();
+    fireEvent.keyDown(window, { key: 'ArrowRight' });
+    expect(router.state.location.pathname).toBe('/learn/l1/c2');
   });
 });
