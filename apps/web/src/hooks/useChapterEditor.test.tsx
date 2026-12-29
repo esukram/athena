@@ -540,7 +540,7 @@ describe('useChapterEditor', () => {
       );
     });
 
-    it('stays dirty when an edit is undone while its auto-save is in flight', async () => {
+    it('is dirty after an auto-save when its edit was undone in the meantime', async () => {
       const { edit, result, backend, onAutoSaved } = renderEditor();
       const updated = deferred<void>();
       const persist = backend.questions.updateQuestion.getMockImplementation()!;
@@ -557,11 +557,11 @@ describe('useChapterEditor', () => {
       );
 
       act(() => edit().updateQuestion(first, { answer: 'A1' }));
-      expect(edit().isDirty).toBe(true);
+      expect(edit().isAutoSaving).toBe(true);
 
       updated.resolve();
       await waitFor(() => expect(onAutoSaved).toHaveBeenCalled());
-      expect(edit().isDirty).toBe(true);
+      expect(edit()).toMatchObject({ isAutoSaving: false, isDirty: true });
     });
 
     it('drops the cached question counts after a write', async () => {
@@ -827,6 +827,32 @@ describe('useChapterEditor', () => {
       expect(edit()).toMatchObject({ isDirty: false, isSlow: false });
     });
 
+    it('becomes slow when several writes together take too long', async () => {
+      const { edit, result, backend } = renderEditor();
+      const first = deferred<undefined>();
+      const second = deferred<undefined>();
+      backend.questions.updateQuestion
+        .mockImplementationOnce(() => first.promise)
+        .mockImplementationOnce(() => second.promise);
+      act(() => result.current.openExisting(existingChapter));
+      await waitFor(() => expect(result.current.edit).not.toBeNull());
+      act(() => edit().updateQuestion('q1', { answer: 'New' }));
+      act(() => void edit().addQuestion());
+      await settle();
+      act(() => edit().updateQuestion('q1', { answer: 'Newer' }));
+      act(() => void edit().addQuestion());
+
+      await act(() => vi.advanceTimersByTimeAsync(SLOW_AFTER_MS / 2));
+      await act(async () => first.resolve(undefined));
+      expect(edit()).toMatchObject({ isAutoSaving: true, isSlow: false });
+      await act(() => vi.advanceTimersByTimeAsync(SLOW_AFTER_MS / 2));
+      expect(backend.questions.updateQuestion).toHaveBeenCalledTimes(2);
+      expect(edit()).toMatchObject({ isAutoSaving: true, isSlow: true });
+
+      await act(async () => second.resolve(undefined));
+      expect(edit()).toMatchObject({ isAutoSaving: false, isSlow: false });
+    });
+
     it('drops the writes that wait for it, and writes an undone edit again', async () => {
       const { edit, result, backend } = renderEditor();
       backend.questions.updateQuestion.mockImplementationOnce(never);
@@ -841,6 +867,12 @@ describe('useChapterEditor', () => {
 
       act(() => edit().updateQuestion(first.key, { answer: 'A1' }));
       expect(edit().isDirty).toBe(true);
+      backend.questions.updateQuestion.mockImplementationOnce(() => {
+        throw new Error('offline');
+      });
+      await act(() => edit().save());
+      // The dropped auto-saves must not keep the editor from closing.
+      expect(edit()).toMatchObject({ saveFailed: true, isAutoSaving: false });
       await act(() => edit().save());
 
       expect(result.current.edit).toBeNull();
@@ -849,6 +881,7 @@ describe('useChapterEditor', () => {
       expect(calls).toMatchObject([
         [{ answer: 'Changed', writeOrder: { writer, attempt } }],
         [{ answer: 'A1', writeOrder: { writer, attempt: attempt + 1 } }],
+        [{ answer: 'A1', writeOrder: { writer, attempt: attempt + 2 } }],
       ]);
     });
 
@@ -952,11 +985,12 @@ describe('useChapterEditor', () => {
     });
 
     it.each([
-      { outcome: 'fails', saveFailed: true, stored: 'A1' },
-      { outcome: 'saves an older text', saveFailed: false, stored: 'Older' },
+      { write: 'a slow save', saveFailed: true, stored: 'A1' },
+      { write: 'a slow save', saveFailed: false, stored: 'Older' },
+      { write: 'an auto-save', saveFailed: true, stored: 'A1' },
     ])(
-      'gives the draft back once if it $outcome after the user has left',
-      async ({ saveFailed, stored }) => {
+      'gives the draft back once after the user has left $write (fails: $saveFailed)',
+      async ({ write, saveFailed, stored }) => {
         const { edit, result, backend } = renderEditor();
         const updated = deferred<void>();
         const store = backend.questions.updateQuestion.getMockImplementation()!;
@@ -966,8 +1000,14 @@ describe('useChapterEditor', () => {
         act(() => result.current.openExisting(existingChapter));
         await waitFor(() => expect(result.current.edit).not.toBeNull());
         act(() => edit().updateQuestion('q1', { answer: 'Older' }));
-        act(() => void edit().save());
-        await waitUntilSlow();
+        if (write === 'an auto-save') {
+          act(() => void edit().addQuestion());
+          await settle();
+          expect(edit()).toMatchObject({ isAutoSaving: true, isSlow: false });
+        } else {
+          act(() => void edit().save());
+          await waitUntilSlow();
+        }
         act(() => edit().updateQuestion('q1', { answer: 'Unsaved' }));
         act(() => edit().close());
         await act(async () =>
@@ -987,6 +1027,27 @@ describe('useChapterEditor', () => {
         expect(edit().draft.questions[0].answer).toBe(stored);
       },
     );
+
+    it('gives nothing back if the next auto-save writes what the first could not', async () => {
+      const { edit, result, backend } = renderEditor();
+      const updated = deferred<undefined>();
+      backend.questions.updateQuestion.mockImplementationOnce(
+        () => updated.promise,
+      );
+      act(() => result.current.openExisting(existingChapter));
+      await waitFor(() => expect(result.current.edit).not.toBeNull());
+      act(() => edit().updateQuestion('q1', { answer: 'New' }));
+      act(() => void edit().addQuestion());
+      act(() => void edit().addQuestion());
+      act(() => edit().close());
+      await act(async () => updated.reject(new Error('timeout')));
+      await settle();
+
+      act(() => result.current.openExisting(existingChapter));
+      await waitFor(() => expect(result.current.edit).not.toBeNull());
+      expect(edit()).toMatchObject({ saveFailed: false, isDirty: false });
+      expect(edit().draft.questions[0].answer).toBe('New');
+    });
 
     it('does not block another Chapter', async () => {
       const { edit, result, backend, questionTexts } = renderEditor();

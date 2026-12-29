@@ -149,6 +149,7 @@
     "answerPlaceholder": "Write your answer in Markdown...",
     "confirmDiscardChanges": "You have unsaved changes. Discard them?",
     "confirmLeaveWhileSaving": "Your changes are still being saved. If you leave now, you will not see if this fails. Leave anyway?",
+    "confirmLeaveWhileAutoSaving": "An auto-save is still running. If you leave now, some changes may be saved and others may not. Leave anyway?",
     "autoSaved": "Changes saved",
     "reopening": "Your last changes to this chapter are still being saved. The editor opens after that.",
     "saveSlow": "Saving takes longer than expected. Check your connection. You can wait or try again.",
