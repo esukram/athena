@@ -181,7 +181,16 @@ const LessonForm = ({
       utils.explorer.getDraft.invalidate({ chapterId }),
       utils.explorer.getReviewList.invalidate({ lectureId }),
     ]);
+  // An action can finish after the author has left. They stay where they went.
+  const isOpenRef = useRef(false);
+  useEffect(() => {
+    isOpenRef.current = true;
+    return () => {
+      isOpenRef.current = false;
+    };
+  }, []);
   const leave = () => {
+    if (!isOpenRef.current) return;
     leaveFreely();
     goOn();
   };
@@ -441,7 +450,10 @@ const LessonForm = ({
                   size="lg"
                   disabled={isBusy}
                   onClick={() => {
-                    if (confirm(t('lessonEdit.confirmRemove'))) {
+                    const question = isPictureDirty
+                      ? t('lessonEdit.confirmRemoveUnsaved')
+                      : t('lessonEdit.confirmRemove');
+                    if (confirm(question)) {
                       startAction();
                       save.reset();
                       remove.mutate({ chapterId });

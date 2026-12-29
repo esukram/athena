@@ -244,6 +244,7 @@
     "accept": "Übernehmen",
     "remove": "Einstieg entfernen",
     "confirmRemove": "Möchtest du diesen Einstieg wirklich entfernen?",
+    "confirmRemoveUnsaved": "Möchtest du diesen Einstieg wirklich entfernen? Deine nicht gespeicherten Änderungen am Bild gehen dann auch verloren.",
     "confirmDiscard": "Du hast ungespeicherte Änderungen. Verwerfen?",
     "saveFailed": "Speichern fehlgeschlagen. Bitte erneut versuchen.",
     "cardsChanged": "Die Karten haben sich geändert, während du geschrieben hast. Prüfe, ob dein Text noch passt.",

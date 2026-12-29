@@ -763,3 +763,73 @@ test('nothing typed into the editor is lost without a question', async ({
   await expect(intro).toHaveValue('Nicht gespeichert.');
   await expect(label).toHaveValue('Korrigiert');
 });
+
+test('removing the intro says when picture corrections are lost, too', async ({
+  page,
+}) => {
+  const { picture, setLesson } = await mockApi(page, 'ready');
+  picture.current = { id: 'p1', alt: 'Eine Vene', labels: [] };
+  setLesson({
+    title: 'Thrombose',
+    intro: 'Mein Text',
+    isStale: false,
+    picture: picture.current,
+  });
+  await page.goto(`/#/explore/${lectureId}/c1/edit`);
+  const alt = page.getByLabel('Description');
+  const messages: string[] = [];
+  page.on('dialog', (dialog) => {
+    messages.push(dialog.message());
+    return dialog.dismiss();
+  });
+
+  await expect(alt).toHaveValue('Eine Vene');
+  await page.getByRole('button', { name: 'Remove intro' }).click();
+  await alt.fill('Eine Arterie');
+  await page.getByRole('button', { name: 'Remove intro' }).click();
+
+  expect(messages).toEqual([
+    expect.not.stringContaining('picture'),
+    expect.stringContaining('unsaved changes to the picture'),
+  ]);
+  await expect(alt).toHaveValue('Eine Arterie');
+});
+
+for (const { button, procedure } of [
+  { button: 'Accept', procedure: 'saveLesson' },
+  { button: 'Remove intro', procedure: 'deleteLesson' },
+  { button: 'Save', procedure: 'savePicture' },
+]) {
+  test(`a slow "${button}" does not pull the author back to the chapter`, async ({
+    page,
+  }) => {
+    const { picture, setLesson } = await mockApi(page, 'ready');
+    picture.current = { id: 'p1', alt: 'Eine Vene', labels: [] };
+    setLesson({
+      title: 'Thrombose',
+      intro: 'Mein Text',
+      isStale: false,
+      picture: picture.current,
+    });
+    let finish = () => {};
+    const held = new Promise<void>((resolve) => (finish = resolve));
+    await page.route(`**/api/trpc/explorer.${procedure}**`, async (route) => {
+      await held;
+      await route.fulfill({ json: { result: { data: null } } });
+    });
+    await page.goto(`/#/explore/${lectureId}/c1/edit`);
+    await expect(page.getByLabel('Description')).toHaveValue('Eine Vene');
+    page.on('dialog', (dialog) => dialog.accept());
+
+    const answer = page.waitForResponse(`**/explorer.${procedure}**`);
+    await page.getByRole('button', { name: button, exact: true }).click();
+    await page.getByRole('link', { name: 'Athena' }).click();
+    await expect(page).toHaveURL(/#\/$/);
+    finish();
+    await (await answer).finished();
+
+    // Nothing shows that the page has handled the answer, so give it time.
+    await page.waitForTimeout(500);
+    await expect(page).toHaveURL(/#\/$/);
+  });
+}
