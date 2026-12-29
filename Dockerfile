@@ -18,8 +18,8 @@ COPY packages/api/package.json ./packages/api/
 COPY packages/eslint-config/package.json ./packages/eslint-config/
 COPY packages/typescript-config/package.json ./packages/typescript-config/
 
-# better-sqlite3 and esbuild ship prebuilt binaries. Without --ignore-scripts,
-# pnpm runs node-gyp for better-sqlite3, which needs Python and a C++ toolchain.
+# No dependency needs its install scripts here: better-sqlite3 and esbuild
+# ship prebuilt binaries.
 RUN CI=true pnpm install --frozen-lockfile --ignore-scripts
 
 COPY . .
