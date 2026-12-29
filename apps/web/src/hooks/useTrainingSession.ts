@@ -44,7 +44,7 @@ const REVIEW_CHAPTER = 'review';
 interface TrainingLocationState {
   /** The entry opened the app, so there is nothing in-app to go back to. */
   firstEntry?: boolean;
-  /** Start at the first Chapter although Questions are Annotated. */
+  /** Start in a Chapter, not in the Review, although Questions are Annotated. */
   skipReview?: boolean;
   /** In the Review: the round this entry belongs to... */
   roundId?: string;
@@ -75,8 +75,8 @@ export type TrainingSessionStatus =
  * resolves the route into the active Chapter and Question, and offers the
  * navigation and Annotated intents. Position lives in the URL; intents only
  * navigate. A session starts in the Review if anything is Annotated, and goes
- * on with the first Chapter after it. A Review opened from the finished session
- * finishes it again instead.
+ * on with the first Chapter with Questions after it. A Review opened from the
+ * finished session finishes it again instead.
  */
 export function useTrainingSession({
   lectureId,
@@ -214,6 +214,9 @@ export function useTrainingSession({
     : routeChapter;
 
   const questionCounts = questionCountsPerChapterQuery.data;
+  // Like the steps, this does not skip a Chapter whose count is unknown.
+  const firstChapter: Chapter | undefined =
+    chapters.find((c) => questionCounts?.[c.id] !== 0) ?? chapters[0];
   const afterTraining = isReview && locationState?.afterTraining === true;
   // The Review sits at -1, right before the first Chapter.
   const cursor = {
@@ -306,7 +309,7 @@ export function useTrainingSession({
         toSeed?: number;
         state?: Pick<
           TrainingLocationState,
-          'roundId' | 'queue' | 'afterTraining' | 'finished'
+          'skipReview' | 'roundId' | 'queue' | 'afterTraining' | 'finished'
         >;
       } = {},
     ) =>
@@ -337,14 +340,19 @@ export function useTrainingSession({
   // A URL without a Chapter is only an entrance and gets replaced by where the
   // session starts. Decided once: flagging a card later must not move anyone.
   // Without the Annotated list, training still works from the first Chapter.
+  // That one waits for the question counts, unless they cannot be loaded; cached
+  // ones may be outdated, and would skip a Chapter that has Questions by now.
   let start: string | undefined;
-  if (!chapterId && chapters.length > 0) {
-    if (skipReview || review.annotatedQuery.isError) {
-      start = chapters[0].id;
+  if (!chapterId && firstChapter) {
+    const startsInChapter =
+      skipReview ||
+      review.annotatedQuery.isError ||
+      (review.isCurrent && !review.annotatedQuery.data?.length);
+    if (startsInChapter) {
+      const { isPending, isFetching } = questionCountsPerChapterQuery;
+      if (!isPending && !isFetching) start = firstChapter.id;
     } else if (review.isCurrent) {
-      start = review.annotatedQuery.data?.length
-        ? REVIEW_CHAPTER
-        : chapters[0].id;
+      start = REVIEW_CHAPTER;
     }
   }
   useEffect(() => {
@@ -476,12 +484,18 @@ export function useTrainingSession({
   const goBack = () => navigate(-1);
 
   /**
-   * Unknown Chapter: the Lecture's first (or the Lecture itself when it has
-   * none). Unknown Question: its Chapter, or a new round of the Review.
+   * Unknown Chapter: where the session starts, but not in the Review. Unknown
+   * Question: its Chapter, or a new round of the Review.
    */
   const goToCanonical = () => {
-    const target = notFound === 'chapter' ? chapters[0] : chapter;
-    goTo(isReview ? REVIEW_CHAPTER : target?.id, undefined, {
+    if (notFound === 'chapter') {
+      goTo(undefined, undefined, {
+        replace: true,
+        state: { skipReview: true },
+      });
+      return;
+    }
+    goTo(isReview ? REVIEW_CHAPTER : chapter?.id, undefined, {
       replace: true,
       state: { afterTraining },
     });

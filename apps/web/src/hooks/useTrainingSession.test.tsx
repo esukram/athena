@@ -109,7 +109,11 @@ function createBackend(annotated: string[] = []) {
           (sum, c) => sum + questionsOf(c.id).length,
           0,
         ),
-      getQuestionCountsPerChapter: ({ lectureId }: { lectureId: string }) =>
+      getQuestionCountsPerChapter: ({
+        lectureId,
+      }: {
+        lectureId: string;
+      }): Record<string, number> | Promise<Record<string, number>> =>
         Object.fromEntries(
           chaptersOf(lectureId).map((c) => [c.id, questionsOf(c.id).length]),
         ),
@@ -371,6 +375,91 @@ describe('useTrainingSession', () => {
       expect(result.current.session.chapterIndex).toBe(0);
       expect(result.current.session.questionIndex).toBe(0);
       expect(result.current.session.isFirst).toBe(true);
+    });
+
+    /** l3 without its first Chapter, so that it begins with the empty c7. */
+    const createEmptyFirstBackend = () => {
+      const backend = createBackend();
+      backend.chapters.getChapters.mockReturnValue([
+        chapter('c7', 'l3', 1),
+        chapter('c8', 'l3', 2),
+      ]);
+      return backend;
+    };
+
+    it('starts at the first Chapter with Questions', async () => {
+      const { result } = renderSession('/train/l3', {
+        backend: createEmptyFirstBackend(),
+      });
+
+      await waitForQuestion(result, 'q8a');
+      expect(result.current.path).toBe('/train/l3/c8');
+      expect(result.current.session.chapterIndex).toBe(1);
+    });
+
+    it('starts at the first Chapter with Questions in randomized order', async () => {
+      const { result } = renderSession('/train-random/l3?seed=0', {
+        mode: 'randomized',
+      });
+
+      await waitForQuestion(result, 'q8a');
+      expect(chapterIds(result)).toEqual(['c7', 'c8', 'c6']);
+      expect(result.current.path).toBe('/train-random/l3/c8');
+    });
+
+    it('waits for the question counts before it starts', async () => {
+      const backend = createEmptyFirstBackend();
+      const counts = deferred<Record<string, number>>();
+      backend.questions.getQuestionCountsPerChapter = () => counts.promise;
+      const { result, statuses } = renderSession('/train/l3', { backend });
+      await waitFor(() =>
+        expect(result.current.session.annotatedCount).toBe(0),
+      );
+      await waitFor(() =>
+        expect(result.current.session.chapters).toHaveLength(2),
+      );
+      await act(() => new Promise((resolve) => setTimeout(resolve, 20)));
+      expect(result.current.path).toBe('/train/l3');
+
+      counts.resolve({ c7: 0, c8: 1 });
+
+      await waitForQuestion(result, 'q8a');
+      expect(new Set(statuses)).toEqual(new Set(['loading', 'ready']));
+    });
+
+    it('does not skip a Chapter because of outdated question counts', async () => {
+      const backend = createEmptyFirstBackend();
+      const client = createTrpcTestWrapper(backend);
+      const first = renderSession('/train/l3', { backend, client });
+      await waitForQuestion(first.result, 'q8a');
+      first.unmount();
+
+      // Meanwhile c7 got a Question, for example on another device.
+      const counts = deferred<Record<string, number>>();
+      backend.questions.getQuestionCountsPerChapter = () => counts.promise;
+      const { result } = renderSession('/train/l3', { backend, client });
+      // Everything else is up to date before the counts are.
+      await act(() => new Promise((resolve) => setTimeout(resolve, 20)));
+      counts.resolve({ c7: 1, c8: 1 });
+
+      await waitFor(() => expect(result.current.path).toBe('/train/l3/c7'));
+    });
+
+    it.each([
+      [
+        'the question counts cannot be loaded',
+        () => {
+          throw new Error('offline');
+        },
+      ],
+      ['every Chapter is empty', () => ({ c7: 0, c8: 0 })],
+    ])('starts at the very first Chapter if %s', async (_, counts) => {
+      const backend = createEmptyFirstBackend();
+      backend.questions.getQuestionCountsPerChapter = counts;
+      const { result } = renderSession('/train/l3', { backend });
+
+      await waitFor(() => expect(result.current.path).toBe('/train/l3/c7'));
+      await waitFor(() => expect(result.current.session.status).toBe('empty'));
     });
 
     it('resolves Chapter and Question ids from the route', async () => {
@@ -866,12 +955,15 @@ describe('useTrainingSession', () => {
     });
 
     it('opens first, then goes on with the first Chapter', async () => {
-      const { result } = renderSession('/train/l1', {
-        backend: createBackend(['q1b', 'q2a']),
-      });
+      const backend = createBackend(['q1b', 'q2a']);
+      const counts = deferred<Record<string, number>>();
+      backend.questions.getQuestionCountsPerChapter = () => counts.promise;
+      const { result } = renderSession('/train/l1', { backend });
+      // Without waiting for the question counts.
       await waitForQuestion(result, 'q1b');
       expect(result.current.path).toBe('/train/l1/review');
       expect(result.current.session.canGoBack).toBe(false);
+      counts.resolve({ c1: 2, c2: 1, c3: 2 });
 
       act(() => result.current.session.mastered());
       await waitForQuestion(result, 'q2a');
@@ -1389,6 +1481,36 @@ describe('useTrainingSession', () => {
 
       expect(result.current.path).toBe('/train/l1/c1');
       await waitForQuestion(result, 'q1a');
+    });
+
+    it('goes from an unknown Chapter to where the empty Review leads', async () => {
+      const backend = createBackend(['q6a']);
+      const counts = deferred<Record<string, number>>();
+      backend.questions.getQuestionCountsPerChapter = () => counts.promise;
+      const { result, queryClient } = renderSession(
+        '/train-random/l3/nope?seed=0',
+        {
+          backend,
+          mode: 'randomized',
+        },
+      );
+      await waitFor(() =>
+        expect(result.current.session.status).toBe('not-found'),
+      );
+      // Also if the counts arrive only after the click, and not to the Review.
+      act(() => result.current.session.goToCanonical());
+      expect(result.current.session.status).toBe('loading');
+      counts.resolve({ c6: 1, c7: 0, c8: 1 });
+      await waitForQuestion(result, 'q8a');
+      expect(result.current.path).toBe('/train-random/l3/c8');
+      expect(result.current.session.canGoBack).toBe(false);
+
+      backend.questions.getAnnotatedQuestionsByLecture.mockReturnValue([]);
+      await act(() => queryClient.invalidateQueries());
+      act(() => result.current.session.startReview());
+      await waitFor(() => expect(result.current.session.status).toBe('empty'));
+      act(() => result.current.session.next());
+      expect(result.current.path).toBe('/train-random/l3/c8');
     });
 
     it('reports an unknown Question and goes to its Chapter', async () => {
