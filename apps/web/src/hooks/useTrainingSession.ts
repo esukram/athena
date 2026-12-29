@@ -214,6 +214,9 @@ export function useTrainingSession({
     : routeChapter;
 
   const questionCounts = questionCountsPerChapterQuery.data;
+  // Like the steps, this does not skip a Chapter whose count is unknown.
+  const firstChapter: Chapter | undefined =
+    chapters.find((c) => questionCounts?.[c.id] !== 0) ?? chapters[0];
   const afterTraining = isReview && locationState?.afterTraining === true;
   // The Review sits at -1, right before the first Chapter.
   const cursor = {
@@ -336,15 +339,18 @@ export function useTrainingSession({
 
   // A URL without a Chapter is only an entrance and gets replaced by where the
   // session starts. Decided once: flagging a card later must not move anyone.
-  // Without the Annotated list, training still works from the first Chapter.
+  // Without the Annotated list, training still works from the first Chapter,
+  // which is known once the question counts are loaded or have failed.
   let start: string | undefined;
-  if (!chapterId && chapters.length > 0) {
-    if (skipReview || review.annotatedQuery.isError) {
-      start = chapters[0].id;
+  if (!chapterId && firstChapter) {
+    const startsInChapter =
+      skipReview ||
+      review.annotatedQuery.isError ||
+      (review.isCurrent && !review.annotatedQuery.data?.length);
+    if (startsInChapter) {
+      if (!questionCountsPerChapterQuery.isPending) start = firstChapter.id;
     } else if (review.isCurrent) {
-      start = review.annotatedQuery.data?.length
-        ? REVIEW_CHAPTER
-        : chapters[0].id;
+      start = REVIEW_CHAPTER;
     }
   }
   useEffect(() => {
@@ -476,11 +482,12 @@ export function useTrainingSession({
   const goBack = () => navigate(-1);
 
   /**
-   * Unknown Chapter: the Lecture's first (or the Lecture itself when it has
-   * none). Unknown Question: its Chapter, or a new round of the Review.
+   * Unknown Chapter: the first with Questions (or the Lecture itself when it
+   * has no Chapters). Unknown Question: its Chapter, or a new round of the
+   * Review.
    */
   const goToCanonical = () => {
-    const target = notFound === 'chapter' ? chapters[0] : chapter;
+    const target = notFound === 'chapter' ? firstChapter : chapter;
     goTo(isReview ? REVIEW_CHAPTER : target?.id, undefined, {
       replace: true,
       state: { afterTraining },

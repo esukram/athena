@@ -353,6 +353,57 @@ test.describe('Lecture Train', () => {
     ).toBeVisible();
   });
 
+  test('starts on the first chapter with questions', async ({ page }) => {
+    const lectureId = 'lecture-train-5';
+    const question = {
+      id: 'q1',
+      chapterId: 'c1',
+      question: 'First question',
+      answer: 'First answer',
+      order: 0,
+      isAnnotated: false,
+    };
+    const data: Record<string, unknown> = {
+      'lectures.getLecture': { id: lectureId, title: 'Empty start' },
+      'chapters.getChapters': ['empty', 'c1'].map((id, order) => ({
+        id,
+        lectureId,
+        order,
+      })),
+      'questions.getFirstQuestionsByLecture': { c1: question },
+      'questions.getAnnotatedQuestionsByLecture': [],
+      'questions.getQuestionCountsByLecture': 1,
+      'questions.getQuestionCountsPerChapter': { empty: 0, c1: 1 },
+    };
+    await page.route('**/api/trpc/*', async (route) => {
+      const url = new URL(route.request().url());
+      const procedure = url.pathname.split('/').pop()!;
+      const input = JSON.parse(url.searchParams.get('input') || '{}');
+      const questions = input.chapterId === 'c1' ? [question] : [];
+      await route.fulfill({
+        json: {
+          result: {
+            data:
+              procedure === 'questions.getQuestions'
+                ? questions
+                : data[procedure],
+          },
+        },
+      });
+    });
+
+    await page.goto(`/#/train/${lectureId}`);
+    await expect(page).toHaveURL(new RegExp(`/train/${lectureId}/c1$`));
+    await expect(
+      page.getByText('First question', { exact: true }),
+    ).toBeVisible();
+
+    // An outdated link leads to the same chapter.
+    await page.goto(`/#/train/${lectureId}/deleted-chapter`);
+    await page.getByRole('button', { name: 'Go to the first chapter' }).click();
+    await expect(page).toHaveURL(new RegExp(`/train/${lectureId}/c1$`));
+  });
+
   test('randomized order and progress survive a reload', async ({ page }) => {
     const lectureId = 'lecture-train-4';
     const chapterIds = ['c1', 'c2', 'c3'];
