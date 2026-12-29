@@ -94,7 +94,7 @@ export const EditChapterModal = ({
   };
 
   const [showSuggestions, setShowSuggestions] = useState(false);
-  const [highlightedIndex, setHighlightedIndex] = useState(-1);
+  const [highlighted, setHighlighted] = useState<string | null>(null);
   const [lastUsedAssociation, setLastUsedAssociation] = useState<string | null>(
     null,
   );
@@ -126,10 +126,13 @@ export const EditChapterModal = ({
       return 0;
     });
   const isListVisible = showSuggestions && filteredSuggestions.length > 0;
+  // A refetch can move or remove the highlighted suggestion.
+  const highlightedIndex =
+    highlighted === null ? -1 : filteredSuggestions.indexOf(highlighted);
 
   const closeSuggestions = useCallback(() => {
     setShowSuggestions(false);
-    setHighlightedIndex(-1);
+    setHighlighted(null);
   }, []);
 
   // There is no blur if a refetch removes the focused suggestion.
@@ -148,13 +151,14 @@ export const EditChapterModal = ({
 
     if (e.key === 'ArrowDown') {
       e.preventDefault();
-      setHighlightedIndex((prev) =>
-        prev < filteredSuggestions.length - 1 ? prev + 1 : 0,
+      setHighlighted(
+        filteredSuggestions[highlightedIndex + 1] ?? filteredSuggestions[0],
       );
     } else if (e.key === 'ArrowUp') {
       e.preventDefault();
-      setHighlightedIndex((prev) =>
-        prev > 0 ? prev - 1 : filteredSuggestions.length - 1,
+      setHighlighted(
+        filteredSuggestions[highlightedIndex - 1] ??
+          filteredSuggestions[filteredSuggestions.length - 1],
       );
     } else if (
       e.key === 'Enter' &&
@@ -201,6 +205,10 @@ export const EditChapterModal = ({
     key: string,
     currentAnswer: string,
   ) => {
+    // The key belongs to an input method editor (IME). Safari sends the Enter
+    // after the end of the composition, and only the key code 229 tells.
+    if (e.nativeEvent.isComposing || e.keyCode === 229) return;
+
     if (e.key === 'Enter' && !e.shiftKey && !e.ctrlKey && !e.metaKey) {
       e.preventDefault();
       const textarea = e.currentTarget;
@@ -285,7 +293,7 @@ export const EditChapterModal = ({
               onChange={(e) => {
                 onAssociationChange(e.target.value);
                 setShowSuggestions(true);
-                setHighlightedIndex(-1);
+                setHighlighted(null);
               }}
               onFocus={() => setShowSuggestions(true)}
               onKeyDown={handleKeyDown}
