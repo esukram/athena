@@ -207,6 +207,12 @@ describe.each([
     element: <LectureLearn />,
     failed: 'lectureEdit.loadFailed',
   },
+  {
+    page: 'Training',
+    path: '/train',
+    element: <LectureTrain />,
+    failed: 'lectureTrain.chapterTitlesLoadFailed',
+  },
 ])('$page', ({ path, element, failed }) => {
   it('does not call chapters untitled if their titles fail to load', async () => {
     const { getFirstQuestionsByLecture, show } = renderPage(path, element);
@@ -217,6 +223,39 @@ describe.each([
     expect(screen.queryByText(/common\.untitled/)).toBeNull();
     await retry();
     await findChapter();
+    // The second chapter has no question, which is known only now.
+    await screen.findByText(/common\.untitled/);
+    expect(screen.queryByText(failed)).toBeNull();
+  });
+});
+
+describe.each([
+  {
+    page: 'Learn',
+    path: '/learn',
+    element: <LectureLearn />,
+    failed: 'lectureEdit.loadFailed',
+  },
+  {
+    page: 'Explorer',
+    path: '/explore',
+    element: <LectureExplore />,
+    failed: 'explorer.loadFailed',
+  },
+])('$page', ({ path, element, failed }) => {
+  it('ignores the arrow keys until the page shows a chapter', async () => {
+    const { getLecture, router, show } = renderPage(path, element);
+    getLecture.mockImplementationOnce(fail);
+    show();
+
+    await screen.findByText(failed);
+    fireEvent.keyDown(window, { key: 'ArrowRight' });
+    expect(router.state.location.pathname).toBe(`${path}/l1`);
+
+    await retry();
+    await findChapter();
+    fireEvent.keyDown(window, { key: 'ArrowRight' });
+    expect(router.state.location.pathname).toBe(`${path}/l1/c2`);
   });
 });
 
@@ -230,20 +269,5 @@ describe('Learn', () => {
     expect(screen.queryByText('lectureTrain.noContentYet')).toBeNull();
     await retry();
     await screen.findByText('lectureTrain.noAnswerYet');
-  });
-
-  it('ignores the arrow keys until the page shows a chapter', async () => {
-    const { getLecture, router, show } = renderPage('/learn', <LectureLearn />);
-    getLecture.mockImplementationOnce(fail);
-    show();
-
-    await screen.findByText('lectureEdit.loadFailed');
-    fireEvent.keyDown(window, { key: 'ArrowRight' });
-    expect(router.state.location.pathname).toBe('/learn/l1');
-
-    await retry();
-    await findChapter();
-    fireEvent.keyDown(window, { key: 'ArrowRight' });
-    expect(router.state.location.pathname).toBe('/learn/l1/c2');
   });
 });

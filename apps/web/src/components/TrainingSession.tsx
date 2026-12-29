@@ -278,6 +278,11 @@ const TrainingSessionContent = ({
     return <LoadingState />;
   }
 
+  // Only a Chapter known to have no Question is untitled.
+  const titleOf = (chapter: { id: string }) =>
+    firstQuestionText(chapter.id) ||
+    (session.hasFirstQuestions ? t('common.untitled') : '…');
+
   const notice = sessionNotice(session, t, () => navigate('/'));
   // The Review has a third button, so on a phone the icons go above the text.
   const rateLayout = isReview
@@ -327,26 +332,37 @@ const TrainingSessionContent = ({
             }}
             searchQuery={searchQuery}
             onSearchChange={setSearchQuery}
-            getDisplayText={(chapter) => {
-              const displayText =
-                firstQuestionText(chapter.id) || t('common.untitled');
-              return highlightText(displayText, searchQuery);
-            }}
+            getDisplayText={(chapter) =>
+              highlightText(titleOf(chapter), searchQuery)
+            }
             highlightedChapterIds={session.annotatedChapterIds}
             searchInputRef={searchInputRef}
             chapterButtonsRef={chapterButtonsRef}
             pinnedEntry={
-              (isReview || session.annotatedCount !== 0) && (
-                <ReviewEntry
-                  ref={reviewButtonRef}
-                  count={session.annotatedCount}
-                  isActive={isReview}
-                  onSelect={(event) => {
-                    session.startReview();
-                    releaseFocus(event);
-                  }}
-                />
-              )
+              <>
+                {(isReview || session.annotatedCount !== 0) && (
+                  <ReviewEntry
+                    ref={reviewButtonRef}
+                    count={session.annotatedCount}
+                    isActive={isReview}
+                    onSelect={(event) => {
+                      session.startReview();
+                      releaseFocus(event);
+                    }}
+                  />
+                )}
+                {/* The cards are there, and the numbers still lead to them. */}
+                {session.firstQuestionsFailed && (
+                  <div className="mb-3 text-sm">
+                    <Notice
+                      message={t('lectureTrain.chapterTitlesLoadFailed')}
+                      actions={[
+                        { label: t('common.retry'), onClick: session.retry },
+                      ]}
+                    />
+                  </div>
+                )}
+              </>
             }
           />
 
@@ -395,9 +411,7 @@ const TrainingSessionContent = ({
                             {t('lectureTrain.reviewOrigin', {
                               number:
                                 sortedChapters.indexOf(currentChapter) + 1,
-                              title:
-                                firstQuestionText(currentChapter.id) ||
-                                t('common.untitled'),
+                              title: titleOf(currentChapter),
                             })}
                           </button>
                         )}

@@ -68,6 +68,19 @@ const Explorer = () => {
     { enabled: !!chapter },
   );
 
+  const queries = [
+    lectureQuery,
+    chaptersQuery,
+    firstQuestionsQuery,
+    titlesQuery,
+    ...(chapter ? [questionsQuery, lessonQuery] : []),
+  ];
+  // Not by truthiness: a Chapter without a lesson has `null`.
+  const isPageShown =
+    !!lectureQuery.data &&
+    !!chapter &&
+    queries.every((query) => query.data !== undefined);
+
   const titleOf = (c: Chapter) => {
     const lessonTitle = titlesQuery.data?.[c.id];
     if (lessonTitle) return lessonTitle;
@@ -86,6 +99,8 @@ const Explorer = () => {
     );
 
   useEffect(() => {
+    // Not on the loading and error screens, which show no Chapter.
+    if (!isPageShown) return;
     const handleKeyDown = (event: KeyboardEvent) => {
       // The learning path is a dialog with a search field of its own.
       if (
@@ -107,7 +122,7 @@ const Explorer = () => {
     };
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [lectureId, navigate, next, previous]);
+  }, [isPageShown, lectureId, navigate, next, previous]);
 
   // Each step starts at its top, also when the last one was scrolled.
   const activeId = chapter?.id;
@@ -115,13 +130,6 @@ const Explorer = () => {
     window.scrollTo(0, 0);
   }, [activeId, step]);
 
-  const queries = [
-    lectureQuery,
-    chaptersQuery,
-    firstQuestionsQuery,
-    titlesQuery,
-    ...(chapter ? [questionsQuery, lessonQuery] : []),
-  ];
   // Pending, not only loading: a request that waits offline has no answer yet.
   if (queries.some((query) => query.isPending)) return <LoadingState />;
   // A failed refetch keeps what is on the page.

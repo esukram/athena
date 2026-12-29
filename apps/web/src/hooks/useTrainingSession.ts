@@ -555,6 +555,7 @@ export function useTrainingSession({
   const retry = () => {
     for (const query of [
       chaptersQuery,
+      firstQuestionsQuery,
       review.annotatedQuery,
       questionsQuery,
     ]) {
@@ -699,6 +700,10 @@ export function useTrainingSession({
     /** A flag is not saved yet, and will not be before the network is back. */
     savesWhenOnline: isSaving && !isOnline,
     firstQuestionText,
+    /** Whether `firstQuestionText` knows the Chapters; not while it loads. */
+    hasFirstQuestions: firstQuestionsQuery.data !== undefined,
+    /** Not after a failed refetch, which keeps the texts. */
+    firstQuestionsFailed: firstQuestionsQuery.isLoadingError,
   };
 }
 
