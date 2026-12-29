@@ -82,7 +82,6 @@ describe('TrainingSession', () => {
 
   afterEach(() => {
     vi.useRealTimers();
-    vi.restoreAllMocks();
   });
 
   const renderFirstCard = async () => {
@@ -110,8 +109,6 @@ describe('TrainingSession', () => {
   it.each(['onRender', 'onCommit'] as const)(
     'opens a card on its question side when the last one flips in %s',
     async (moment) => {
-      // React warns about the update in `onRender`; a timer makes it unnoticed.
-      vi.spyOn(console, 'error').mockImplementation(() => {});
       const probe = await renderFirstCard();
       fireEvent.click(screen.getByText('lectureTrain.flipCard'));
 
