@@ -5,6 +5,7 @@ import { useNavigate } from 'react-router-dom';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
 import { highlightText } from '../utils/highlightText';
+import { isImeKey } from '../utils/isImeKey';
 import { trpc } from '../utils/trpc';
 
 export const GlobalSearch = () => {
@@ -67,7 +68,7 @@ export const GlobalSearch = () => {
       // Only handle navigation while the dropdown is actually visible —
       // otherwise Enter/arrows would act on a hidden result list (e.g. after a
       // click-outside that keeps the typed query).
-      if (!showResults || !query.trim()) return;
+      if (!showResults || !query.trim() || isImeKey(e)) return;
 
       if (e.key === 'Escape') {
         setQuery('');

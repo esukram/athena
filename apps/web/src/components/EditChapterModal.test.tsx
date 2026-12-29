@@ -250,6 +250,44 @@ describe('EditChapterModal', () => {
     });
   });
 
+  it.each([{ isComposing: true }, { keyCode: 229 }])(
+    'leaves the keys of an IME alone (%o)',
+    (imeKey) => {
+      const confirm = vi.fn(() => true);
+      vi.stubGlobal('confirm', confirm);
+      const edit = fakeEdit({ isDirty: true });
+      renderInRouter(
+        <EditChapterModal edit={edit} existingAssociations={['Biology']} />,
+      );
+      const association = screen.getByRole('textbox');
+      fireEvent.focus(association);
+
+      // Not prevented, so that the IME can use the key.
+      expect(
+        fireEvent.keyDown(association, { key: 'ArrowDown', ...imeKey }),
+      ).toBe(true);
+      fireEvent.keyDown(association, { key: 'ArrowDown' });
+      fireEvent.keyDown(association, { key: 'Enter', ...imeKey });
+      expect(edit.setTag).not.toHaveBeenCalled();
+      fireEvent.keyDown(association, { key: 'Escape', ...imeKey });
+      expect(screen.getByText('Biology')).toBeInTheDocument();
+
+      fireEvent.keyDown(association, { key: 'Enter' });
+      expect(edit.setTag).toHaveBeenCalledExactlyOnceWith('Biology');
+
+      // The list is closed, so these keys are for the whole editor.
+      fireEvent.keyDown(association, { key: 'Escape', ...imeKey });
+      fireEvent.keyDown(association, {
+        key: 'Enter',
+        ctrlKey: true,
+        ...imeKey,
+      });
+      expect(confirm).not.toHaveBeenCalled();
+      expect(edit.close).not.toHaveBeenCalled();
+      expect(edit.save).not.toHaveBeenCalled();
+    },
+  );
+
   it('expands and deletes a question with the keyboard', async () => {
     const user = userEvent.setup();
     const question = { answer: '', order: 0 };

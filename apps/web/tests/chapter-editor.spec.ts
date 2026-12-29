@@ -356,9 +356,19 @@ test.describe('Chapter editor', () => {
     await expect(heading).toBeVisible();
     await expect.poll(() => updates.length).toBe(1);
 
+    // Escape works as soon as the message is there. Sent by the page in the same
+    // task: a key press of the test would arrive later, but not always.
+    await page.evaluate(() => {
+      new MutationObserver((_, observer) => {
+        const { body } = document;
+        if (!body.innerText.includes('Saving takes longer')) return;
+        observer.disconnect();
+        body.dispatchEvent(
+          new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }),
+        );
+      }).observe(document.body, { childList: true, subtree: true });
+    });
     await page.clock.fastForward(10_000);
-    await expect(message).toBeVisible();
-    await page.keyboard.press('Escape');
     await expect(heading).toHaveCount(0);
     expect(dialogs).toEqual([
       expect.stringContaining('Your changes are still being saved.'),
