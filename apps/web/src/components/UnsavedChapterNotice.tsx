@@ -23,8 +23,8 @@ export const UnsavedChapterNotice = () => {
   return (
     <div
       role="alert"
-      // Above the toasts, and below an open editor.
-      className="fixed bottom-20 left-1/2 z-40 flex w-max max-w-[calc(100vw-2rem)] -translate-x-1/2 flex-wrap items-center justify-end gap-2 rounded-lg border border-red-200 bg-red-100 px-4 py-3 text-sm font-medium text-red-800 shadow-sm"
+      // It stays, so it must not cover the steps of Explorer on a phone.
+      className="pointer-events-auto mb-14 flex flex-wrap items-center justify-end gap-2 rounded-lg border border-red-200 bg-red-100 px-4 py-3 text-sm font-medium text-red-800 shadow-sm"
     >
       <p className="mr-auto line-clamp-3 max-w-md min-w-0 break-words">
         {t('unsavedChapter.message', {

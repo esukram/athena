@@ -152,6 +152,7 @@ const LectureEditor = () => {
   });
 
   const reorderChapter = trpc.chapters.reorderChapter.useMutation({
+    onMutate: () => setShowReorderErrorToast(false),
     onError: () => setShowReorderErrorToast(true),
     onSuccess: () => {
       utils.chapters.getChapters.invalidate({ lectureId: id! });
@@ -216,28 +217,6 @@ const LectureEditor = () => {
       />
     );
   }
-
-  const toasts = (
-    <>
-      <Toast
-        message={t('editChapterModal.autoSaved')}
-        visible={showSavedToast}
-        onDismiss={() => setShowSavedToast(false)}
-      />
-      <Toast
-        message={t('lectureEdit.reorderFailed')}
-        variant="error"
-        visible={showReorderErrorToast}
-        onDismiss={() => setShowReorderErrorToast(false)}
-      />
-      <Toast
-        message={t('lectureEdit.moveFailed')}
-        variant="error"
-        visible={showMoveErrorToast}
-        onDismiss={() => setShowMoveErrorToast(false)}
-      />
-    </>
-  );
 
   return (
     <div className="min-h-screen bg-background">
@@ -506,15 +485,11 @@ const LectureEditor = () => {
         </div>
 
         {/* Chapter Edit Modal */}
-        {chapterEditor.edit ? (
+        {chapterEditor.edit && (
           <EditChapterModal
             edit={chapterEditor.edit}
             existingAssociations={existingAssociations}
-          >
-            {toasts}
-          </EditChapterModal>
-        ) : (
-          !movingChapter && toasts
+          />
         )}
 
         {/* Move Chapter Modal */}
@@ -530,11 +505,26 @@ const LectureEditor = () => {
               })
             }
             onCancel={() => setMovingChapter(null)}
-          >
-            {!chapterEditor.edit && toasts}
-          </MoveChapterModal>
+          />
         )}
 
+        <Toast
+          message={t('editChapterModal.autoSaved')}
+          visible={showSavedToast}
+          onDismiss={() => setShowSavedToast(false)}
+        />
+        <Toast
+          message={t('lectureEdit.reorderFailed')}
+          variant="error"
+          visible={showReorderErrorToast}
+          onDismiss={() => setShowReorderErrorToast(false)}
+        />
+        <Toast
+          message={t('lectureEdit.moveFailed')}
+          variant="error"
+          visible={showMoveErrorToast}
+          onDismiss={() => setShowMoveErrorToast(false)}
+        />
         <ChapterOpeningToasts editor={chapterEditor} />
       </main>
     </div>

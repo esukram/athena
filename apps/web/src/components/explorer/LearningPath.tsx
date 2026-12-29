@@ -3,6 +3,8 @@ import { useTranslation } from 'react-i18next';
 
 import { useEffect, useRef, useState } from 'react';
 
+import { ToastRegion } from '../ToastRegion';
+
 export interface LearningPathChapter {
   id: string;
   title: string;
@@ -118,6 +120,7 @@ export const LearningPath = ({
           })}
         </ol>
       </div>
+      <ToastRegion />
     </dialog>
   );
 };

@@ -27,6 +27,7 @@ export const Overview = () => {
 
   const utils = trpc.useUtils();
   const reorderLecture = trpc.lectures.reorderLecture.useMutation({
+    onMutate: () => setShowErrorToast(false),
     onError: () => setShowErrorToast(true),
     onSettled: async () => {
       await utils.lectures.getLectures.invalidate();
