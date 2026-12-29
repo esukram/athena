@@ -179,7 +179,8 @@ export const EditChapterModal = ({
         if (isListVisible) {
           setShowSuggestions(false);
           setHighlightedIndex(-1);
-        } else {
+        } else if (!e.repeat) {
+          // Escape held to close the list must not close the editor as well.
           handleCancel();
         }
       } else if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) {

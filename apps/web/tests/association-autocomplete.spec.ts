@@ -357,7 +357,10 @@ test.describe('Association Autocomplete', () => {
 
     await associationInput.click();
     await expect(suggestion).toBeVisible();
-    await page.keyboard.press('Escape');
+    // Held down, so that the key repeats after the list is closed.
+    await page.keyboard.down('Escape');
+    await page.keyboard.down('Escape');
+    await page.keyboard.up('Escape');
     await expect(suggestion).toBeHidden();
     await expect(heading).toBeVisible();
 
