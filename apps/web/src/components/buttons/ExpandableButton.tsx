@@ -106,6 +106,7 @@ export const ExpandableButton = ({
     primary: 'border-accent-ink/30',
     secondary: 'border-accent-soft-ink/25',
     ghost: 'border-border',
+    'ghost-danger': 'border-border',
     danger: 'border-danger-ink/30',
   };
 
@@ -116,6 +117,7 @@ export const ExpandableButton = ({
     primary: 'group-hover/split:bg-accent-press',
     secondary: 'group-hover/split:bg-accent-soft-hover',
     ghost: 'group-hover/split:bg-surface-2',
+    'ghost-danger': 'group-hover/split:bg-surface-2',
     danger: 'group-hover/split:bg-danger-press',
   };
   const splitHover = disabled ? '' : splitHoverClasses[variant];
@@ -131,6 +133,7 @@ export const ExpandableButton = ({
       'shadow-elevate group-hover/split:shadow-elevate-raised transition-shadow duration-200',
     secondary: '',
     ghost: '',
+    'ghost-danger': '',
     danger: '',
   };
   const splitShadow = disabled ? '' : splitShadowClasses[variant];

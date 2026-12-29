@@ -251,6 +251,7 @@
     "quoteMissing": "No matching passage on your cards. Please check.",
     "again": "Write again",
     "discard": "Discard draft",
+    "actionFailed": "That did not work. Please try again.",
     "arrived": "A new draft is ready. Your own text is still in the form.",
     "use": "Replace with draft",
     "noAnswers": "This chapter has no answers yet to write a draft from.",

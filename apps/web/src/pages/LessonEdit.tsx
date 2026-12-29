@@ -25,6 +25,7 @@ import { PictureSection } from '../components/explorer/PictureSection';
 import { useConfirmLeave } from '../hooks/useConfirmLeave';
 import { useLoadedFresh } from '../hooks/useLoadedFresh';
 import { useReviewList } from '../hooks/useReviewList';
+import { revealMessage } from '../utils/revealMessage';
 import { trpc } from '../utils/trpc';
 
 const TITLE_MAX = 80;
@@ -140,7 +141,9 @@ const LessonForm = ({
   if (hasNewStart && (!isDirty || isStart)) startOver();
   // Text and picture are saved apart. Saving one must not lose the other.
   const [isPictureDirty, setIsPictureDirty] = useState(false);
-  const [isSaved, setIsSaved] = useState(false);
+  // A count, so that the message appears anew each time.
+  const [partialSaves, setPartialSaves] = useState(0);
+  const confirmPartialSave = () => setPartialSaves((count) => count + 1);
 
   // The cards can change while the author writes. What they accept must rest on
   // the cards they have seen.
@@ -199,7 +202,7 @@ const LessonForm = ({
   const save = trpc.explorer.saveLesson.useMutation({
     onSuccess: async () => {
       await refresh();
-      if (isPictureDirty) setIsSaved(true);
+      if (isPictureDirty) confirmPartialSave();
       else leave();
     },
     onError: (error) => {
@@ -229,9 +232,12 @@ const LessonForm = ({
   // Only Explorer's own mutations: reading aloud is one, too, and can take long.
   const isLocked = useIsMutating({ mutationKey: [['explorer']] }) > 0;
 
+  // Two actions can share one message. Starting one removes the message of the
+  // other, so that it appears anew if this one fails, too.
   const handleSubmit = (event: FormEvent) => {
     event.preventDefault();
     if (!canSave || isBusy) return;
+    remove.reset();
     save.mutate({ chapterId, title, intro, sourceText: reviewedSource });
   };
 
@@ -302,9 +308,24 @@ const LessonForm = ({
               pauseReason={pauseReason}
               canRequest={questions.some((q) => q.answer.trim() !== '')}
               isBusy={isBusy}
-              onRequest={() => requestDraft.mutate({ chapterId })}
-              onDiscard={() => discardDraft.mutate({ chapterId })}
+              onRequest={() => {
+                discardDraft.reset();
+                requestDraft.mutate({ chapterId });
+              }}
+              onDiscard={() => {
+                requestDraft.reset();
+                discardDraft.mutate({ chapterId });
+              }}
             />
+            {(requestDraft.isError || discardDraft.isError) && (
+              <p
+                ref={revealMessage}
+                role="alert"
+                className="text-sm font-medium text-error"
+              >
+                {t('lessonDraft.actionFailed')}
+              </p>
+            )}
             {/* Accepting deletes the draft, so this stays visible (#441). */}
             {hasNewStart && isDirty && draft?.state === 'ready' && (
               <div
@@ -357,6 +378,7 @@ const LessonForm = ({
 
             {cardsChanged ? (
               <div
+                ref={revealMessage}
                 role="alert"
                 className="rounded-lg bg-accent-soft px-4 py-3 text-sm font-medium text-accent-soft-ink"
               >
@@ -373,8 +395,12 @@ const LessonForm = ({
                 </Button>
               </div>
             ) : (
-              mutations.some((mutation) => mutation.isError) && (
-                <p role="alert" className="text-sm font-medium text-error">
+              (save.isError || remove.isError) && (
+                <p
+                  ref={revealMessage}
+                  role="alert"
+                  className="text-sm font-medium text-error"
+                >
                   {t('lessonEdit.saveFailed')}
                 </p>
               )
@@ -389,15 +415,16 @@ const LessonForm = ({
               </Button>
               {lesson && (
                 <Button
-                  variant="ghost"
+                  variant="ghost-danger"
                   size="lg"
                   disabled={isBusy}
                   onClick={() => {
                     if (confirm(t('lessonEdit.confirmRemove'))) {
+                      save.reset();
                       remove.mutate({ chapterId });
                     }
                   }}
-                  className="text-error sm:ml-auto"
+                  className="sm:ml-auto"
                 >
                   {t('lessonEdit.remove')}
                 </Button>
@@ -406,8 +433,10 @@ const LessonForm = ({
           </form>
         </div>
 
-        {isSaved && (
+        {partialSaves > 0 && (
           <p
+            key={partialSaves}
+            ref={revealMessage}
             role="status"
             className="mt-5 rounded-lg bg-success-soft px-4 py-3 text-sm font-medium"
           >
@@ -419,7 +448,7 @@ const LessonForm = ({
             lectureId={lectureId}
             chapterId={chapterId}
             isDirty={isPictureDirty}
-            onAccepted={() => (isDirty ? setIsSaved(true) : leave())}
+            onAccepted={() => (isDirty ? confirmPartialSave() : leave())}
             onDirtyChange={setIsPictureDirty}
           />
         )}
