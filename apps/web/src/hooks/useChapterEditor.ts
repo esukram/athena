@@ -291,12 +291,12 @@ export function useChapterEditor({
   };
 
   /**
-   * Writes the current draft: creates the Chapter if needed, then the Tag and
-   * every new or changed Question with text. Only `deleteRemoved` also
-   * deletes the persisted Questions that are no longer in the draft, once
-   * everything else is written. Returns whether anything needed writing.
-   * Throws if any write failed; the ones that succeeded are remembered, so the
-   * next write only retries the rest.
+   * Writes the current draft: creates the Chapter with its Questions if needed,
+   * then writes the Tag and every new or changed Question with text. Only
+   * `deleteRemoved` also deletes the persisted Questions that are no longer in
+   * the draft, once everything else is written. Returns whether anything needed
+   * writing. Throws if any write failed; the ones that succeeded are remembered,
+   * so the next write only retries the rest.
    */
   const write = async (
     s: Session,
@@ -305,29 +305,46 @@ export function useChapterEditor({
   ): Promise<boolean> => {
     if (!s.view) return false;
     const { draft } = s.view;
-    const questions = draft.questions.filter(hasText);
-    const removed = deleteRemoved ? removedKeys(s, draft) : [];
-    if (questions.length === 0 && removed.length === 0) return false;
+    const questions = draft.questions.filter(hasText).map((q) => ({
+      id: q.key,
+      question: q.question.trim(),
+      answer: q.answer,
+      order: q.order,
+    }));
+    const findRemoved = () => (deleteRemoved ? removedKeys(s, draft) : []);
+    if (questions.length === 0 && findRemoved().length === 0) return false;
 
     const { chapterId } = s;
     const writeOrder = { writer: s.writer.id, attempt: s.writer.attempt };
     let created = false;
-    if (!s.isChapterCreated) {
+    // Without Questions, only what an earlier attempt may have stored is deleted.
+    if (!s.isChapterCreated && questions.length > 0) {
+      for (const { id, ...content } of questions) {
+        s.persisted.set(id, { ...content, unconfirmed: 'create' });
+      }
       const stored = await utils.client.chapters.createChapter.mutate(
         {
           id: chapterId,
           lectureId,
           order: s.order,
           association: draft.tag,
+          questions,
           writeOrder,
         },
         { signal },
       );
       s.isChapterCreated = true;
-      // Not `draft.tag`: an earlier attempt may have created the Chapter.
+      // Not the draft: an earlier attempt may have created the Chapter.
       s.persistedTag = stored.association;
+      s.persisted = new Map(
+        stored.questions.map(({ id, question, answer, order }) => [
+          id,
+          { question, answer, order },
+        ]),
+      );
       created = true;
     }
+    const removed = findRemoved();
 
     const update = async (id: string, content: QuestionContent) => {
       s.persisted.set(id, { ...content, unconfirmed: 'update' });
@@ -364,17 +381,12 @@ export function useChapterEditor({
           }),
       );
     }
-    for (const q of questions) {
-      const content = {
-        question: q.question.trim(),
-        answer: q.answer,
-        order: q.order,
-      };
-      const saved = s.persisted.get(q.key);
+    for (const { id, ...content } of questions) {
+      const saved = s.persisted.get(id);
       if (!saved || saved.unconfirmed === 'create') {
-        writes.push(create(q.key, content));
+        writes.push(create(id, content));
       } else if (isChanged(saved, content)) {
-        writes.push(update(q.key, content));
+        writes.push(update(id, content));
       }
     }
 

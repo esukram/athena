@@ -9,6 +9,7 @@ import {
 
 import { publicProcedure, router } from '../trpc.js';
 import { orderedWriteProcedure } from '../write-order.js';
+import { newQuestionInput } from './questions.js';
 
 export const chaptersRouter = router({
   getChapters: publicProcedure
@@ -31,11 +32,14 @@ export const chaptersRouter = router({
         lectureId: z.string(),
         association: z.string().default(''),
         order: z.number().int().min(0),
+        questions: z.array(newQuestionInput).default([]),
       }),
     )
-    .mutation(({ ctx, input }) => {
-      const { id, lectureId, association, order } = input;
-      return createChapter(ctx, { id, lectureId, association, order });
+    .mutation(({ ctx, input: { writeOrder, questions, ...chapter } }) => {
+      return createChapter(ctx, {
+        ...chapter,
+        questions: questions.map((q) => ({ ...q, isAnnotated: false })),
+      });
     }),
   updateChapter: orderedWriteProcedure
     .input(

@@ -1,4 +1,4 @@
-export { createChapter } from './create-chapter.js';
+export { createChapter, type CreateChapterDeps } from './create-chapter.js';
 export {
   reorderChapter,
   type ReorderChapterDeps,

@@ -76,6 +76,7 @@ test.describe('Chapter editor', () => {
     await page.route('**/api/trpc/chapters.createChapter*', async (route) => {
       createChapterCallCount++;
       chapterCreated = true;
+      const { questions } = route.request().postDataJSON();
       await route.fulfill({
         json: {
           result: {
@@ -84,6 +85,7 @@ test.describe('Chapter editor', () => {
               lectureId,
               order: 0,
               association: '',
+              questions,
             },
           },
         },
@@ -170,10 +172,45 @@ test.describe('Chapter editor', () => {
       page.getByRole('heading', { name: 'Edit Chapter' }),
     ).not.toBeVisible();
 
-    // 5. The chapter was created once, with one question from the auto-save
-    // and one from the save.
+    // 5. The auto-save created the chapter with the first question, and the
+    // save created the second one.
     expect(createChapterCallCount).toBe(1);
-    expect(createQuestionCallCount).toBe(2);
+    expect(createQuestionCallCount).toBe(1);
+  });
+
+  test('a failed first save creates nothing, so Cancel leaves no empty chapter', async ({
+    page,
+  }) => {
+    await mockApi(page, []);
+    const writes: { procedure: string; questions: unknown }[] = [];
+    await page.route(/api\/trpc\/\w+\.create/, async (route) => {
+      const { questions } = route.request().postDataJSON();
+      writes.push({
+        procedure: new URL(route.request().url()).pathname.split('/').pop()!,
+        questions,
+      });
+      await route.fulfill({ status: 500, json: {} });
+    });
+    page.on('dialog', (dialog) => dialog.accept());
+
+    await page.goto(`/#/edit/${lectureId}`);
+    await page.getByPlaceholder('New chapter question').fill('First');
+    await page.getByRole('button', { name: 'Add' }).click();
+    await page.getByRole('button', { name: 'Save', exact: true }).click();
+    await expect(page.getByRole('alert')).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(
+      page.getByRole('heading', { name: 'Edit Chapter' }),
+    ).toHaveCount(0);
+
+    // One request for all: the server stores the chapter with its question or
+    // not at all.
+    expect(writes).toEqual([
+      {
+        procedure: 'chapters.createChapter',
+        questions: [expect.objectContaining({ question: 'First' })],
+      },
+    ]);
   });
 
   async function mockApi(page: Page, chapterIds: string[]) {
