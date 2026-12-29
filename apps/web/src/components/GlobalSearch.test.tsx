@@ -19,12 +19,15 @@ const chapter = (id: string, association: string) => ({
   firstQuestion: undefined,
 });
 
-/** Shows the results of "b": "First" and "Second". */
+/** Shows the results of "b": "First" and "Second". The search for another text never ends. */
 const renderWithResults = async () => {
   const { Wrapper } = createTrpcTestWrapper({
     lectures: { getLectures: () => [] },
     chapters: {
-      searchChapters: () => [chapter('c1', 'First'), chapter('c2', 'Second')],
+      searchChapters: ({ query }) =>
+        query === 'b'
+          ? [chapter('c1', 'First'), chapter('c2', 'Second')]
+          : new Promise(() => {}),
     },
   });
   const router = createMemoryRouter([
@@ -73,12 +76,16 @@ it.each([{ isComposing: true }, { keyCode: 229 }])(
 );
 
 it('opens no result of the previous text while it searches', async () => {
-  const { pathname } = await renderWithResults();
+  const { search, pathname } = await renderWithResults();
 
   await userEvent.keyboard('{ArrowDown}i{Enter}{ArrowDown}{Enter}');
 
-  expect(screen.getByText('globalSearch.searching')).toBeInTheDocument();
+  const searching = screen.getByText('globalSearch.searching');
   expect(pathname()).toBe('/');
+
+  // A click on the text of the list keeps the keys in the search.
+  await userEvent.click(searching);
+  expect(search).toHaveFocus();
 });
 
 describe('with the focus outside the search field', () => {

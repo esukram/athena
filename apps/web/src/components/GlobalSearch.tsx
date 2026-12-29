@@ -101,7 +101,7 @@ export const GlobalSearch = () => {
       return;
     }
     // On the clear button or a result, the other keys belong to that button.
-    if (e.target !== inputRef.current) return;
+    if (e.target !== inputRef.current || results.length === 0) return;
 
     if (e.key === 'ArrowDown') {
       e.preventDefault();
@@ -160,8 +160,8 @@ export const GlobalSearch = () => {
       ref={containerRef}
       onKeyDown={handleKeyDown}
       onBlur={(e) => {
-        // Without a relatedTarget, no other control got the focus: Safari does
-        // not focus a clicked button, for example a result.
+        // Without a relatedTarget, no other control got the focus, for example
+        // when the user switches to another window.
         if (e.relatedTarget && !e.currentTarget.contains(e.relatedTarget)) {
           setShowResults(false);
         }
@@ -208,7 +208,12 @@ export const GlobalSearch = () => {
 
       {/* Search Results Overlay */}
       {showResults && query.trim() && (
-        <div className="absolute top-full left-0 mt-2 w-80 sm:w-96 max-h-96 bg-surface rounded-xl shadow-sm border border-border overflow-hidden z-50">
+        <div
+          // A click in the list must not take the focus, and so the keys, away
+          // from the search.
+          onMouseDown={(e) => e.preventDefault()}
+          className="absolute top-full left-0 mt-2 w-80 sm:w-96 max-h-96 bg-surface rounded-xl shadow-sm border border-border overflow-hidden z-50"
+        >
           {isSearching ? (
             <div className="p-4 text-sm text-on-surface-variant">
               {t('globalSearch.searching')}
