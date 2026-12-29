@@ -1,12 +1,24 @@
-import { useRef, useState } from 'react';
+import {
+  useEffect,
+  useEffectEvent,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from 'react';
 
 import type { Chapter, Question } from '@athena/api';
 
 import { newId } from '../utils/clientKey';
 import { trpc } from '../utils/trpc';
 
-/** After this time, the editor says that a write takes long, and offers a retry. */
+/**
+ * After this time, the editor says that a write takes long, and offers a retry.
+ * Loading the Questions fails after it.
+ */
 export const SLOW_AFTER_MS = 10_000;
+
+/** Most loads are faster, so that the message about them does not flash. */
+const SHOW_LOADING_AFTER_MS = 500;
 
 /**
  * A Question in the Chapter editor. `key` is also its persisted id. A new
@@ -72,6 +84,7 @@ interface Writer {
 /** One opening of the editor, and what it knows the server holds. */
 interface Session {
   writer: Writer;
+  lectureId: string;
   chapterId: string;
   /** False until the server has confirmed that it stored a new Chapter. */
   isChapterCreated: boolean;
@@ -96,7 +109,7 @@ interface Session {
   /** Null while the Chapter's Questions load. */
   view: EditorView | null;
   /** Renders the view. Not set once the editor is closed or replaced. */
-  render?: (view: EditorView | 'loadFailed' | null) => void;
+  render?: (view: EditorView | 'loading' | 'loadFailed' | null) => void;
 }
 
 /**
@@ -105,6 +118,23 @@ interface Session {
  * Chapter is opened again. That can be on another page.
  */
 const writingSessions = new Map<string, Session>();
+
+const unsavedListeners = new Set<() => void>();
+const subscribeToUnsaved = (listener: () => void) => {
+  unsavedListeners.add(listener);
+  return () => void unsavedListeners.delete(listener);
+};
+/** Call it when the result of `findUnsavedNew` may have changed. */
+const notifyUnsaved = () => unsavedListeners.forEach((listener) => listener());
+
+/**
+ * A left session whose new Chapter is not stored, as far as this session knows:
+ * its write has failed or is slow. No list may have the Chapter to open it.
+ */
+const findUnsavedNew = () =>
+  [...writingSessions.values()].find(
+    (s) => s.isLeft && !s.isChapterCreated && (s.isSlow || !s.slowTimer),
+  );
 
 /**
  * One writer for all openings of a Chapter: a write without an answer can still
@@ -139,10 +169,18 @@ const isChanged = (saved: PersistedQuestion, q: QuestionContent) =>
 const canSave = ({ draft, hasRemoved, missingTextKey }: EditorView) =>
   !missingTextKey && (hasRemoved || draft.questions.some(hasText));
 
+const discardUnsaved = (s: Session) => {
+  s.isLeft = false;
+  // The server may still store the Chapter. It is then in the list.
+  s.abort.abort();
+  writingSessions.delete(s.chapterId);
+  notifyUnsaved();
+};
+
 const newSession = (
   chapter: Pick<
     Session,
-    'chapterId' | 'isChapterCreated' | 'order' | 'persistedTag'
+    'lectureId' | 'chapterId' | 'isChapterCreated' | 'order' | 'persistedTag'
   >,
 ): Session => ({
   ...chapter,
@@ -206,15 +244,21 @@ const isUnsaved = (s: Session) =>
  */
 export function useChapterEditor({
   lectureId,
+  chapterId: shownChapterId,
   onAutoSaved,
 }: {
   lectureId: string;
+  /**
+   * The Chapter on the page. If it changes, an editor that is not open yet does
+   * not open any more. An open one stays.
+   */
+  chapterId?: string;
   onAutoSaved?: () => void;
 }) {
   const utils = trpc.useUtils();
   const sessionRef = useRef<Session | null>(null);
   const [view, setView] = useState<
-    EditorView | 'reopening' | 'loadFailed' | null
+    EditorView | 'reopening' | 'loading' | 'loadFailed' | null
   >(null);
 
   // A closed (or replaced) session keeps writing, but no longer renders.
@@ -244,6 +288,7 @@ export function useChapterEditor({
     sessionRef.current = s;
     s.isLeft = false;
     s.render = setView;
+    notifyUnsaved();
   };
 
   const show = (s: Session, draft: ChapterDraft) =>
@@ -258,6 +303,7 @@ export function useChapterEditor({
     s.isSlow = true;
     if (s.view) commit(s, s.view);
     s.onSlow?.();
+    notifyUnsaved();
   };
 
   const stopSlowTimer = (s: Session) => {
@@ -288,13 +334,14 @@ export function useChapterEditor({
     s.queue = ended;
     writingSessions.set(s.chapterId, s);
     void ended.then(() => {
-      if (s.queue !== ended || (s.isLeft && isUnsaved(s))) return;
-      writingSessions.delete(s.chapterId);
+      if (s.queue !== ended) return;
+      if (!s.isLeft || !isUnsaved(s)) writingSessions.delete(s.chapterId);
+      notifyUnsaved();
     });
     return run;
   };
 
-  const refresh = (chapterId: string) => {
+  const refresh = ({ lectureId, chapterId }: Session) => {
     // Explorer must not show or read out an intro for the old cards from its
     // cache. The server's answer brings it back if it still fits.
     utils.explorer.getLesson.setData(
@@ -339,7 +386,7 @@ export function useChapterEditor({
     const findRemoved = () => (deleteRemoved ? removedKeys(s, draft) : []);
     if (questions.length === 0 && findRemoved().length === 0) return false;
 
-    const { chapterId } = s;
+    const { lectureId, chapterId } = s;
     const writeOrder = { writer: s.writer.id, attempt: s.writer.attempt };
     let created = false;
     if (!s.isChapterCreated) {
@@ -361,10 +408,11 @@ export function useChapterEditor({
         )
         .catch((error: unknown) => {
           // Only the answer may be lost: then the Chapter is in the list.
-          void refresh(chapterId);
+          void refresh(s);
           throw error;
         });
       s.isChapterCreated = true;
+      notifyUnsaved();
       // Not the draft: an earlier attempt may have created the Chapter.
       s.persistedTag = stored.association;
       // Another tab may have added Questions since; `save` must not delete them.
@@ -441,7 +489,7 @@ export function useChapterEditor({
       );
     }
     const hasWritten = created || writes.length > 0 || removed.length > 0;
-    if (hasWritten) void refresh(chapterId);
+    if (hasWritten) void refresh(s);
     const failed = results.find((r) => r.status === 'rejected');
     if (failed) throw failed.reason;
     return hasWritten;
@@ -449,6 +497,7 @@ export function useChapterEditor({
 
   const openNew = (order: number, firstQuestion: string) => {
     const s = newSession({
+      lectureId,
       chapterId: newId(),
       isChapterCreated: false,
       order,
@@ -458,8 +507,31 @@ export function useChapterEditor({
     show(s, { tag: '', questions: [blankQuestion(0, firstQuestion)] });
   };
 
+  /** Goes on with a draft that was left, with its message and way to retry. */
+  const giveBack = (s: Session) => {
+    if (!s.view) return;
+    // Once its writes have ended, closing it again drops the draft.
+    if (!s.slowTimer) writingSessions.delete(s.chapterId);
+    // The Chapter may have been moved since.
+    s.lectureId = lectureId;
+    begin(s);
+    commit(s, { ...s.view, isRestored: true });
+  };
+
+  /**
+   * Opens the draft of `useUnsavedChapter` again, if it still exists. Another
+   * Chapter may have taken its place in the meantime, so it moves to `nextOrder`.
+   */
+  const openUnsaved = (chapterId: string, nextOrder: number) => {
+    const s = writingSessions.get(chapterId);
+    if (!s) return;
+    s.order = Math.max(s.order, nextOrder);
+    giveBack(s);
+  };
+
   const openExisting = (chapter: Chapter) => {
     const s = newSession({
+      lectureId,
       chapterId: chapter.id,
       isChapterCreated: true,
       order: chapter.order,
@@ -467,17 +539,13 @@ export function useChapterEditor({
     });
     begin(s);
     const previous = writingSessions.get(chapter.id);
-    // Go on with the unsaved draft, which has the message and a way to retry.
-    const giveBack = () => {
-      if (sessionRef.current !== s || !previous?.view) return;
-      begin(previous);
-      commit(previous, { ...previous.view, isRestored: true });
-    };
     if (previous) {
       setView('reopening');
       // Do not wait for something that may never end.
-      previous.onSlow = giveBack;
-      if (previous.isSlow) return giveBack();
+      previous.onSlow = () => {
+        if (sessionRef.current === s) giveBack(previous);
+      };
+      if (previous.isSlow) return giveBack(previous);
     }
     void (async () => {
       // A reopened Chapter must observe writes from its previous opening.
@@ -485,30 +553,49 @@ export function useChapterEditor({
       if (sessionRef.current !== s) return;
       // Its writes have ended, but it is still there: not all is saved.
       if (previous && writingSessions.get(chapter.id) === previous) {
-        writingSessions.delete(chapter.id);
-        return giveBack();
+        return giveBack(previous);
       }
+      // The save has ended, and with it the message about it.
+      s.render?.(null);
+      const loadingTimer = setTimeout(
+        () => s.render?.('loading'),
+        SHOW_LOADING_AFTER_MS,
+      );
+      const timeout = new AbortController();
+      const { signal } = timeout;
+      const timeoutTimer = setTimeout(() => timeout.abort(), SLOW_AFTER_MS);
+      // Otherwise, the next opening would wait for the same request.
+      const cancelTimer = setTimeout(
+        () => void utils.chapters.getChapters.cancel({ lectureId }),
+        SLOW_AFTER_MS,
+      );
       // Reload the Tag too: the caller's Chapter may predate that write.
-      // If that fails, the supplied Tag is good enough.
+      // If that fails or never ends, the supplied Tag is good enough.
       const chaptersLoaded = utils.chapters.getChapters
         .fetch({ lectureId }, { networkMode: 'always' })
-        .catch(() => [chapter]);
+        .catch(() => [chapter])
+        .finally(() => clearTimeout(cancelTimer));
       let loaded: Question[];
+      let chapters: Chapter[];
       try {
         // Not through the query cache: offline, that waits instead of failing.
-        loaded = await utils.client.questions.getQuestions.query({
-          chapterId: chapter.id,
-        });
-        // A later opening may have saved newer ones since.
-        if (sessionRef.current !== s) return;
-        // The page behind the editor must not show older ones.
-        utils.questions.getQuestions.setData({ chapterId: chapter.id }, loaded);
+        loaded = await utils.client.questions.getQuestions.query(
+          { chapterId: chapter.id },
+          { signal },
+        );
+        chapters = await chaptersLoaded;
       } catch {
         // No draft: it would look as if the Chapter had no Questions.
         s.render?.('loadFailed');
         return;
+      } finally {
+        clearTimeout(loadingTimer);
+        clearTimeout(timeoutTimer);
       }
-      const chapters = await chaptersLoaded;
+      // A later opening may have saved newer ones since.
+      if (sessionRef.current !== s) return;
+      // The page behind the editor must not show older ones.
+      utils.questions.getQuestions.setData({ chapterId: chapter.id }, loaded);
       s.persistedTag =
         chapters.find((c) => c.id === chapter.id)?.association ??
         chapter.association;
@@ -528,7 +615,15 @@ export function useChapterEditor({
     if (s?.view) s.isLeft = s.view.isSaving || s.autoSaves > 0;
     end(s);
     sessionRef.current = null;
+    notifyUnsaved();
   };
+
+  // Also when the page is left: nobody would see the editor, and a draft that is
+  // given back to it would be lost.
+  const cancelOpening = useEffectEvent(() => {
+    if (!sessionRef.current?.view) close();
+  });
+  useEffect(() => () => cancelOpening(), [shownChapterId]);
 
   const editDraft = (change: (draft: ChapterDraft) => ChapterDraft) => {
     const s = sessionRef.current;
@@ -637,8 +732,11 @@ export function useChapterEditor({
   return {
     openNew,
     openExisting,
+    openUnsaved,
     /** `openExisting` waits for the writes of the Chapter's last opening. */
     isReopening: view === 'reopening',
+    /** `openExisting` loads the Questions, and that takes a moment. */
+    isLoading: view === 'loading',
     /** The Questions could not be loaded, so `openExisting` opened no editor. */
     hasLoadFailed: view === 'loadFailed',
     dismissLoadFailed: close,
@@ -666,6 +764,20 @@ export function useChapterEditor({
   };
 }
 
-export type ChapterEdit = NonNullable<
-  ReturnType<typeof useChapterEditor>['edit']
->;
+export type ChapterEditor = ReturnType<typeof useChapterEditor>;
+export type ChapterEdit = NonNullable<ChapterEditor['edit']>;
+
+/**
+ * A new Chapter whose first save failed or is slow after the user has left the
+ * editor. `openUnsaved` opens its draft again. Null if there is none.
+ */
+export function useUnsavedChapter() {
+  const s = useSyncExternalStore(subscribeToUnsaved, findUnsavedNew);
+  if (!s) return null;
+  return {
+    lectureId: s.lectureId,
+    chapterId: s.chapterId,
+    title: s.view?.draft.questions.find(hasText)?.question.trim() ?? '',
+    discard: () => discardUnsaved(s),
+  };
+}

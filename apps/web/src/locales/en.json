@@ -152,11 +152,18 @@
     "confirmLeaveWhileAutoSaving": "An auto-save is still running. If you leave now, some changes may be saved and others may not. Leave anyway?",
     "autoSaved": "Changes saved",
     "reopening": "Your last changes to this chapter are still being saved. The editor opens after that.",
+    "loading": "The questions are being loaded...",
     "loadFailed": "The questions of the chapter could not be loaded. Please try again.",
     "saveSlow": "Saving takes longer than expected. Check your connection. You can wait or try again.",
     "questionWithoutText": "Question {{number}} has no text. Enter its text before you save.",
     "saveFailed": "Saving failed. Please try again.",
     "restored": "You are editing an earlier draft that was not fully saved. If the chapter was changed since then, saving can replace newer text."
+  },
+  "unsavedChapter": {
+    "message": "The new chapter \"{{title}}\" has not been saved.",
+    "open": "Open draft",
+    "discard": "Discard",
+    "confirmDiscard": "Discard the draft of this chapter?"
   },
   "speech": {
     "playQuestion": "Read question aloud",

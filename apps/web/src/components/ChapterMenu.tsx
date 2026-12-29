@@ -9,8 +9,8 @@ import type { Chapter } from '@athena/api';
 import { useChapterEditor } from '../hooks/useChapterEditor';
 import { useExplorerStatus } from '../hooks/useExplorerStatus';
 import { trpc } from '../utils/trpc';
+import { ChapterOpeningToasts } from './ChapterOpeningToasts';
 import { EditChapterModal } from './EditChapterModal';
-import { Toast } from './Toast';
 import { IconButton } from './buttons/IconButton';
 import { IconButtonEdit } from './buttons/IconButtonEdit';
 
@@ -21,8 +21,8 @@ interface ChapterMenuProps {
 
 export const ChapterMenu = ({ chapter, lectureId }: ChapterMenuProps) => {
   const { t } = useTranslation();
-  const { edit, isReopening, hasLoadFailed, dismissLoadFailed, openExisting } =
-    useChapterEditor({ lectureId });
+  const editor = useChapterEditor({ lectureId, chapterId: chapter.id });
+  const { edit, openExisting } = editor;
   const isEditing = edit !== null;
   const navigate = useNavigate();
   const { isAvailable: hasExplorer } = useExplorerStatus();
@@ -70,18 +70,7 @@ export const ChapterMenu = ({ chapter, lectureId }: ChapterMenuProps) => {
           existingAssociations={existingAssociations}
         />
       )}
-      <Toast
-        message={t('editChapterModal.reopening')}
-        visible={isReopening}
-        duration={Infinity}
-        onDismiss={() => {}}
-      />
-      <Toast
-        message={t('editChapterModal.loadFailed')}
-        variant="error"
-        visible={hasLoadFailed}
-        onDismiss={dismissLoadFailed}
-      />
+      <ChapterOpeningToasts editor={editor} />
     </>
   );
 };

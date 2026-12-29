@@ -188,7 +188,13 @@ const Explorer = () => {
                 </span>
               </Button>
             )}
-            <ChapterMenu chapter={chapter} lectureId={lectureId} />
+            <ChapterMenu
+              // Closes the editor when the user goes to another Chapter, but not
+              // when a refetch changes which one is the first.
+              key={`${lectureId}/${chapterId ?? ''}`}
+              chapter={chapter}
+              lectureId={lectureId}
+            />
             <Button
               variant="ghost"
               onClick={() => setIsPathOpen(true)}

@@ -1,14 +1,15 @@
 import { ChevronDown, ChevronUp } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
-import { useNavigate, useParams } from 'react-router-dom';
+import { useLocation, useNavigate, useParams } from 'react-router-dom';
 
-import { useState } from 'react';
+import { useEffect, useEffectEvent, useState } from 'react';
 
 import type { Chapter, Question } from '@athena/api';
 
 import { Accordion } from '../components/Accordion';
 import { AppHeader } from '../components/AppHeader';
 import { Card } from '../components/Card';
+import { ChapterOpeningToasts } from '../components/ChapterOpeningToasts';
 import { EditChapterModal } from '../components/EditChapterModal';
 import { MoveChapterModal } from '../components/MoveChapterModal';
 import { Toast } from '../components/Toast';
@@ -19,6 +20,12 @@ import { useChapterEditor } from '../hooks/useChapterEditor';
 import { trpc } from '../utils/trpc';
 
 export const EditLecture = () => {
+  const { id } = useParams<{ id: string }>();
+  // The changes on the page belong to one Lecture.
+  return <LectureEditor key={id} />;
+};
+
+const LectureEditor = () => {
   const { t } = useTranslation();
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
@@ -56,6 +63,27 @@ export const EditLecture = () => {
   const existingAssociations = associationsQuery.data || [];
 
   const chapters = chaptersQuery.data || [];
+  const nextOrder = Math.max(-1, ...chapters.map((c) => c.order)) + 1;
+
+  // `UnsavedChapterNotice` leads here to open a draft again. Until the page can
+  // show the editor, the notice stays.
+  const { state, pathname } = useLocation();
+  const isLoaded = !!lectureQuery.data;
+  const openDraft = useEffectEvent((draftId: string) => {
+    if (!isLoaded) {
+      // Another click on the notice after the page could not be loaded.
+      if (lectureQuery.isError) void lectureQuery.refetch();
+      return;
+    }
+    // The user may have started another Chapter while the page was loading.
+    if (!chapterEditor.edit) chapterEditor.openUnsaved(draftId, nextOrder);
+    // Back must not open it a second time.
+    navigate(pathname, { replace: true, state: null });
+  });
+  useEffect(() => {
+    const draftId = (state as { draftId?: string } | null)?.draftId;
+    if (draftId) openDraft(draftId);
+  }, [state, isLoaded]);
 
   // Fetch all first questions for this lecture in a single call
   const firstQuestionsQuery =
@@ -114,13 +142,8 @@ export const EditLecture = () => {
     e.preventDefault();
     if (!id || !newChapterQuestion.trim()) return;
 
-    // Calculate the next order number for the new chapter
-    const chapters = chaptersQuery.data || [];
-    const maxOrder =
-      chapters.length > 0 ? Math.max(...chapters.map((c) => c.order)) : -1;
-
     // A new Chapter is only persisted once the editor saves it.
-    chapterEditor.openNew(maxOrder + 1, newChapterQuestion);
+    chapterEditor.openNew(nextOrder, newChapterQuestion);
     setNewChapterQuestion('');
   };
 
@@ -436,19 +459,7 @@ export const EditLecture = () => {
           onDismiss={() => setShowSavedToast(false)}
         />
 
-        <Toast
-          message={t('editChapterModal.reopening')}
-          visible={chapterEditor.isReopening}
-          duration={Infinity}
-          onDismiss={() => {}}
-        />
-
-        <Toast
-          message={t('editChapterModal.loadFailed')}
-          variant="error"
-          visible={chapterEditor.hasLoadFailed}
-          onDismiss={chapterEditor.dismissLoadFailed}
-        />
+        <ChapterOpeningToasts editor={chapterEditor} />
 
         <Toast
           message={t('lectureEdit.reorderFailed')}
