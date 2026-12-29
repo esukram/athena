@@ -6,8 +6,9 @@ import { useConfirmUnload } from '../hooks/useConfirmLeave';
 import { Button } from './buttons/Button';
 
 /**
- * On every page: says that a new Chapter was not saved after the user has left
- * its editor. No list has that Chapter, so this is the way back to its draft.
+ * On every page: says that a Chapter was not saved after the user has left its
+ * editor, or the page has removed it. Maybe no list has that Chapter, so this is
+ * the way back to its draft.
  */
 export const UnsavedChapterNotice = () => {
   const { t } = useTranslation();
