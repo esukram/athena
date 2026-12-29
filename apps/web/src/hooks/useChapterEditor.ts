@@ -566,8 +566,10 @@ export function useChapterEditor({
       const saved = s.persisted.get(id);
       if (!saved) return;
       s.persisted.set(id, { ...saved, unconfirmed: 'delete' });
+      // Removed before the answer to its update: the user has not seen that text.
+      const replaces = saved.conflict ? [] : saved.known;
       const kept = await utils.client.questions.deleteQuestion.mutate(
-        { id, replaces: saved.known, writeOrder },
+        { id, replaces, writeOrder },
         { signal },
       );
       if (!kept) {
@@ -609,9 +611,11 @@ export function useChapterEditor({
           }),
       );
     }
-    const changed = questions.filter((q) => {
+    const changed = questions.flatMap((q) => {
       const saved = s.persisted.get(q.id);
-      return saved && !isNew(q.id) && !saved.conflict && isChanged(saved, q);
+      return saved && !isNew(q.id) && !saved.conflict && isChanged(saved, q)
+        ? [{ ...q, order: saved.order }]
+        : [];
     });
     if (questions.some((q) => isNew(q.id))) writes.push(createAll());
     writes.push(...changed.map(({ id, ...content }) => update(id, content)));
@@ -859,11 +863,15 @@ export function useChapterEditor({
   };
 
   /** Removes a Question from the draft; `save` deletes it on the server. */
-  const deleteQuestion = (key: string) =>
+  const deleteQuestion = (key: string) => {
+    // The editor shows a conflict, so this settles it.
+    const saved = sessionRef.current?.persisted.get(key);
+    if (saved) saved.conflict = undefined;
     editDraft((d) => ({
       ...d,
       questions: d.questions.filter((q) => q.key !== key),
     }));
+  };
 
   /**
    * Writes the draft after any pending writes, then closes. Stays open on

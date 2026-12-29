@@ -931,6 +931,28 @@ describe('useChapterEditor', () => {
       },
     );
 
+    it('brings a Question back that was removed before its update found the newer text', async () => {
+      const { edit, result, backend, stored } = await openExisting();
+      backend.questions.updateQuestion({ id: 'q1', answer: 'Newer' });
+      const updated = holdUpdate(backend);
+      act(() => edit().updateQuestion('q1', { answer: 'Mine' }));
+      act(() => void edit().addQuestion());
+      await settle();
+      act(() => edit().deleteQuestion('q1'));
+      await act(async () => updated.resolve());
+      await act(() => edit().save());
+
+      expect(stored()).toEqual(['One: Newer', 'Two: A2']);
+      expect(edit().newer.questions.get('q1')?.conflict).toBe(
+        'changedButDeletedHere',
+      );
+      // The user has seen the text now, so the delete button is enough.
+      act(() => edit().deleteQuestion('q1'));
+      await act(() => edit().save());
+      expect(result.current.edit).toBeNull();
+      expect(stored()).toEqual(['Two: A2']);
+    });
+
     it('shows a blank Question after the only one is given up', async () => {
       const { edit, result, backend, questionTexts, stored } =
         await openExisting();
@@ -981,6 +1003,48 @@ describe('useChapterEditor', () => {
       ]);
       // The new position is no change that has to be written.
       expect(backend.questions.updateQuestion).not.toHaveBeenCalled();
+    });
+
+    it('keep their sequence after failed writes', async () => {
+      const { edit, result, backend } = renderEditor();
+      act(() => result.current.openExisting(existingChapter));
+      await waitFor(() => expect(result.current.edit).not.toBeNull());
+      for (const order of [2, 4]) {
+        backend.questions.createQuestion({
+          chapterId: 'c1',
+          question: 'Other',
+          order,
+        });
+      }
+      act(() => void edit().addQuestion());
+      act(() => void edit().addQuestion());
+      await settle();
+      const [first, second] = edit().draft.questions.slice(2);
+      act(() => edit().updateQuestion(first.key, { question: 'Mine 1' }));
+      act(() => edit().updateQuestion(second.key, { question: 'Mine 2' }));
+
+      const fail = () => {
+        throw new Error('offline');
+      };
+      const store = backend.questions.createQuestion.getMockImplementation()!;
+      backend.questions.createQuestion
+        .mockImplementationOnce(store)
+        .mockImplementationOnce(fail);
+      await act(() => edit().save());
+      act(() => edit().updateQuestion(first.key, { answer: 'New' }));
+      backend.questions.updateQuestion.mockImplementationOnce(fail);
+      backend.questions.createQuestion.mockImplementationOnce(fail);
+      await act(() => edit().save());
+      await act(() => edit().save());
+
+      expect(result.current.edit).toBeNull();
+      const stored = backend.questions.getQuestions({
+        chapterId: 'c1',
+      }) as Question[];
+      expect(stored.slice(-2).map((q) => q.question)).toEqual([
+        'Mine 1',
+        'Mine 2',
+      ]);
     });
   });
 
