@@ -90,6 +90,28 @@ test.describe('Lecture Train - card focus', () => {
     await expect(page.getByText('A1')).toBeVisible();
   });
 
+  test('Space flips the card as soon as the next question shows', async ({
+    page,
+  }) => {
+    // A real key press rarely hits the gap between the new card and the effects
+    // that follow it. A mutation observer always runs in that gap.
+    await page.evaluate(() => {
+      const observer = new MutationObserver(() => {
+        if (!document.body.innerText.includes('Question 2 of 3')) return;
+        observer.disconnect();
+        window.dispatchEvent(new KeyboardEvent('keydown', { code: 'Space' }));
+      });
+      observer.observe(document.body, {
+        childList: true,
+        characterData: true,
+        subtree: true,
+      });
+    });
+
+    await page.keyboard.press('ArrowRight');
+    await expect(page.getByText('A2', { exact: true })).toBeVisible();
+  });
+
   test('the controls keep the focus when used with the keyboard', async ({
     page,
   }) => {

@@ -175,14 +175,11 @@ const TrainingSessionContent = ({
     setFlipping(false);
   }
 
-  // Clearing the pending flip timers is an external-system side effect, so it
-  // belongs in an effect keyed on the active card — this prevents a
-  // mid-flip navigation from firing setState on a stale card.
-  useEffect(() => {
-    clearFlipTimers();
-  }, [cardKey, clearFlipTimers]);
-
-  useEffect(() => clearFlipTimers, [clearFlipTimers]);
+  // Clears the timers of the previous card, so that a navigation in the middle
+  // of a flip does not turn the new card. It must be a layout effect: a passive
+  // one can run after a key press on the new card and clear the timers of that
+  // flip, and the card then stays blocked in its flipping state.
+  useLayoutEffect(() => clearFlipTimers, [cardKey, clearFlipTimers]);
 
   // A layout effect, so that no key press on the new card reaches the handler of
   // the old one: that would add the same history entry again.
