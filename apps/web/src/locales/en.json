@@ -115,6 +115,7 @@
     "saveFailed": "The mark of a card could not be saved.",
     "savesWhenOnline": "You are offline. The mark of a card has not been saved yet. Keep this tab open until you are online again.",
     "loadFailed": "The training content couldn't be loaded.",
+    "chapterTitlesLoadFailed": "The chapter titles couldn't be loaded.",
     "chapterNotFound": "This chapter doesn't exist in this lecture.",
     "questionNotFound": "This question doesn't exist in this chapter.",
     "goToFirstChapter": "Go to the first chapter",
