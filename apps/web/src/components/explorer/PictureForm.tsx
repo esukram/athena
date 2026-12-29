@@ -49,7 +49,9 @@ export const PictureForm = ({
   children,
 }: PictureFormProps) => {
   const { t } = useTranslation();
-  const imageRef = useRef<HTMLDivElement>(null);
+  const imageRef = useRef<HTMLImageElement>(null);
+  /** By pointer: how far from the center of its label it went down. */
+  const gripsRef = useRef(new Map<number, { x: number; y: number }>());
   const [alt, setAlt] = useState(picture.alt);
   const [labels, setLabels] = useState(() =>
     picture.labels.map((label) => ({ ...label, key: newClientKey() })),
@@ -83,13 +85,27 @@ export const PictureForm = ({
       ),
     );
 
+  /** Position of the pointer on the picture, in percent. */
+  const positionOf = (event: PointerEvent) => {
+    const box = imageRef.current!.getBoundingClientRect();
+    return {
+      x: ((event.clientX - box.left) / box.width) * 100,
+      y: ((event.clientY - box.top) / box.height) * 100,
+    };
+  };
+  const grab =
+    (label: PictureLabel) => (event: PointerEvent<HTMLButtonElement>) => {
+      event.currentTarget.setPointerCapture(event.pointerId);
+      const { x, y } = positionOf(event);
+      gripsRef.current.set(event.pointerId, { x: x - label.x, y: y - label.y });
+    };
   const drag = (key: string) => (event: PointerEvent<HTMLButtonElement>) => {
-    const box = imageRef.current?.getBoundingClientRect();
-    if (!box || !event.currentTarget.hasPointerCapture(event.pointerId)) return;
-    change(key, {
-      x: clamp(((event.clientX - box.left) / box.width) * 100),
-      y: clamp(((event.clientY - box.top) / box.height) * 100),
-    });
+    const grip = gripsRef.current.get(event.pointerId);
+    if (!grip || !event.currentTarget.hasPointerCapture(event.pointerId)) {
+      return;
+    }
+    const { x, y } = positionOf(event);
+    change(key, { x: clamp(x - grip.x), y: clamp(y - grip.y) });
   };
   const nudge =
     (label: PictureLabel & { key: string }) =>
@@ -117,11 +133,9 @@ export const PictureForm = ({
     >
       <div className="grid items-start gap-6 lg:grid-cols-[1.25fr_1fr]">
         {/* Both backgrounds, because learners see the picture on either. */}
-        <div
-          ref={imageRef}
-          className="relative aspect-3/2 overflow-hidden rounded-lg border border-border bg-linear-to-r from-[#fbf9fd] from-50% to-[#1b1820] to-50%"
-        >
+        <div className="relative aspect-3/2 overflow-hidden rounded-lg border border-border bg-linear-to-r from-[#fbf9fd] from-50% to-[#1b1820] to-50%">
           <img
+            ref={imageRef}
             src={pictureUrl(picture.id)}
             alt={alt}
             draggable={false}
@@ -135,9 +149,7 @@ export const PictureForm = ({
                 number: index + 1,
                 name: label.name,
               })}
-              onPointerDown={(e) =>
-                e.currentTarget.setPointerCapture(e.pointerId)
-              }
+              onPointerDown={grab(label)}
               onPointerMove={drag(label.key)}
               onKeyDown={nudge(label)}
               style={{ left: `${label.x}%`, top: `${label.y}%` }}
