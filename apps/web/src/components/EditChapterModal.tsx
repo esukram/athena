@@ -47,7 +47,8 @@ export const EditChapterModal = ({
     isSaving
       ? t('editChapterModal.confirmLeaveWhileSaving')
       : t('editChapterModal.confirmDiscardChanges'),
-    isLeavingEditor,
+    // Some pages stay mounted for another Chapter, and the editor with them.
+    { isLeaving: isLeavingEditor, onLeave: close },
   );
 
   // Accordion: at most one Question expanded, the first one on open.

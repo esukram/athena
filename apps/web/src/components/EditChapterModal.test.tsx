@@ -230,10 +230,13 @@ describe('EditChapterModal', () => {
       'editChapterModal.confirmLeaveWhileSaving',
     );
     expect(router.state.location.pathname).toBe('/editor');
+    expect(edit.close).not.toHaveBeenCalled();
 
     confirm.mockReturnValue(true);
     await act(() => router.navigate(-1));
     await waitFor(() => expect(router.state.location.pathname).toBe('/'));
+    // Learn stays mounted for another Lecture, so the editor has to close.
+    expect(edit.close).toHaveBeenCalledOnce();
   });
 
   describe.each([

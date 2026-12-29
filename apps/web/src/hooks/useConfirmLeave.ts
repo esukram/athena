@@ -2,29 +2,36 @@ import { type BlockerFunction, useBlocker } from 'react-router-dom';
 
 import { useEffect, useRef } from 'react';
 
+interface ConfirmLeaveOptions {
+  /** Which navigations lose the changes. By default, all of them do. */
+  isLeaving?: BlockerFunction;
+  /** Called when the user agrees to leave. */
+  onLeave?: () => void;
+}
+
 /**
  * Asks before unsaved changes are lost, whichever way the page is left: a link,
  * the search, the browser's Back button, a reload or a closed tab. Call the
- * returned function to leave without the question, after saving. `isLeaving`
- * tells which navigations lose the changes; without it, all of them do.
+ * returned function to leave without the question, after saving.
  */
 export function useConfirmLeave(
   isDirty: boolean,
   question: string,
-  isLeaving: BlockerFunction = () => true,
+  { isLeaving = () => true, onLeave }: ConfirmLeaveOptions = {},
 ) {
   const isDoneRef = useRef(false);
-  const blocker = useBlocker(
-    (navigation) => isDirty && !isDoneRef.current && isLeaving(navigation),
-  );
+  // Asks right here: a later answer could come after the page has changed, for
+  // example when a save has finished in the meantime.
+  const blocker = useBlocker((navigation) => {
+    if (!isDirty || isDoneRef.current || !isLeaving(navigation)) return false;
+    if (!confirm(question)) return true;
+    onLeave?.();
+    return false;
+  });
 
   useEffect(() => {
-    if (blocker.state !== 'blocked') return;
-    if (!confirm(question)) return blocker.reset();
-    // After Back, the router first has to restore the address.
-    const timer = setTimeout(blocker.proceed, 0);
-    return () => clearTimeout(timer);
-  }, [blocker, question]);
+    if (blocker.state === 'blocked') blocker.reset();
+  }, [blocker]);
 
   useEffect(() => {
     if (!isDirty) return;
