@@ -134,6 +134,7 @@ test.describe('Lecture Train - card focus', () => {
     const play = page.getByRole('button', { name: 'Read question aloud' });
     await play.focus();
     await page.keyboard.press('Space');
+    // The button is disabled while the audio loads and loses the focus (#507).
     const stop = page.getByRole('button', { name: 'Stop' });
     await stop.focus();
     await page.keyboard.press('Space');
