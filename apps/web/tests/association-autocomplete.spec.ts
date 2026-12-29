@@ -441,4 +441,64 @@ test.describe('Association Autocomplete', () => {
     await expect(associationInput).toHaveValue('Science');
     await expect(longer).toBeHidden();
   });
+
+  test('Escape on a suggestion moves the focus to the field (#530)', async ({
+    page,
+  }) => {
+    await openEditor(page, ['Biology']);
+    const associationInput = page.getByPlaceholder('Enter association');
+    const suggestion = page.getByRole('button', { name: 'Biology' });
+
+    await associationInput.click();
+    await page.keyboard.press('Tab');
+    await expect(suggestion).toBeFocused();
+    await page.keyboard.press('Escape');
+    await expect(suggestion).toBeHidden();
+    await expect(associationInput).toBeFocused();
+  });
+
+  test('a click and the arrow keys open a closed list (#530)', async ({
+    page,
+  }) => {
+    await openEditor(page, ['Biology', 'Chemistry']);
+    const associationInput = page.getByPlaceholder('Enter association');
+    const suggestion = page.getByRole('button', { name: 'Biology' });
+
+    await associationInput.click();
+    await associationInput.press('Escape');
+    await expect(suggestion).toBeHidden();
+    await associationInput.click();
+    await expect(suggestion).toBeVisible();
+
+    for (const [key, selected] of [
+      ['ArrowDown', 'Biology'],
+      ['ArrowUp', 'Chemistry'],
+    ]) {
+      await associationInput.fill('');
+      await associationInput.press('Escape');
+      await expect(suggestion).toBeHidden();
+      await associationInput.press(key);
+      await expect(suggestion).toBeVisible();
+      await associationInput.press('Enter');
+      await expect(associationInput).toHaveValue(selected);
+    }
+  });
+
+  test('the highlighted suggestion is visible in a long list (#530)', async ({
+    page,
+  }) => {
+    const associations = Array.from({ length: 10 }, (_, i) => `Topic ${i}`);
+    await openEditor(page, associations);
+    const associationInput = page.getByPlaceholder('Enter association');
+
+    await associationInput.click();
+    await associationInput.press('ArrowUp');
+    await expect(page.getByRole('button', { name: 'Topic 9' })).toBeInViewport({
+      ratio: 1,
+    });
+    await associationInput.press('ArrowDown');
+    await expect(page.getByRole('button', { name: 'Topic 0' })).toBeInViewport({
+      ratio: 1,
+    });
+  });
 });

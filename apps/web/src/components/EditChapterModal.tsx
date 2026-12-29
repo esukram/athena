@@ -149,6 +149,7 @@ export const EditChapterModal = ({
   );
   const inputRef = useRef<HTMLInputElement>(null);
   const associationRef = useRef<HTMLDivElement>(null);
+  const highlightedRef = useRef<HTMLButtonElement>(null);
 
   // Load last used association from localStorage on mount
   useEffect(() => {
@@ -179,6 +180,10 @@ export const EditChapterModal = ({
   const highlightedIndex =
     highlighted === null ? -1 : filteredSuggestions.indexOf(highlighted);
 
+  useEffect(() => {
+    highlightedRef.current?.scrollIntoView({ block: 'nearest' });
+  }, [highlightedIndex]);
+
   const closeSuggestions = useCallback(() => {
     setShowSuggestions(false);
     setHighlighted(null);
@@ -196,15 +201,17 @@ export const EditChapterModal = ({
   }, [closeSuggestions]);
 
   const handleKeyDown = (e: React.KeyboardEvent) => {
-    if (!isListVisible || isImeKey(e.nativeEvent)) return;
+    if (filteredSuggestions.length === 0 || isImeKey(e.nativeEvent)) return;
 
     if (e.key === 'ArrowDown') {
       e.preventDefault();
+      setShowSuggestions(true);
       setHighlighted(
         filteredSuggestions[highlightedIndex + 1] ?? filteredSuggestions[0],
       );
     } else if (e.key === 'ArrowUp') {
       e.preventDefault();
+      setShowSuggestions(true);
       setHighlighted(
         filteredSuggestions[highlightedIndex - 1] ??
           filteredSuggestions[filteredSuggestions.length - 1],
@@ -219,7 +226,7 @@ export const EditChapterModal = ({
       e.preventDefault();
       onAssociationChange(filteredSuggestions[highlightedIndex]);
       closeSuggestions();
-    } else if (e.key === 'Escape') {
+    } else if (e.key === 'Escape' && isListVisible) {
       // Keeps the global handler from closing the editor as well.
       e.preventDefault();
       closeSuggestions();
@@ -320,6 +327,8 @@ export const EditChapterModal = ({
 
       if (e.key === 'Escape') {
         if (isListVisible) {
+          // The focused suggestion disappears.
+          inputRef.current?.focus();
           closeSuggestions();
         } else if (!e.repeat) {
           // Escape held to close the list must not close the editor as well.
@@ -408,7 +417,11 @@ export const EditChapterModal = ({
               setShowSuggestions(true);
               setHighlighted(null);
             }}
-            onFocus={() => setShowSuggestions(true)}
+            onFocus={(e) => {
+              // Empty if the focus comes back from another window.
+              if (e.relatedTarget) setShowSuggestions(true);
+            }}
+            onClick={() => setShowSuggestions(true)}
             onKeyDown={handleKeyDown}
             className="w-full px-4 py-2 rounded-lg bg-surface border border-border focus:ring-2 focus:ring-primary-500 focus:border-primary-500 outline-none"
             placeholder={t('editChapterModal.associationPlaceholder')}
@@ -423,6 +436,7 @@ export const EditChapterModal = ({
               {filteredSuggestions.map((suggestion, index) => (
                 <button
                   key={suggestion}
+                  ref={index === highlightedIndex ? highlightedRef : undefined}
                   type="button"
                   onClick={() => handleSelectSuggestion(suggestion)}
                   className={`w-full px-4 py-2 text-left hover:bg-primary-50 transition-colors ${
