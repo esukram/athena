@@ -2,7 +2,13 @@ import { Search, X } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { useMatch, useNavigate } from 'react-router-dom';
 
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import {
+  type KeyboardEvent,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
 
 import type { Chapter } from '@athena/api';
 
@@ -43,7 +49,13 @@ export const GlobalSearch = () => {
     { enabled: debouncedQuery.trim().length > 0 },
   );
 
-  const results = useMemo(() => searchQuery.data || [], [searchQuery.data]);
+  // While the list shows "Searching...", the keys must not reach the results of
+  // the previous text.
+  const isSearching = searchQuery.isLoading || query !== debouncedQuery;
+  const results = useMemo(
+    () => (isSearching ? [] : searchQuery.data || []),
+    [isSearching, searchQuery.data],
+  );
 
   // Fetch all lectures for title lookup
   const lecturesQuery = trpc.lectures.getLectures.useQuery();
@@ -53,67 +65,65 @@ export const GlobalSearch = () => {
     (lecturesQuery.data || []).map((lecture) => [lecture.id, lecture.title]),
   );
 
-  const handleResultClick = useCallback(
-    ({ id, lectureId }: Chapter) => {
-      // Like in Learn, a missing or unknown id selects the first Chapter.
-      const chapters =
-        learnParams?.id === lectureId
-          ? utils.chapters.getChapters.getData({ lectureId })
-          : undefined;
-      const openChapter =
-        chapters?.find((c) => c.id === learnParams?.chapterId) ?? chapters?.[0];
-      navigate(`/learn/${lectureId}/${id}`, {
-        // Render within the event. If the lecture is loaded, an arrow key right
-        // after it starts from the opened chapter.
-        flushSync: true,
-        // The chapter that is already open gets no new history entry.
-        replace: openChapter?.id === id,
-      });
-      setShowResults(false);
-      setQuery('');
-      // The opened page uses the arrow keys for its own navigation.
-      inputRef.current?.blur();
-    },
-    [learnParams?.chapterId, learnParams?.id, navigate, utils],
-  );
+  const handleResultClick = ({ id, lectureId }: Chapter) => {
+    // Like in Learn, a missing or unknown id selects the first Chapter.
+    const chapters =
+      learnParams?.id === lectureId
+        ? utils.chapters.getChapters.getData({ lectureId })
+        : undefined;
+    const openChapter =
+      chapters?.find((c) => c.id === learnParams?.chapterId) ?? chapters?.[0];
+    navigate(`/learn/${lectureId}/${id}`, {
+      // Render within the event. If the lecture is loaded, an arrow key right
+      // after it starts from the opened chapter.
+      flushSync: true,
+      // The chapter that is already open gets no new history entry.
+      replace: openChapter?.id === id,
+    });
+    setShowResults(false);
+    setQuery('');
+    // The opened page uses the arrow keys for its own navigation.
+    inputRef.current?.blur();
+  };
 
   // Keyboard navigation
-  useEffect(() => {
-    const handleKeyDown = (e: KeyboardEvent) => {
-      // Only handle navigation while the dropdown is actually visible —
-      // otherwise Enter/arrows would act on a hidden result list (e.g. after a
-      // click-outside that keeps the typed query).
-      if (!showResults || !query.trim() || isImeKey(e)) return;
+  const handleKeyDown = (e: KeyboardEvent) => {
+    // Only handle navigation while the dropdown is actually visible —
+    // otherwise Enter/arrows would act on a hidden result list (e.g. after a
+    // click-outside that keeps the typed query).
+    if (!showResults || !query.trim() || isImeKey(e.nativeEvent)) return;
 
-      if (e.key === 'Escape') {
-        setQuery('');
-        setSelectedIndex(-1);
-        setShowResults(false);
-        inputRef.current?.blur();
-      } else if (e.key === 'ArrowDown') {
-        e.preventDefault();
-        setSelectedIndex((prev) => {
-          const maxIndex = results.length - 1;
-          return prev < maxIndex ? prev + 1 : 0;
-        });
-      } else if (e.key === 'ArrowUp') {
-        e.preventDefault();
-        setSelectedIndex((prev) => {
-          const maxIndex = results.length - 1;
-          return prev > 0 ? prev - 1 : maxIndex;
-        });
-      } else if (
-        e.key === 'Enter' &&
-        selectedIndex >= 0 &&
-        selectedIndex < results.length
-      ) {
-        e.preventDefault();
-        handleResultClick(results[selectedIndex]);
-      }
-    };
-    window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [showResults, query, results, selectedIndex, handleResultClick]);
+    if (e.key === 'Escape') {
+      setQuery('');
+      setSelectedIndex(-1);
+      setShowResults(false);
+      inputRef.current?.blur();
+      return;
+    }
+    // On the clear button or a result, the other keys belong to that button.
+    if (e.target !== inputRef.current || results.length === 0) return;
+
+    if (e.key === 'ArrowDown') {
+      e.preventDefault();
+      setSelectedIndex((prev) => {
+        const maxIndex = results.length - 1;
+        return prev < maxIndex ? prev + 1 : 0;
+      });
+    } else if (e.key === 'ArrowUp') {
+      e.preventDefault();
+      setSelectedIndex((prev) => {
+        const maxIndex = results.length - 1;
+        return prev > 0 ? prev - 1 : maxIndex;
+      });
+    } else if (
+      e.key === 'Enter' &&
+      selectedIndex >= 0 &&
+      selectedIndex < results.length
+    ) {
+      e.preventDefault();
+      handleResultClick(results[selectedIndex]);
+    }
+  };
 
   // Hide results dropdown on click outside (keep the typed query)
   useEffect(() => {
@@ -146,7 +156,18 @@ export const GlobalSearch = () => {
   }, [results]);
 
   return (
-    <div ref={containerRef} className="relative">
+    <div
+      ref={containerRef}
+      onKeyDown={handleKeyDown}
+      onBlur={(e) => {
+        // Without a relatedTarget, no other control got the focus, for example
+        // when the user switches to another window.
+        if (e.relatedTarget && !e.currentTarget.contains(e.relatedTarget)) {
+          setShowResults(false);
+        }
+      }}
+      className="relative"
+    >
       {/* Tapping anywhere (notably the collapsed icon on narrow screens)
           focuses the width-0 input, which expands it via focus-within. */}
       <div
@@ -187,8 +208,13 @@ export const GlobalSearch = () => {
 
       {/* Search Results Overlay */}
       {showResults && query.trim() && (
-        <div className="absolute top-full left-0 mt-2 w-80 sm:w-96 max-h-96 bg-surface rounded-xl shadow-sm border border-border overflow-hidden z-50">
-          {searchQuery.isLoading || query !== debouncedQuery ? (
+        <div
+          // A click in the list must not take the focus, and so the keys, away
+          // from the search.
+          onMouseDown={(e) => e.preventDefault()}
+          className="absolute top-full left-0 mt-2 w-80 sm:w-96 max-h-96 bg-surface rounded-xl shadow-sm border border-border overflow-hidden z-50"
+        >
+          {isSearching ? (
             <div className="p-4 text-sm text-on-surface-variant">
               {t('globalSearch.searching')}
             </div>
