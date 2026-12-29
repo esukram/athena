@@ -302,10 +302,13 @@ export function useTrainingSession({
       toQuestionId?: string,
       {
         replace = false,
+        flushSync = false,
         toSeed = seed,
         state,
       }: {
         replace?: boolean;
+        /** Render within the call. Not possible in an effect. */
+        flushSync?: boolean;
         toSeed?: number;
         state?: Pick<
           TrainingLocationState,
@@ -320,6 +323,7 @@ export function useTrainingSession({
         },
         {
           replace,
+          flushSync,
           state: {
             ...(replace && { firstEntry: isFirstEntry, skipReview }),
             ...state,
@@ -429,9 +433,13 @@ export function useTrainingSession({
     }
   };
 
+  // The jumps from the sidebar render within the click. An arrow key right after
+  // it then starts from the new place, instead of being ignored as a second step.
+
   /** Opens the Chapter at its start; if it is there, without a new entry. */
   const selectChapter = (target: Chapter) =>
     jumpTo(target.id, undefined, {
+      flushSync: true,
       replace:
         pendingRef.current === null &&
         target.id === chapterId &&
@@ -442,6 +450,7 @@ export function useTrainingSession({
   /** Opens the Review with a new round of what is flagged by now. */
   const startReview = () =>
     jumpTo(REVIEW_CHAPTER, undefined, {
+      flushSync: true,
       replace: pendingRef.current === null && isReview && !questionId,
       state: { afterTraining: afterTraining || status === 'finished' },
     });
