@@ -779,6 +779,108 @@ test.describe('Chapter editor', () => {
     });
   }
 
+  const deleteLectureElsewhere = async (page: Page) => {
+    await page.route('**/api/trpc/lectures.getLecture?*', (route) =>
+      route.fulfill({ json: { result: { data: null } } }),
+    );
+    await page.route('**/api/trpc/chapters.createChapter*', (route) =>
+      route.fulfill({
+        status: 404,
+        json: {
+          error: {
+            message: `Lecture not found: ${lectureId}`,
+            code: -32004,
+            data: { code: 'NOT_FOUND', httpStatus: 404 },
+          },
+        },
+      }),
+    );
+  };
+
+  test('the open editor stays if the page finds that its lecture was deleted (#612)', async ({
+    page,
+  }) => {
+    await mockApi(page, []);
+    await page.goto(`/#/edit/${lectureId}`);
+    await page.getByPlaceholder('New chapter question').fill('Typed');
+    await page.getByRole('button', { name: 'Add' }).click();
+    const answer = page.getByPlaceholder('Write your answer in Markdown...');
+    await answer.fill('Not saved');
+
+    await deleteLectureElsewhere(page);
+    await page.evaluate(() =>
+      window.dispatchEvent(new Event('visibilitychange')),
+    );
+    await expect(page.getByText('Lecture not found')).toBeVisible();
+    await expect(answer).toHaveValue('Not saved');
+    await expect(answer).toBeFocused();
+
+    await page.getByRole('button', { name: 'Save', exact: true }).click();
+    await expect(
+      page.getByText('This lecture was deleted in another tab'),
+    ).toBeVisible();
+    await expect(answer).toHaveValue('Not saved');
+  });
+
+  test('a draft that was left during a save opens without its lecture (#612)', async ({
+    page,
+  }) => {
+    await mockApi(page, []);
+    await page.goto('/');
+    await page.getByRole('button', { name: 'Edit lecture' }).click();
+    await page.getByPlaceholder('New chapter question').fill('Typed');
+    await page.getByRole('button', { name: 'Add' }).click();
+
+    await deleteLectureElsewhere(page);
+    let answerSave = () => {};
+    const held = new Promise<void>((resolve) => (answerSave = resolve));
+    await page.route('**/api/trpc/chapters.createChapter*', async (route) => {
+      await held;
+      await route.fallback();
+    });
+    page.on('dialog', (dialog) => dialog.accept());
+    await page.getByRole('button', { name: 'Save', exact: true }).click();
+    await page.goBack();
+    const heading = page.getByRole('heading', { name: 'Edit Chapter' });
+    await expect(heading).toHaveCount(0);
+    answerSave();
+
+    await page.getByRole('button', { name: 'Open draft' }).click();
+    await expect(page.getByText('Lecture not found')).toBeVisible();
+    await expect(page.getByPlaceholder('Enter question')).toHaveValue('Typed');
+    await expect(
+      page.getByText('This lecture was deleted in another tab'),
+    ).toBeVisible();
+  });
+
+  for (const mode of ['learn', 'explore']) {
+    test(`${mode}: the draft can be opened if its lecture was deleted (#612)`, async ({
+      page,
+    }) => {
+      await mockApi(page, ['c1']);
+      await page.goto(`/#/${mode}/${lectureId}/c1`);
+      await page.getByRole('button', { name: 'Edit Chapter' }).click();
+      const answer = page.getByPlaceholder('Write your answer in Markdown...');
+      await answer.fill('Not saved');
+
+      await deleteLectureElsewhere(page);
+      await page.evaluate(() =>
+        window.dispatchEvent(new Event('visibilitychange')),
+      );
+      const open = page.getByRole('button', { name: 'Open draft' });
+      await open.click();
+      await expect(page).toHaveURL(new RegExp(`/edit/${lectureId}$`));
+      await expect(answer).toHaveValue('Not saved');
+      await expect(open).toHaveCount(0);
+
+      page.on('dialog', (dialog) => dialog.accept());
+      await page.getByRole('button', { name: 'Cancel' }).click();
+      await expect(answer).toHaveCount(0);
+      await expect(page.getByText('Lecture not found')).toBeVisible();
+      await expect(open).toHaveCount(0);
+    });
+  }
+
   test('Save keeps the focus, so Enter tries again after a failure (#457)', async ({
     page,
   }) => {
