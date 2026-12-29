@@ -444,6 +444,13 @@ export const EditLecture = () => {
         />
 
         <Toast
+          message={t('editChapterModal.loadFailed')}
+          variant="error"
+          visible={chapterEditor.hasLoadFailed}
+          onDismiss={chapterEditor.dismissLoadFailed}
+        />
+
+        <Toast
           message={t('lectureEdit.reorderFailed')}
           variant="error"
           visible={showReorderErrorToast}

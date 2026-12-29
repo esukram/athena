@@ -338,6 +338,34 @@ test.describe('Chapter editor', () => {
     ]);
   });
 
+  test('questions that cannot be loaded give a message instead of an empty editor', async ({
+    page,
+    context,
+  }) => {
+    await mockApi(page, ['c1']);
+    await page.goto(`/#/edit/${lectureId}`);
+    const edit = page.getByRole('button', { name: 'Edit Chapter' });
+    const heading = page.getByRole('heading', { name: 'Edit Chapter' });
+    const message = page.getByRole('alert');
+    await expect(edit).toBeVisible();
+
+    await context.setOffline(true);
+    await page.route('**/api/trpc/questions.getQuestions*', (route) =>
+      route.abort(),
+    );
+    await edit.click();
+    await expect(message).toHaveText(
+      'The questions of the chapter could not be loaded. Please try again.',
+    );
+    await expect(heading).toHaveCount(0);
+
+    await page.unroute('**/api/trpc/questions.getQuestions*');
+    await context.setOffline(false);
+    await edit.click();
+    await expect(heading).toBeVisible();
+    await expect(message).toHaveCount(0);
+  });
+
   test('Tab reaches the answer preview toggle in both modes', async ({
     page,
   }) => {

@@ -1,6 +1,6 @@
 import { useRef, useState } from 'react';
 
-import type { Chapter } from '@athena/api';
+import type { Chapter, Question } from '@athena/api';
 
 import { newId } from '../utils/clientKey';
 import { trpc } from '../utils/trpc';
@@ -90,7 +90,7 @@ interface Session {
   /** Null while the Chapter's Questions load. */
   view: EditorView | null;
   /** Renders the view. Not set once the editor is closed or replaced. */
-  render?: (view: EditorView | null) => void;
+  render?: (view: EditorView | 'loadFailed' | null) => void;
 }
 
 /**
@@ -195,7 +195,9 @@ export function useChapterEditor({
 }) {
   const utils = trpc.useUtils();
   const sessionRef = useRef<Session | null>(null);
-  const [view, setView] = useState<EditorView | 'reopening' | null>(null);
+  const [view, setView] = useState<
+    EditorView | 'reopening' | 'loadFailed' | null
+  >(null);
 
   // A closed (or replaced) session keeps writing, but no longer renders.
   const commit = (
@@ -441,13 +443,26 @@ export function useChapterEditor({
         return giveBack();
       }
       // Reload the Tag too: the caller's Chapter may predate that write.
-      // Keep the existing load-failure fallback (the supplied Tag / blank Question).
-      const [chapters, loaded] = await Promise.all([
-        utils.chapters.getChapters.fetch({ lectureId }).catch(() => [chapter]),
-        utils.questions.getQuestions
-          .fetch({ chapterId: chapter.id })
-          .catch(() => []),
-      ]);
+      // If that fails, the supplied Tag is good enough.
+      const chaptersLoaded = utils.chapters.getChapters
+        .fetch({ lectureId }, { networkMode: 'always' })
+        .catch(() => [chapter]);
+      let loaded: Question[];
+      try {
+        // Not through the query cache: offline, that waits instead of failing.
+        loaded = await utils.client.questions.getQuestions.query({
+          chapterId: chapter.id,
+        });
+        // A later opening may have saved newer ones since.
+        if (sessionRef.current !== s) return;
+        // The page behind the editor must not show older ones.
+        utils.questions.getQuestions.setData({ chapterId: chapter.id }, loaded);
+      } catch {
+        // No draft: it would look as if the Chapter had no Questions.
+        s.render?.('loadFailed');
+        return;
+      }
+      const chapters = await chaptersLoaded;
       s.persistedTag =
         chapters.find((c) => c.id === chapter.id)?.association ??
         chapter.association;
@@ -568,9 +583,12 @@ export function useChapterEditor({
     openExisting,
     /** `openExisting` waits for the writes of the Chapter's last opening. */
     isReopening: view === 'reopening',
+    /** The Questions could not be loaded, so `openExisting` opened no editor. */
+    hasLoadFailed: view === 'loadFailed',
+    dismissLoadFailed: close,
     /** The open editor, or null when closed or still loading. */
     edit:
-      view !== null && view !== 'reopening'
+      view !== null && typeof view !== 'string'
         ? {
             draft: view.draft,
             isDirty: view.isDirty,
