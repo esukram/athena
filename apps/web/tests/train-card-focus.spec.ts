@@ -112,12 +112,17 @@ test.describe('Lecture Train - card focus', () => {
     await expect.poll(() => flagUpdates).toEqual([true, false]);
     await expect(notFlagged).toBeVisible();
 
-    // Held down, Enter counts once.
+    // Held down, Enter counts once. Checked after leaving the card and coming
+    // back, as the flag could also be right for a moment in between.
     await notFlagged.focus();
     for (let i = 0; i < 4; i++) await page.keyboard.down('Enter');
     await page.keyboard.up('Enter');
+    await page.keyboard.press('ArrowRight');
+    await expect(page.getByText('Question 2 of 3')).toBeVisible();
+    await page.keyboard.press('ArrowLeft');
+    await expect(page.getByText('Question 1 of 3')).toBeVisible();
     await expect(flagged).toBeVisible();
-    await expect.poll(() => flagUpdates).toEqual([true, false, true]);
+    expect(flagUpdates).toEqual([true, false, true]);
   });
 
   test('a double click counts as one step', async ({ page }) => {
