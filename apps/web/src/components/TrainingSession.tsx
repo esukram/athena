@@ -69,7 +69,6 @@ const TrainingSessionContent = ({
 
   const [searchQuery, setSearchQuery] = useState('');
   const [isSearchOpen, setIsSearchOpen] = useState(false);
-  const [flipped, setFlipped] = useState(false);
   const [flipping, setFlipping] = useState(false);
   const flipTimersRef = useRef<number[]>([]);
   const searchInputRef = useRef<HTMLInputElement>(null);
@@ -81,15 +80,6 @@ const TrainingSessionContent = ({
     flipTimersRef.current.forEach((id) => window.clearTimeout(id));
     flipTimersRef.current = [];
   }, []);
-
-  const flip = useCallback(() => {
-    if (flipping) return;
-    setFlipping(true);
-    flipTimersRef.current.push(
-      window.setTimeout(() => setFlipped((f) => !f), 190),
-      window.setTimeout(() => setFlipping(false), 410),
-    );
-  }, [flipping]);
 
   const session = useTrainingSession({
     lectureId,
@@ -168,21 +158,36 @@ const TrainingSessionContent = ({
   // a ref: navigations render as transitions, and an interrupted render that
   // had already written a ref would skip the reset when it restarts, leaving
   // the next card on its answer side.
-  const [flipCardKey, setFlipCardKey] = useState(cardKey);
-  if (flipCardKey !== cardKey) {
-    setFlipCardKey(cardKey);
-    setFlipped(false);
+  const [side, setSide] = useState({ cardKey, flipped: false });
+  if (side.cardKey !== cardKey) {
+    setSide({ cardKey, flipped: false });
     setFlipping(false);
   }
+  const { flipped } = side;
 
-  // Clearing the pending flip timers is an external-system side effect, so it
-  // belongs in an effect keyed on the active card — this prevents a
-  // mid-flip navigation from firing setState on a stale card.
-  useEffect(() => {
-    clearFlipTimers();
-  }, [cardKey, clearFlipTimers]);
+  const flip = useCallback(() => {
+    if (flipping) return;
+    setFlipping(true);
+    flipTimersRef.current.push(
+      window.setTimeout(
+        // React can already be rendering the next card when this runs, and would
+        // then apply the update to that one.
+        () =>
+          setSide((current) =>
+            current.cardKey === cardKey
+              ? { cardKey, flipped: !current.flipped }
+              : current,
+          ),
+        190,
+      ),
+      window.setTimeout(() => setFlipping(false), 410),
+    );
+  }, [flipping, cardKey]);
 
-  useEffect(() => clearFlipTimers, [clearFlipTimers]);
+  // The timers of a card end with it. A layout effect, because a passive one runs
+  // later and would also clear the timers of a flip already started on the next
+  // card, which could then not be flipped any more.
+  useLayoutEffect(() => clearFlipTimers, [cardKey, clearFlipTimers]);
 
   // A layout effect, so that no key press on the new card reaches the handler of
   // the old one: that would add the same history entry again.
