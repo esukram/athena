@@ -8,6 +8,7 @@ import type { inferRouterInputs, inferRouterOutputs } from '@trpc/server';
 
 import type { AppRouter, Chapter, Question } from '@athena/api';
 
+import { discardUnsavedChapters } from '../test/discardUnsavedChapters';
 import { createTrpcTestWrapper, deferred } from '../test/trpcTestLink';
 import { trpc } from '../utils/trpc';
 import {
@@ -249,6 +250,8 @@ const waitUntilSlow = () =>
 const settle = () => act(() => new Promise((r) => setTimeout(r, 0)));
 
 describe('useChapterEditor', () => {
+  afterEach(discardUnsavedChapters);
+
   describe('a new Chapter', () => {
     it('is auto-saved when a Question is added, and save creates only the rest', async () => {
       const { edit, result, backend, onAutoSaved } = renderEditor();
@@ -1191,6 +1194,58 @@ describe('useChapterEditor', () => {
       // The user gives it up.
       act(() => edit().close());
       expect(unsaved.current).toBeNull();
+    });
+  });
+
+  describe('an open editor that the page removes (#599)', () => {
+    const openEditor = async () => {
+      const unsaved = renderHook(() => useUnsavedChapter()).result;
+      const editor = renderEditor();
+      act(() => editor.result.current.openExisting(existingChapter));
+      await waitFor(() => expect(editor.result.current.edit).not.toBeNull());
+      return { ...editor, unsaved };
+    };
+
+    it('leaves its unsaved draft, which can be saved on another page', async () => {
+      const { edit, unmount, unsaved, backend } = await openEditor();
+      act(() => edit().updateQuestion('q1', { answer: 'Mine' }));
+      backend.chapters.deleteChapter({ id: 'c1' });
+      act(() => unmount());
+      expect(unsaved.current).toMatchObject({ chapterId: 'c1', title: 'One' });
+
+      const next = renderEditor(backend);
+      act(() => next.result.current.openUnsaved('c1'));
+      expect(unsaved.current).toBeNull();
+      expect(next.edit()).toMatchObject({ isRestored: true, isDirty: true });
+      await act(() => next.edit().save());
+      act(() => next.edit().keepChapter());
+      await act(() => next.edit().save());
+      expect(next.result.current.edit).toBeNull();
+      expect(backend.questions.getQuestions({ chapterId: 'c1' })).toMatchObject(
+        [{ answer: 'Mine' }, { answer: 'A2' }],
+      );
+    });
+
+    it('leaves its draft also after the message about the deleted Chapter', async () => {
+      const { edit, unmount, unsaved, backend } = await openEditor();
+      act(() => edit().updateQuestion('q1', { answer: 'Mine' }));
+      backend.chapters.deleteChapter({ id: 'c1' });
+      await act(() => edit().save());
+      expect(edit()).toMatchObject({ deleted: 'chapter' });
+      act(() => unmount());
+      expect(unsaved.current).toMatchObject({ chapterId: 'c1' });
+    });
+
+    it('leaves nothing if nothing is unsaved, or the user has closed it', async () => {
+      const unchanged = await openEditor();
+      act(() => unchanged.unmount());
+      expect(unchanged.unsaved.current).toBeNull();
+
+      const closed = await openEditor();
+      act(() => closed.edit().updateQuestion('q1', { answer: 'Mine' }));
+      act(() => closed.edit().close());
+      act(() => closed.unmount());
+      expect(closed.unsaved.current).toBeNull();
     });
   });
 

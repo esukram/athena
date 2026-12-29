@@ -140,8 +140,13 @@ interface Session {
   isSlow: boolean;
   /** Runs from the first write in the queue until the queue is empty. */
   slowTimer?: ReturnType<typeof setTimeout>;
-  /** Closed while a write ran, so nobody has decided to drop the draft. */
+  /**
+   * Closed while a write ran, or removed by the page, so nobody has decided to
+   * drop the draft.
+   */
   isLeft: boolean;
+  /** Left because the page has removed the open editor. */
+  isRemoved: boolean;
   /** Set by a later opening that waits for the writes of this one. */
   onSlow?: () => void;
   /** Number of auto-saves that are queued or running. */
@@ -156,8 +161,9 @@ interface Session {
 
 /**
  * Sessions with unfinished writes, by Chapter id. If the user left during a
- * write and it did not save the whole draft, the session stays here until the
- * Chapter is opened again. That can be on another page.
+ * write and it did not save the whole draft, or if the page removed the editor
+ * with an unsaved draft, the session stays here until the Chapter is opened
+ * again. That can be on another page.
  */
 const writingSessions = new Map<string, Session>();
 
@@ -166,17 +172,20 @@ const subscribeToUnsaved = (listener: () => void) => {
   unsavedListeners.add(listener);
   return () => void unsavedListeners.delete(listener);
 };
-/** Call it when the result of `findUnsavedNew` may have changed. */
+/** Call it when the result of `findUnlistedUnsaved` may have changed. */
 const notifyUnsaved = () => unsavedListeners.forEach((listener) => listener());
 
 /**
- * A left session whose Chapter is not stored, as far as this session knows: its
- * first write has failed or is slow, or another tab has deleted it. No list may
- * have the Chapter to open it.
+ * A left session whose Chapter no list may have to open it: its first write has
+ * failed or is slow, another tab has deleted it, or the page has removed its
+ * editor, which happens when the Chapter disappears from the list.
  */
-const findUnsavedNew = () =>
+const findUnlistedUnsaved = () =>
   [...writingSessions.values()].find(
-    (s) => s.isLeft && !s.isChapterCreated && (s.isSlow || !s.slowTimer),
+    (s) =>
+      s.isLeft &&
+      (s.isRemoved || !s.isChapterCreated) &&
+      (s.isSlow || !s.slowTimer),
   );
 
 /**
@@ -275,6 +284,7 @@ const newSession = (
   abort: new AbortController(),
   isSlow: false,
   isLeft: false,
+  isRemoved: false,
   autoSaves: 0,
   isRefreshDue: false,
   view: null,
@@ -428,6 +438,7 @@ export function useChapterEditor({
     end(sessionRef.current);
     sessionRef.current = s;
     s.isLeft = false;
+    s.isRemoved = false;
     s.render = setView;
     notifyUnsaved();
   };
@@ -505,8 +516,8 @@ export function useChapterEditor({
   };
 
   /**
-   * For a Chapter that may be gone: Learn and Explorer drop the open editor, and
-   * the draft with it, when the Chapter is no longer in their list.
+   * For a Chapter that may be gone: Learn and Explorer can remove the open editor
+   * when the Chapter is no longer in their list.
    */
   const refreshOnceClosed = (s: Session) => {
     if (s.render) s.isRefreshDue = true;
@@ -868,6 +879,20 @@ export function useChapterEditor({
   });
   useEffect(() => () => cancelOpening(), [shownChapterId]);
 
+  // The page has removed the open editor, for example because its Chapter is no
+  // longer in the list. If the user leaves the page, `close` runs before.
+  const keepUnsaved = useEffectEvent(() => {
+    const s = sessionRef.current;
+    if (!s?.render || !isUnsaved(s)) return;
+    s.isLeft = true;
+    s.isRemoved = true;
+    writingSessions.set(s.chapterId, s);
+    end(s);
+    sessionRef.current = null;
+    notifyUnsaved();
+  });
+  useEffect(() => () => keepUnsaved(), []);
+
   const editDraft = (change: (draft: ChapterDraft) => ChapterDraft) => {
     const s = sessionRef.current;
     if (s?.view) commit(s, { ...s.view, draft: change(s.view.draft) });
@@ -1091,11 +1116,12 @@ export type ChapterEdit = NonNullable<ChapterEditor['edit']>;
 
 /**
  * A Chapter whose first save failed or is slow after the user has left the
- * editor, or that another tab had deleted by then. `openUnsaved` opens its draft
- * again. Null if there is none.
+ * editor, that another tab had deleted by then, or whose editor the page has
+ * removed with unsaved changes. `openUnsaved` opens its draft again. Null if
+ * there is none.
  */
 export function useUnsavedChapter() {
-  const s = useSyncExternalStore(subscribeToUnsaved, findUnsavedNew);
+  const s = useSyncExternalStore(subscribeToUnsaved, findUnlistedUnsaved);
   if (!s) return null;
   return {
     lectureId: s.lectureId,

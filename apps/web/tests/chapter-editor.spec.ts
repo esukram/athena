@@ -749,6 +749,36 @@ test.describe('Chapter editor', () => {
     await expect.poll(() => lists).toBeGreaterThan(0);
   });
 
+  for (const { mode, chapters, left } of [
+    { mode: 'learn', chapters: ['c1'], left: [] },
+    { mode: 'explore', chapters: ['c1'], left: [] },
+    // Explorer loads the cards of the other chapter.
+    { mode: 'explore', chapters: ['c1', 'c2'], left: ['c2'] },
+  ]) {
+    test(`${mode}: the draft is offered again if its chapter disappears and ${left.length} are left (#599)`, async ({
+      page,
+    }) => {
+      await mockApi(page, chapters);
+      await page.goto(`/#/${mode}/${lectureId}/c1`);
+      await page.getByRole('button', { name: 'Edit Chapter' }).click();
+      const answer = page.getByPlaceholder('Write your answer in Markdown...');
+      await answer.fill('Not saved');
+
+      await mockApi(page, left);
+      await page.evaluate(() =>
+        window.dispatchEvent(new Event('visibilitychange')),
+      );
+      await expect(
+        page.getByText('The chapter "First" has not been saved.'),
+      ).toBeVisible();
+      await expect(answer).toHaveCount(0);
+
+      await page.getByRole('button', { name: 'Open draft' }).click();
+      await expect(page).toHaveURL(new RegExp(`/edit/${lectureId}$`));
+      await expect(answer).toHaveValue('Not saved');
+    });
+  }
+
   test('Save keeps the focus, so Enter tries again after a failure (#457)', async ({
     page,
   }) => {

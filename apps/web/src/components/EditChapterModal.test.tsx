@@ -17,6 +17,7 @@ import type { inferRouterInputs } from '@trpc/server';
 import type { AppRouter } from '@athena/api';
 
 import { type ChapterEdit, useChapterEditor } from '../hooks/useChapterEditor';
+import { discardUnsavedChapters } from '../test/discardUnsavedChapters';
 import { createTrpcTestWrapper, deferred } from '../test/trpcTestLink';
 import { EditChapterModal } from './EditChapterModal';
 
@@ -112,6 +113,7 @@ const openNewWithHeldCreate = () => {
 
 describe('EditChapterModal', () => {
   afterEach(() => vi.unstubAllGlobals());
+  afterEach(discardUnsavedChapters);
 
   it('keeps the question row and focus when auto-save assigns its id', async () => {
     const { created, createChapter } = holdCreateChapter();
