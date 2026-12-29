@@ -429,6 +429,43 @@ test('a picture is corrected and accepted, then explains its parts', async ({
   await expect(page.getByText('Das Gerinnsel.')).toHaveCount(0);
 });
 
+// Regression test for #441: the form was higher than a low window, so its
+// buttons were cut off while it stuck below the app header.
+for (const withDraft of [false, true]) {
+  test(`the whole lesson form can be reached in a low window ${withDraft ? 'with' : 'without'} a draft`, async ({
+    page,
+  }) => {
+    const { cards, drafts, setLesson } = await mockApi(page, 'ready');
+    cards[0].answer = 'Long answer\n\n'.repeat(60);
+    setLesson({
+      title: 'Thrombose',
+      intro: 'Mein Text',
+      isStale: false,
+      picture: null,
+    });
+    if (withDraft) drafts.set('c1', readyDraft('Blutgerinnsel'));
+    await page.setViewportSize({ width: 1364, height: 500 });
+    await page.goto(`/#/explore/${lectureId}/c1/edit`);
+    const form = page.locator('form', { has: page.getByLabel('Title') });
+    await expect(form).toBeVisible();
+
+    await page.evaluate(() => window.scrollTo(0, 400));
+    await expect.poll(() => page.evaluate(() => window.scrollY)).toBe(400);
+    const header = (await page.getByRole('banner').boundingBox())!;
+    const box = (await form.boundingBox())!;
+    expect(box.y).toBeGreaterThanOrEqual(header.y + header.height);
+    expect(box.y + box.height).toBeLessThanOrEqual(500);
+
+    // Every control is reachable by scrolling only the form.
+    await expect(form.getByRole('button', { name: 'Remove' })).toBeVisible();
+    for (const control of await form.locator('button, input, textarea').all()) {
+      await control.evaluate((el) => el.scrollIntoView({ block: 'nearest' }));
+      await expect(control).toBeInViewport({ ratio: 1 });
+    }
+    expect(await page.evaluate(() => window.scrollY)).toBe(400);
+  });
+}
+
 test('nothing typed into the editor is lost without a question', async ({
   page,
 }) => {

@@ -295,7 +295,7 @@ const LessonForm = ({
 
           <form
             onSubmit={handleSubmit}
-            className="space-y-5 rounded-xl border border-border bg-surface p-5 sm:p-6 lg:sticky lg:top-below-app-header"
+            className="space-y-5 rounded-xl border border-border bg-surface p-5 sm:p-6 lg:sticky lg:top-below-app-header lg:max-h-[calc(100dvh-var(--spacing-below-app-header)-1rem)] lg:overflow-y-auto"
           >
             <DraftPanel
               draft={draft}
