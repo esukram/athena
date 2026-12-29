@@ -81,7 +81,8 @@
     "editChapter": "Edit Chapter",
     "moveChapterTooltip": "Move Chapter",
     "deleteChapter": "Delete Chapter",
-    "reorderFailed": "Reordering chapter failed"
+    "reorderFailed": "Reordering chapter failed",
+    "moveFailed": "Moving chapter failed"
   },
   "lectureTrain": {
     "backToLectures": "Back to Lectures",

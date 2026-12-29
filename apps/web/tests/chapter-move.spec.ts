@@ -1,7 +1,15 @@
-import { expect, test } from '@playwright/test';
+import { type Page, expect, test } from '@playwright/test';
+
+const moveButtons = (page: Page) =>
+  page.getByRole('button', { name: 'Move Chapter', exact: true });
+
+const confirmMove = async (page: Page) => {
+  await page.getByRole('button', { name: /Lecture Two/ }).click();
+  await page.getByRole('button', { name: 'Move to this lecture' }).click();
+};
 
 test.describe('Move Chapter', () => {
-  test('move a chapter from one lecture to another', async ({ page }) => {
+  test.beforeEach(async ({ page }) => {
     // Set up mock data
     const lectures = [
       { id: 'lecture-1', title: 'Lecture One', description: 'First lecture' },
@@ -10,6 +18,7 @@ test.describe('Move Chapter', () => {
 
     const lectureOneChapters = [
       { id: 'chapter-1', lectureId: 'lecture-1', association: '', order: 0 },
+      { id: 'chapter-2', lectureId: 'lecture-1', association: '', order: 1 },
     ];
 
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -21,6 +30,14 @@ test.describe('Move Chapter', () => {
         chapterId: 'chapter-1',
         question: 'Test Question',
         answer: 'Test Answer',
+        order: 0,
+        isAnnotated: false,
+      },
+      'chapter-2': {
+        id: 'q-2',
+        chapterId: 'chapter-2',
+        question: 'Other Question',
+        answer: 'Other Answer',
         order: 0,
         isAnnotated: false,
       },
@@ -95,7 +112,9 @@ test.describe('Move Chapter', () => {
     // Mock moveChapter
     await page.route('**/api/trpc/chapters.moveChapter*', async (route) => {
       // Simulate moving the chapter
-      const chapter = lectureOneChapters.shift();
+      const { chapterId } = route.request().postDataJSON();
+      const index = lectureOneChapters.findIndex((c) => c.id === chapterId);
+      const [chapter] = lectureOneChapters.splice(index, 1);
       if (chapter) {
         chapter.lectureId = 'lecture-2';
         chapter.order = lectureTwoChapters.length;
@@ -112,11 +131,10 @@ test.describe('Move Chapter', () => {
 
     // Wait for the page to load
     await expect(page.getByText('Test Question')).toBeVisible();
+  });
 
-    const move = page.getByRole('button', {
-      name: 'Move Chapter',
-      exact: true,
-    });
+  test('move a chapter from one lecture to another', async ({ page }) => {
+    const move = moveButtons(page).first();
     const dialog = page.getByRole('dialog', { name: 'Move Chapter' });
     await move.click();
     await expect(dialog).toBeFocused();
@@ -146,5 +164,55 @@ test.describe('Move Chapter', () => {
     await expect(
       page.getByRole('heading', { name: 'Move Chapter' }),
     ).not.toBeVisible();
+  });
+
+  test('a move that ends late keeps the dialog of another chapter open', async ({
+    page,
+  }) => {
+    let endMove = () => {};
+    const held = new Promise<void>((resolve) => (endMove = resolve));
+    await page.route('**/api/trpc/chapters.moveChapter*', async (route) => {
+      await held;
+      await route.fallback();
+    });
+
+    await moveButtons(page).first().click();
+    await confirmMove(page);
+    await page.keyboard.press('Escape');
+    await moveButtons(page).last().click();
+    endMove();
+
+    await expect(page.getByText('Test Question')).toHaveCount(0);
+    await expect(
+      page.getByRole('dialog', { name: 'Move Chapter' }),
+    ).toBeVisible();
+  });
+
+  test('a failed move gives a message in the open dialog', async ({ page }) => {
+    await page.route('**/api/trpc/chapters.moveChapter*', (route) =>
+      route.fulfill({ status: 500, json: { error: { message: 'failed' } } }),
+    );
+
+    await moveButtons(page).first().click();
+    await confirmMove(page);
+
+    const dialog = page.getByRole('dialog', { name: 'Move Chapter' });
+    await expect(dialog.getByRole('alert')).toHaveText('Moving chapter failed');
+  });
+
+  test('the focus stays near the place of a moved chapter', async ({
+    page,
+  }) => {
+    // The last chapter: the focus goes to the one before it.
+    await moveButtons(page).last().click();
+    await confirmMove(page);
+    await expect(page.getByText('Other Question')).toHaveCount(0);
+    await expect(moveButtons(page)).toBeFocused();
+
+    // The only chapter: the focus goes to the field for a new one.
+    await moveButtons(page).click();
+    await confirmMove(page);
+    await expect(page.getByText('Test Question')).toHaveCount(0);
+    await expect(page.getByPlaceholder('New chapter question')).toBeFocused();
   });
 });

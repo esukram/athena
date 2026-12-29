@@ -1,7 +1,7 @@
 import { ArrowRightLeft, X } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 
-import { useId, useState } from 'react';
+import { type ReactNode, useId, useState } from 'react';
 
 import type { Lecture } from '@athena/api';
 
@@ -13,6 +13,8 @@ interface MoveChapterModalProps {
   isMoving: boolean;
   onMove: (targetLectureId: string) => void;
   onCancel: () => void;
+  /** Shown over the dialog, for example toasts: the page behind it is inert. */
+  children?: ReactNode;
 }
 
 export const MoveChapterModal = ({
@@ -21,6 +23,7 @@ export const MoveChapterModal = ({
   isMoving,
   onMove,
   onCancel,
+  children,
 }: MoveChapterModalProps) => {
   const { t } = useTranslation();
   const titleId = useId();
@@ -117,6 +120,7 @@ export const MoveChapterModal = ({
           )}
         </button>
       </div>
+      {children}
     </Modal>
   );
 };
