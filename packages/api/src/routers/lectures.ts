@@ -11,7 +11,8 @@ export const lecturesRouter = router({
   getLecture: publicProcedure
     .input(z.object({ id: z.string() }))
     .query(({ ctx, input }) => {
-      return ctx.lectureRepository.getById(input.id);
+      // `undefined` has no JSON form, and the client takes it for a failed request.
+      return ctx.lectureRepository.getById(input.id) ?? null;
     }),
   createLecture: publicProcedure
     .input(

@@ -51,7 +51,7 @@ export const GlobalSearch = () => {
 
   // While the list shows "Searching...", the keys must not reach the results of
   // the previous text.
-  const isSearching = searchQuery.isLoading || query !== debouncedQuery;
+  const isSearching = searchQuery.isPending || query !== debouncedQuery;
   const results = useMemo(
     () => (isSearching ? [] : searchQuery.data || []),
     [isSearching, searchQuery.data],
@@ -98,6 +98,11 @@ export const GlobalSearch = () => {
       setSelectedIndex(-1);
       setShowResults(false);
       inputRef.current?.blur();
+      return;
+    }
+    // The pages change the chapter with these keys, in a listener on `window`.
+    if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
+      e.stopPropagation();
       return;
     }
     // On the clear button or a result, the other keys belong to that button.
@@ -217,6 +222,10 @@ export const GlobalSearch = () => {
           {isSearching ? (
             <div className="p-4 text-sm text-on-surface-variant">
               {t('globalSearch.searching')}
+            </div>
+          ) : searchQuery.isError && results.length === 0 ? (
+            <div className="p-4 text-sm text-error">
+              {t('globalSearch.searchFailed')}
             </div>
           ) : results.length === 0 ? (
             <div className="p-4 text-sm text-on-surface-variant">

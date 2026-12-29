@@ -19,15 +19,25 @@ const chapter = (id: string, association: string) => ({
   firstQuestion: undefined,
 });
 
-/** Shows the results of "b": "First" and "Second". The search for another text never ends. */
+/**
+ * Shows the results of "b": "First" and "Second". The search for "x" finds
+ * nothing and fails when it is repeated. The one for another text never ends.
+ */
 const renderWithResults = async () => {
+  let isRepeated = false;
   const { Wrapper } = createTrpcTestWrapper({
     lectures: { getLectures: () => [] },
     chapters: {
-      searchChapters: ({ query }) =>
-        query === 'b'
+      searchChapters: ({ query }) => {
+        if (query === 'x') {
+          if (isRepeated) throw new Error('unreachable');
+          isRepeated = true;
+          return [];
+        }
+        return query === 'b'
           ? [chapter('c1', 'First'), chapter('c2', 'Second')]
-          : new Promise(() => {}),
+          : new Promise(() => {});
+      },
     },
   });
   const router = createMemoryRouter([
@@ -88,7 +98,37 @@ it('opens no result of the previous text while it searches', async () => {
   expect(search).toHaveFocus();
 });
 
+it('says that a search failed, not that it found nothing', async () => {
+  const { search } = await renderWithResults();
+
+  await userEvent.clear(search);
+  await userEvent.type(search, 'x');
+  await screen.findByText('globalSearch.noResults');
+  await userEvent.clear(search);
+  // Until the search has seen the empty text, "x" is not a new one.
+  await new Promise((resolve) => setTimeout(resolve, 350));
+  await userEvent.type(search, 'x');
+
+  await screen.findByText('globalSearch.searchFailed');
+  expect(screen.queryByText('globalSearch.noResults')).toBeNull();
+});
+
 describe('with the focus outside the search field', () => {
+  it('keeps the left and right arrow keys from the page', async () => {
+    await renderWithResults();
+    const pageShortcut = vi.fn();
+    window.addEventListener('keydown', pageShortcut);
+
+    // The clear button, then the first result.
+    for (let i = 0; i < 2; i++) {
+      await userEvent.tab();
+      pageShortcut.mockClear();
+      await userEvent.keyboard('{ArrowRight}{ArrowLeft}');
+      expect(pageShortcut).not.toHaveBeenCalled();
+    }
+    window.removeEventListener('keydown', pageShortcut);
+  });
+
   it('clears the search with Enter on the clear button', async () => {
     const { search, pathname } = await renderWithResults();
 

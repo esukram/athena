@@ -159,8 +159,23 @@ export const LectureLearn = () => {
       ?.scrollIntoView({ behavior: 'smooth', block: 'center' });
   }, [voiceIndex]);
 
-  if (lectureQuery.isLoading || chaptersQuery.isLoading) {
+  // Pending, not only loading: a request that waits offline has no answer yet.
+  if (lectureQuery.isPending || chaptersQuery.isPending) {
     return <LoadingState />;
+  }
+
+  // A failed refetch keeps what is on the page.
+  const failedQueries = [lectureQuery, chaptersQuery].filter(
+    (query) => query.isLoadingError,
+  );
+  if (failedQueries.length > 0) {
+    return (
+      <ErrorState
+        message={t('lectureEdit.loadFailed')}
+        actionLabel={t('common.retry')}
+        onAction={() => failedQueries.forEach((query) => void query.refetch())}
+      />
+    );
   }
 
   if (!lectureQuery.data) {
