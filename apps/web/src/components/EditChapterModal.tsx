@@ -248,9 +248,9 @@ export const EditChapterModal = ({
           {/* Questions Section */}
           <div>
             <div className="flex items-center justify-between mb-3">
-              <label className="block text-sm font-medium text-on-surface">
+              <h4 className="text-sm font-medium text-on-surface">
                 {t('editChapterModal.questions')}
-              </label>
+              </h4>
               <button
                 type="button"
                 onClick={handleAddQuestion}
