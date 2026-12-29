@@ -72,14 +72,6 @@ test.describe('Lecture Edit Details', () => {
         json: { result: { data: { id: 'new-chap', ...data } } },
       });
     });
-    // Mock createQuestion (added automatically when creating chapter)
-    await page.route('**/api/trpc/questions.createQuestion*', async (route) => {
-      await route.fulfill({
-        json: {
-          result: { data: { id: 'new-q', ...route.request().postDataJSON() } },
-        },
-      });
-    });
 
     await page.goto(`/#/edit/${lectureId}`);
 

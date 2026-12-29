@@ -42,6 +42,47 @@ async function createCards() {
   return { chapterId, question };
 }
 
+describe('a new chapter with its first questions', () => {
+  const newQuestion = (id: string, order: number) => ({
+    id,
+    question: `Q${order}`,
+    order,
+  });
+
+  it('is stored in one write, and a retry returns it unchanged', async () => {
+    const id = randomUUID();
+    const questions = [
+      newQuestion(randomUUID(), 0),
+      newQuestion(randomUUID(), 1),
+    ];
+    const chapter = { id, lectureId, order: 0 };
+
+    const created = await api.chapters.createChapter({ ...chapter, questions });
+    expect(created).toMatchObject({ ...chapter, questions });
+    expect(contentChanged).toHaveBeenCalledExactlyOnceWith(id);
+
+    const retried = await api.chapters.createChapter({
+      ...chapter,
+      questions: [newQuestion(randomUUID(), 2)],
+    });
+    expect(retried).toMatchObject({ ...chapter, questions });
+    expect(await api.questions.getQuestions({ chapterId: id })).toHaveLength(2);
+    expect(contentChanged).toHaveBeenCalledOnce();
+  });
+
+  it('is not stored at all if one of the questions fails', async () => {
+    const duplicate = randomUUID();
+    await expect(
+      api.chapters.createChapter({
+        lectureId,
+        order: 0,
+        questions: [newQuestion(duplicate, 0), newQuestion(duplicate, 1)],
+      }),
+    ).rejects.toThrow();
+    expect(await api.chapters.getChapters({ lectureId })).toEqual([]);
+  });
+});
+
 describe('a retried create', () => {
   it('returns what is stored, without a copy or a change', async () => {
     const { chapterId, question } = await createCards();

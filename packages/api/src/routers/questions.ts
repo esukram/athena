@@ -5,6 +5,14 @@ import { createQuestion, deleteQuestion, updateQuestion } from '@athena/domain';
 import { publicProcedure, router } from '../trpc.js';
 import { orderedWriteProcedure } from '../write-order.js';
 
+/** A Question to create, without its Chapter. */
+export const newQuestionInput = z.object({
+  id: z.uuid().optional(),
+  question: z.string().min(1),
+  answer: z.string().default(''),
+  order: z.number().int().min(0),
+});
+
 export const questionsRouter = router({
   getQuestions: publicProcedure
     .input(z.object({ chapterId: z.string() }))
@@ -27,15 +35,7 @@ export const questionsRouter = router({
       return ctx.questionStatsQuery.getAnnotatedByLectureId(input.lectureId);
     }),
   createQuestion: orderedWriteProcedure
-    .input(
-      z.object({
-        id: z.uuid().optional(),
-        chapterId: z.string(),
-        question: z.string().min(1),
-        answer: z.string().default(''),
-        order: z.number().int().min(0),
-      }),
-    )
+    .input(newQuestionInput.extend({ chapterId: z.string() }))
     .mutation(({ ctx, input: { writeOrder, ...question } }) => {
       return createQuestion(ctx, { ...question, isAnnotated: false });
     }),

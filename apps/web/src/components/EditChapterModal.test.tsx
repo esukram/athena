@@ -12,8 +12,9 @@ import {
   waitFor,
 } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import type { inferRouterInputs } from '@trpc/server';
 
-import type { Question } from '@athena/api';
+import type { AppRouter } from '@athena/api';
 
 import { type ChapterEdit, useChapterEditor } from '../hooks/useChapterEditor';
 import { createTrpcTestWrapper, deferred } from '../test/trpcTestLink';
@@ -54,20 +55,35 @@ const renderInRouter = (element: ReactElement, options?: RenderOptions) => {
   return router;
 };
 
-/** Opens a new Chapter; creating its Question `First` waits for the result. */
-const openNewWithHeldQuestion = () => {
-  const created = deferred<Question>();
-  const { Wrapper } = createTrpcTestWrapper({
-    chapters: {
-      createChapter: () => ({
-        id: 'chapter-1',
-        lectureId: 'lecture-1',
-        association: '',
-        order: 0,
-      }),
+type NewChapterInput =
+  inferRouterInputs<AppRouter>['chapters']['createChapter'];
+
+/** A server that stores a new Chapter once `created` is resolved. */
+const holdCreateChapter = () => {
+  const created = deferred<void>();
+  const createChapter = vi.fn(
+    async ({ questions = [], ...input }: NewChapterInput) => {
+      await created.promise;
+      const chapter = { id: 'chapter-1', association: '', ...input };
+      return {
+        ...chapter,
+        questions: questions.map((q, i) => ({
+          id: `question-${i}`,
+          answer: '',
+          isAnnotated: false,
+          ...q,
+          chapterId: chapter.id,
+        })),
+      };
     },
-    questions: { createQuestion: () => created.promise },
-  });
+  );
+  return { created, createChapter };
+};
+
+/** Opens a new Chapter with the Question `First`; its creation is held. */
+const openNewWithHeldCreate = () => {
+  const { created, createChapter } = holdCreateChapter();
+  const { Wrapper } = createTrpcTestWrapper({ chapters: { createChapter } });
   function Editor() {
     const { edit, openNew } = useChapterEditor({ lectureId: 'lecture-1' });
     return (
@@ -86,20 +102,9 @@ describe('EditChapterModal', () => {
   afterEach(() => vi.unstubAllGlobals());
 
   it('keeps the question row and focus when auto-save assigns its id', async () => {
-    const created = deferred<Question>();
+    const { created, createChapter } = holdCreateChapter();
     const onAutoSaved = vi.fn();
-    const createQuestion = vi.fn(() => created.promise);
-    const { Wrapper } = createTrpcTestWrapper({
-      chapters: {
-        createChapter: () => ({
-          id: 'chapter-1',
-          lectureId: 'lecture-1',
-          association: '',
-          order: 0,
-        }),
-      },
-      questions: { createQuestion },
-    });
+    const { Wrapper } = createTrpcTestWrapper({ chapters: { createChapter } });
     function Editor() {
       const { edit, openNew } = useChapterEditor({
         lectureId: 'lecture-1',
@@ -115,21 +120,12 @@ describe('EditChapterModal', () => {
     renderInRouter(<Editor />, { wrapper: Wrapper });
     fireEvent.click(screen.getByText('Open'));
     fireEvent.click(screen.getByText('editChapterModal.addQuestion'));
-    await waitFor(() => expect(createQuestion).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(createChapter).toHaveBeenCalledTimes(1));
     fireEvent.click(screen.getByText('What is 2 + 2?'));
     const input = screen.getByDisplayValue('What is 2 + 2?');
     input.focus();
 
-    await act(async () =>
-      created.resolve({
-        id: 'question-1',
-        chapterId: 'chapter-1',
-        question: 'What is 2 + 2?',
-        answer: '',
-        order: 0,
-        isAnnotated: false,
-      }),
-    );
+    await act(async () => created.resolve());
     await waitFor(() => expect(onAutoSaved).toHaveBeenCalledTimes(1));
 
     expect(screen.getByDisplayValue('What is 2 + 2?')).toBe(input);
@@ -427,7 +423,7 @@ describe('EditChapterModal', () => {
     it('waits for a running save and shows that it failed', async () => {
       const confirm = vi.fn(() => true);
       vi.stubGlobal('confirm', confirm);
-      const created = openNewWithHeldQuestion();
+      const created = openNewWithHeldCreate();
       fireEvent.change(screen.getByDisplayValue('First'), {
         target: { value: 'Changed' },
       });
@@ -454,7 +450,7 @@ describe('EditChapterModal', () => {
     it('waits for a running auto-save, then closes without a question', async () => {
       const confirm = vi.fn(() => true);
       vi.stubGlobal('confirm', confirm);
-      const created = openNewWithHeldQuestion();
+      const created = openNewWithHeldCreate();
       fireEvent.click(screen.getByText('editChapterModal.addQuestion'));
 
       cancel();
@@ -464,16 +460,7 @@ describe('EditChapterModal', () => {
         'true',
       );
 
-      await act(async () =>
-        created.resolve({
-          id: 'question-1',
-          chapterId: 'chapter-1',
-          question: 'First',
-          answer: '',
-          order: 0,
-          isAnnotated: false,
-        }),
-      );
+      await act(async () => created.resolve());
       await waitFor(() =>
         expect(screen.getByText('common.cancel')).toHaveAttribute(
           'aria-disabled',

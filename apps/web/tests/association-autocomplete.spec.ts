@@ -55,7 +55,6 @@ test.describe('Association Autocomplete', () => {
       order: number;
       association: string;
     }> = [];
-    let questionIdCounter = 0;
     let chapterIdCounter = 0;
 
     const lecture = {
@@ -110,7 +109,10 @@ test.describe('Association Autocomplete', () => {
       if (newChapter.association) {
         allAssociations.push(newChapter.association);
       }
-      await route.fulfill({ json: { result: { data: newChapter } } });
+      const { questions } = input;
+      await route.fulfill({
+        json: { result: { data: { ...newChapter, questions } } },
+      });
     });
 
     await page.route('**/api/trpc/chapters.updateChapter*', async (route) => {
@@ -124,20 +126,6 @@ test.describe('Association Autocomplete', () => {
         }
       }
       await route.fulfill({ json: { result: { data: chapter } } });
-    });
-
-    await page.route('**/api/trpc/questions.createQuestion*', async (route) => {
-      const body = route.request().postDataJSON();
-      const input = body?.['0']?.json || body;
-      questionIdCounter++;
-      const newQuestion = {
-        id: `question-${questionIdCounter}`,
-        chapterId: input.chapterId,
-        question: input.question,
-        answer: input.answer,
-        order: input.order,
-      };
-      await route.fulfill({ json: { result: { data: newQuestion } } });
     });
 
     await page.route('**/api/trpc/questions.getQuestions*', async (route) => {
@@ -216,7 +204,6 @@ test.describe('Association Autocomplete', () => {
       order: number;
       association: string;
     }> = [];
-    let questionIdCounter = 0;
     let chapterIdCounter = 0;
 
     const lecture = {
@@ -270,7 +257,10 @@ test.describe('Association Autocomplete', () => {
       if (newChapter.association) {
         allAssociations.push(newChapter.association);
       }
-      await route.fulfill({ json: { result: { data: newChapter } } });
+      const { questions } = input;
+      await route.fulfill({
+        json: { result: { data: { ...newChapter, questions } } },
+      });
     });
 
     await page.route('**/api/trpc/chapters.updateChapter*', async (route) => {
@@ -284,20 +274,6 @@ test.describe('Association Autocomplete', () => {
         }
       }
       await route.fulfill({ json: { result: { data: chapter } } });
-    });
-
-    await page.route('**/api/trpc/questions.createQuestion*', async (route) => {
-      const body = route.request().postDataJSON();
-      const input = body?.['0']?.json || body;
-      questionIdCounter++;
-      const newQuestion = {
-        id: `question-${questionIdCounter}`,
-        chapterId: input.chapterId,
-        question: input.question,
-        answer: input.answer,
-        order: input.order,
-      };
-      await route.fulfill({ json: { result: { data: newQuestion } } });
     });
 
     await page.route('**/api/trpc/questions.getQuestions*', async (route) => {
