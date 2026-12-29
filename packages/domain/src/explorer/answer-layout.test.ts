@@ -14,14 +14,50 @@ describe('layoutAnswer', () => {
       '**Grenzwert**: mehr als 100/60 mm Hg',
     ].join('\n');
 
-    expect(layoutAnswer(answer)).toEqual({
-      kind: 'facts',
-      facts: [
-        { label: 'Definition', text: 'Entzündung der Bronchien\n' },
-        { label: 'Symptome', text: '\n- Husten\n- Auswurf\n' },
-        { label: 'Grenzwert', text: 'mehr als 100/60 mm Hg' },
-      ],
-    });
+    expect(layoutAnswer(answer)).toEqual([
+      {
+        kind: 'facts',
+        facts: [
+          { label: 'Definition', text: 'Entzündung der Bronchien\n' },
+          { label: 'Symptome', text: '\n- Husten\n- Auswurf\n' },
+          { label: 'Grenzwert', text: 'mehr als 100/60 mm Hg' },
+        ],
+      },
+    ]);
+  });
+
+  it('keeps a paragraph without a label apart from the facts around it', () => {
+    const answer = [
+      '**Definition:** Entzündung durch Keime',
+      '',
+      'Frauen sind anfälliger:',
+      '',
+      '- kürzere Harnröhre',
+      '',
+      '**Ursache:** Harnstau',
+      '**Erreger:** E.coli',
+      '',
+      'Immer viel trinken.',
+    ].join('\n');
+
+    expect(layoutAnswer(answer)).toEqual([
+      {
+        kind: 'facts',
+        facts: [{ label: 'Definition', text: 'Entzündung durch Keime\n' }],
+      },
+      {
+        kind: 'text',
+        text: 'Frauen sind anfälliger:\n\n- kürzere Harnröhre\n',
+      },
+      {
+        kind: 'facts',
+        facts: [
+          { label: 'Ursache', text: 'Harnstau' },
+          { label: 'Erreger', text: 'E.coli\n' },
+        ],
+      },
+      { kind: 'text', text: 'Immer viel trinken.' },
+    ]);
   });
 
   it.each([
@@ -30,8 +66,8 @@ describe('layoutAnswer', () => {
       '**Symptome:** Fleck\n\n**Therapie:** Exzision\n\n- **A**symmetrie\n- **B**egrenzung',
     ],
     [
-      'a paragraph after a fact',
-      '**Ursache:** Pilze\n\n**Therapie:** Salbe\n\nImmer gut abtrocknen.',
+      'an indented paragraph that continues a list',
+      '**Ursache:** Pilze\n\n**Therapie:**\n- Salbe\n\n  Immer gut abtrocknen.',
     ],
     ['text before the first label', 'Wichtig!\n**A-Teil:** x\n**B-Teil:** y'],
     [
@@ -56,6 +92,6 @@ describe('layoutAnswer', () => {
     ['no labels', 'Nur Text'],
     ['an empty answer', ''],
   ])('keeps the original Markdown: %s', (_reason, answer) => {
-    expect(layoutAnswer(answer)).toEqual({ kind: 'markdown', text: answer });
+    expect(layoutAnswer(answer)).toEqual([{ kind: 'text', text: answer }]);
   });
 });

@@ -17,7 +17,8 @@ const questions = [
     id: 'q1',
     chapterId: 'c1',
     question: '! Thrombose',
-    answer: '**Definition:** Blutgerinnsel\n\n**Ursache:** Stase',
+    answer:
+      '**Definition:** Blutgerinnsel\n\nMeist in den Beinen.\n\n**Ursache:** Stase',
     order: 0,
     isAnnotated: false,
   },
@@ -193,6 +194,7 @@ test('leads through a chapter: discover, read, recall', async ({ page }) => {
   await page.getByRole('button', { name: 'Read exam knowledge' }).click();
   await expect(page.getByRole('term').first()).toHaveText('Definition');
   await expect(page.getByRole('definition').nth(1)).toHaveText('Stase');
+  await expect(page.getByText('Meist in den Beinen.')).toBeVisible();
   await page.getByRole('button', { name: 'Next question' }).click();
   await expect(page.getByText('Drei Faktoren')).toBeVisible();
 
