@@ -17,7 +17,7 @@ import { Toast } from './Toast';
 export const FlagSaveFailedToast = () => {
   const { t } = useTranslation();
   const queryClient = useQueryClient();
-  const [hasFailed, setHasFailed] = useState(false);
+  const [failedId, setFailedId] = useState<number>();
 
   useEffect(
     () =>
@@ -30,7 +30,7 @@ export const FlagSaveFailedToast = () => {
             event.mutation,
           )
         ) {
-          setHasFailed(true);
+          setFailedId(event.mutation.mutationId);
         }
       }),
     [queryClient],
@@ -38,10 +38,12 @@ export const FlagSaveFailedToast = () => {
 
   return (
     <Toast
+      // A failed retry shows it anew, for the full time.
+      key={failedId}
       variant="error"
       message={t('lectureTrain.saveFailed')}
-      visible={hasFailed}
-      onDismiss={() => setHasFailed(false)}
+      visible={failedId !== undefined}
+      onDismiss={() => setFailedId(undefined)}
     />
   );
 };
