@@ -242,22 +242,22 @@ const TrainingSessionContent = ({
     moveFocusFromSidebarToPane,
   ]);
 
-  // A clicked sidebar entry, Next, Previous, the owl or the read-aloud button
-  // must not keep the focus: Space would activate it again instead of flipping
-  // the card. The pane takes it, not the card, which is not there while its
-  // questions load. With the keyboard (detail is 0) the focus stays, so that the
-  // button can be pressed again and the next sidebar entry is one Tab away.
+  // A clicked button must not keep the focus: Space would activate it again
+  // instead of flipping the card. The pane takes it, not the card, which is not
+  // there while its questions load. With the keyboard (detail is 0) the focus
+  // stays, so that the button can be pressed again and the next sidebar entry is
+  // one Tab away.
   const releaseFocus = (event: React.MouseEvent) => {
     if (event.detail > 0) paneRef.current?.focus({ preventScroll: true });
   };
-  const handlePrevClick = (event: React.MouseEvent) => {
-    handlePrevQuestion();
+  // A double click counts as one step. Its second click (detail is 2) can hit
+  // what the first one brought up: the next card, or a rating of an unread
+  // answer. It does nothing, but its button has taken the focus by then.
+  const stepOnClick = (event: React.MouseEvent, step: () => void) => {
+    if (event.detail <= 1) step();
     releaseFocus(event);
   };
-  const handleNextClick = (event: React.MouseEvent) => {
-    handleNextQuestion();
-    releaseFocus(event);
-  };
+  const handleFlipClick = (event: React.MouseEvent) => stepOnClick(event, flip);
   const handleAnnotateClick = (event: React.MouseEvent) => {
     session.toggleAnnotated();
     releaseFocus(event);
@@ -410,7 +410,7 @@ const TrainingSessionContent = ({
                           answer={question.answer || null}
                           association={currentChapter?.association}
                           flipped={flipped}
-                          onFlip={flip}
+                          onFlip={handleFlipClick}
                           flipping={flipping}
                           annotateButton={
                             <button
@@ -459,7 +459,9 @@ const TrainingSessionContent = ({
                             type="button"
                             className="nav-round"
                             disabled={isFirstQuestion}
-                            onClick={handlePrevClick}
+                            onClick={(event) =>
+                              stepOnClick(event, handlePrevQuestion)
+                            }
                             aria-label={t('common.previous')}
                           >
                             <ChevronLeft size={20} />
@@ -468,7 +470,7 @@ const TrainingSessionContent = ({
                             variant="secondary"
                             size="lg"
                             className="flex-1 max-w-[320px] inline-flex items-center justify-center gap-2"
-                            onClick={flip}
+                            onClick={handleFlipClick}
                           >
                             <RotateCw size={18} />
                             {t('lectureTrain.flipCard')}
@@ -477,7 +479,9 @@ const TrainingSessionContent = ({
                             type="button"
                             className="nav-round"
                             disabled={isLastQuestion}
-                            onClick={handleNextClick}
+                            onClick={(event) =>
+                              stepOnClick(event, handleNextQuestion)
+                            }
                             aria-label={t('common.next')}
                           >
                             <ChevronRight size={20} />
@@ -488,7 +492,9 @@ const TrainingSessionContent = ({
                           <button
                             type="button"
                             className={`flex-1 max-w-[220px] py-3.5 rounded-lg font-semibold inline-flex items-center justify-center ${rateLayout} bg-surface border border-border text-ink-soft hover:border-accent hover:text-ink transition-colors`}
-                            onClick={session.reviewAgain}
+                            onClick={(event) =>
+                              stepOnClick(event, session.reviewAgain)
+                            }
                           >
                             <RotateCw size={18} />
                             {t('lectureTrain.reviewAgain')}
@@ -496,7 +502,9 @@ const TrainingSessionContent = ({
                           <button
                             type="button"
                             className={`flex-1 max-w-[220px] py-3.5 rounded-lg font-semibold inline-flex items-center justify-center ${rateLayout} bg-success text-accent-ink transition-colors hover:opacity-90 active:translate-y-px`}
-                            onClick={session.gotIt}
+                            onClick={(event) =>
+                              stepOnClick(event, session.gotIt)
+                            }
                           >
                             <Check size={18} />
                             {t('lectureTrain.gotIt')}
@@ -506,7 +514,9 @@ const TrainingSessionContent = ({
                               type="button"
                               title={t('lectureTrain.masteredHint')}
                               className={`flex-1 max-w-[220px] py-3.5 rounded-lg font-semibold inline-flex items-center justify-center ${rateLayout} bg-accent text-accent-ink transition-colors hover:bg-accent-press active:translate-y-px`}
-                              onClick={session.mastered}
+                              onClick={(event) =>
+                                stepOnClick(event, session.mastered)
+                              }
                             >
                               <CheckCheck size={18} />
                               {t('lectureTrain.mastered')}
