@@ -1,7 +1,8 @@
 import { RouterProvider, createMemoryRouter } from 'react-router-dom';
-import { expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { fireEvent, render, screen } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 
 import { createTrpcTestWrapper } from '../test/trpcTestLink';
 import { GlobalSearch } from './GlobalSearch';
@@ -10,32 +11,51 @@ vi.mock('react-i18next', () => ({
   useTranslation: () => ({ t: (key: string) => key }),
 }));
 
+const chapter = (id: string, association: string) => ({
+  id,
+  lectureId: 'l1',
+  order: 0,
+  association,
+  firstQuestion: undefined,
+});
+
+/** Shows the results of "b": "First" and "Second". */
+const renderWithResults = async () => {
+  const { Wrapper } = createTrpcTestWrapper({
+    lectures: { getLectures: () => [] },
+    chapters: {
+      searchChapters: () => [chapter('c1', 'First'), chapter('c2', 'Second')],
+    },
+  });
+  const router = createMemoryRouter([
+    {
+      path: '*',
+      element: (
+        <>
+          <GlobalSearch />
+          <textarea aria-label="other field" />
+        </>
+      ),
+    },
+  ]);
+  render(<RouterProvider router={router} />, { wrapper: Wrapper });
+  const search = screen.getByRole('textbox', {
+    name: 'globalSearch.openSearch',
+  });
+  await userEvent.type(search, 'b');
+  await screen.findByRole('button', { name: /First/ });
+  return { search, pathname: () => router.state.location.pathname };
+};
+
+beforeEach(() => {
+  // jsdom does not have it.
+  Element.prototype.scrollIntoView = vi.fn();
+});
+
 it.each([{ isComposing: true }, { keyCode: 229 }])(
   'leaves the keys of an IME alone (%o)',
   async (imeKey) => {
-    // jsdom does not have it.
-    Element.prototype.scrollIntoView = vi.fn();
-    const { Wrapper } = createTrpcTestWrapper({
-      lectures: { getLectures: () => [] },
-      chapters: {
-        searchChapters: () => [
-          {
-            id: 'c1',
-            lectureId: 'l1',
-            order: 0,
-            association: 'Biology',
-            firstQuestion: undefined,
-          },
-        ],
-      },
-    });
-    const router = createMemoryRouter([
-      { path: '*', element: <GlobalSearch /> },
-    ]);
-    render(<RouterProvider router={router} />, { wrapper: Wrapper });
-    const search = screen.getByRole('textbox');
-    fireEvent.change(search, { target: { value: 'b' } });
-    await screen.findByText('common.untitled');
+    const { search, pathname } = await renderWithResults();
 
     // Not prevented, so that the IME can use the key.
     expect(fireEvent.keyDown(search, { key: 'ArrowDown', ...imeKey })).toBe(
@@ -45,9 +65,58 @@ it.each([{ isComposing: true }, { keyCode: 229 }])(
     expect(search).toHaveValue('b');
     fireEvent.keyDown(search, { key: 'ArrowDown' });
     fireEvent.keyDown(search, { key: 'Enter', ...imeKey });
-    expect(router.state.location.pathname).toBe('/');
+    expect(pathname()).toBe('/');
 
     fireEvent.keyDown(search, { key: 'Enter' });
-    expect(router.state.location.pathname).toBe('/learn/l1/c1');
+    expect(pathname()).toBe('/learn/l1/c1');
   },
 );
+
+it('opens no result of the previous text while it searches', async () => {
+  const { pathname } = await renderWithResults();
+
+  await userEvent.keyboard('{ArrowDown}i{Enter}{ArrowDown}{Enter}');
+
+  expect(screen.getByText('globalSearch.searching')).toBeInTheDocument();
+  expect(pathname()).toBe('/');
+});
+
+describe('with the focus outside the search field', () => {
+  it('clears the search with Enter on the clear button', async () => {
+    const { search, pathname } = await renderWithResults();
+
+    await userEvent.keyboard('{ArrowDown}{Tab}{Enter}');
+
+    expect(search).toHaveValue('');
+    expect(pathname()).toBe('/');
+  });
+
+  it('opens the focused result, not the highlighted one', async () => {
+    const { pathname } = await renderWithResults();
+
+    await userEvent.keyboard('{ArrowDown}{Tab}{Tab}{Tab}{Enter}');
+
+    expect(pathname()).toBe('/learn/l1/c2');
+  });
+
+  it('clears the search with Escape on a result', async () => {
+    const { search } = await renderWithResults();
+
+    await userEvent.keyboard('{Tab}{Tab}{Escape}');
+
+    expect(search).toHaveValue('');
+  });
+
+  it('closes the list and leaves the keys to another control', async () => {
+    const { search } = await renderWithResults();
+
+    await userEvent.keyboard('{Tab}{Tab}{Tab}{Tab}');
+
+    const other = screen.getByRole('textbox', { name: 'other field' });
+    expect(other).toHaveFocus();
+    expect(screen.queryByRole('button', { name: /First/ })).toBeNull();
+    expect(fireEvent.keyDown(other, { key: 'ArrowDown' })).toBe(true);
+    fireEvent.keyDown(other, { key: 'Escape' });
+    expect(search).toHaveValue('b');
+  });
+});
