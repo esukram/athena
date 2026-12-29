@@ -157,16 +157,20 @@ test('the review collects the flagged cards until they are known', async ({
   await expect(page.getByText('Answer q4')).toBeHidden();
   await expect(page.getByText('Question 1 of 1')).toBeVisible();
 
-  // An arrow key right after a click on the review starts from there, and the
-  // review does not keep the keyboard focus then. Both in one task: the key has
-  // to arrive before a navigation that renders later.
-  await review.evaluate((element: HTMLButtonElement) => {
-    element.focus();
-    element.click();
-    element.dispatchEvent(
-      new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true }),
-    );
-  });
+  // An arrow key right after a click in the sidebar starts from the new place.
+  // Both in one task: the key has to arrive before a navigation that renders
+  // later. The review does not keep the keyboard focus then.
+  const clickThenArrowRight = (button: Locator) =>
+    button.evaluate((element: HTMLButtonElement) => {
+      element.focus();
+      element.click();
+      element.dispatchEvent(
+        new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true }),
+      );
+    });
+  await clickThenArrowRight(chapters.nth(1));
+  await expect(page).toHaveURL(new RegExp(`/train/${lectureId}/c2/q3$`));
+  await clickThenArrowRight(review);
   await expect(chapters.nth(0)).toHaveClass(/bg-primary-100/);
   await expect(review).not.toBeFocused();
   await review.click();

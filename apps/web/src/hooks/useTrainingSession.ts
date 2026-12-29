@@ -433,8 +433,9 @@ export function useTrainingSession({
     }
   };
 
-  // The jumps from the sidebar render within the click. An arrow key right after
-  // it then starts from the new place, instead of being ignored as a second step.
+  // The jumps from the sidebar render within the click. If the new place is loaded,
+  // an arrow key right after it starts from there, instead of being ignored as a
+  // second step. A second click finds the new place too: `replace` handles that.
 
   /** Opens the Chapter at its start; if it is there, without a new entry. */
   const selectChapter = (target: Chapter) =>
