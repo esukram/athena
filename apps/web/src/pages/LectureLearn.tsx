@@ -18,7 +18,10 @@ import { Button } from '../components/buttons/Button';
 import { useLectureVoicePlayback } from '../hooks/useLectureVoicePlayback';
 import { hasModifierKey } from '../utils/hasModifierKey';
 import { highlightText } from '../utils/highlightText';
-import { scrollBelowHeader } from '../utils/scrollBelowHeader';
+import {
+  centerBelowHeader,
+  scrollBelowHeader,
+} from '../utils/scrollBelowHeader';
 import { trpc } from '../utils/trpc';
 
 export const LectureLearn = () => {
@@ -29,6 +32,7 @@ export const LectureLearn = () => {
   const [isSearchOpen, setIsSearchOpen] = useState(false);
   const searchInputRef = useRef<HTMLInputElement>(null);
   const chapterButtonsRef = useRef<Map<number, HTMLButtonElement>>(new Map());
+  const chapterHeadingRef = useRef<HTMLHeadingElement>(null);
   const questionElementsRef = useRef<Map<number, HTMLDivElement>>(new Map());
 
   const lectureQuery = trpc.lectures.getLecture.useQuery(
@@ -162,9 +166,11 @@ export const LectureLearn = () => {
   const voiceIndex = voice.currentQuestionIndex;
   useEffect(() => {
     if (voiceIndex === null) return;
-    questionElementsRef.current
-      .get(voiceIndex)
-      ?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    const question = questionElementsRef.current.get(voiceIndex);
+    if (!question) return;
+    // The first question is the heading of the chapter, outside its element.
+    const heading = voiceIndex === 0 ? chapterHeadingRef.current : null;
+    centerBelowHeader(question, heading ?? question);
   }, [voiceIndex]);
 
   // Pending, not only loading: a request that waits offline has no answer yet.
@@ -257,7 +263,10 @@ export const LectureLearn = () => {
                   {/* Title row: keep it compact so it stays clean on narrow
                         screens — only the chapter pill, voice icon, and menu. */}
                   <div className="flex justify-between items-start gap-3">
-                    <h2 className="text-2xl font-bold text-on-background">
+                    <h2
+                      ref={chapterHeadingRef}
+                      className="text-2xl font-bold text-on-background"
+                    >
                       {currentFirstQuestion?.question || t('common.untitled')}
                     </h2>
                     <div className="flex items-center gap-2 shrink-0">
