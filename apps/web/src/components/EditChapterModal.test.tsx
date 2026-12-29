@@ -111,6 +111,9 @@ const openNewWithHeldCreate = () => {
   return created;
 };
 
+// jsdom does not implement scrollIntoView.
+Element.prototype.scrollIntoView = vi.fn();
+
 describe('EditChapterModal', () => {
   afterEach(() => vi.unstubAllGlobals());
   afterEach(discardUnsavedChapters);
@@ -198,6 +201,12 @@ describe('EditChapterModal', () => {
     fireEvent.blur(association);
     expect(association).toHaveFocus();
     expect(screen.getByText('Biology')).toBeInTheDocument();
+
+    // Back from the other window, a closed list stays closed.
+    await user.keyboard('{Escape}');
+    fireEvent.blur(association);
+    fireEvent.focus(association);
+    expect(screen.queryByText('Biology')).not.toBeInTheDocument();
   });
 
   it.each([
@@ -274,7 +283,7 @@ describe('EditChapterModal', () => {
         <EditChapterModal edit={edit} existingAssociations={['Biology']} />,
       );
       const association = screen.getByRole('textbox');
-      fireEvent.focus(association);
+      fireEvent.click(association);
 
       // Not prevented, so that the IME can use the key.
       expect(
