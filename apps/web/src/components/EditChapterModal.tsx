@@ -126,7 +126,7 @@ export const EditChapterModal = ({
       return 0;
     });
   const isListVisible = showSuggestions && filteredSuggestions.length > 0;
-  // A refetch can move or remove the highlighted suggestion.
+  // A refetch can move, remove or bring back the highlighted suggestion.
   const highlightedIndex =
     highlighted === null ? -1 : filteredSuggestions.indexOf(highlighted);
 
