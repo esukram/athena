@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 
-import { fireEvent, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen } from '@testing-library/react';
 
 import { ChapterSidebar } from './ChapterSidebar';
 
@@ -114,5 +114,25 @@ describe('ChapterSidebar', () => {
     expect(
       screen.getByText(/lectureTrain\.noChaptersFound/i),
     ).toBeInTheDocument();
+  });
+
+  // Regression test for #469: the page would jump away from what is being read.
+  it('does not scroll to the focused entry when the window gets the focus back', () => {
+    const scrollIntoView = vi.fn();
+    Element.prototype.scrollIntoView = scrollIntoView;
+    render(<ChapterSidebar {...defaultProps} />);
+    const entry = screen.getByText('2. Chapter 2').closest('button')!;
+
+    act(() => entry.focus());
+    expect(scrollIntoView).toHaveBeenCalledTimes(1);
+
+    // The entry stays the active element of the page.
+    fireEvent.blur(entry);
+    fireEvent.focus(entry);
+    expect(scrollIntoView).toHaveBeenCalledTimes(1);
+
+    act(() => entry.blur());
+    act(() => entry.focus());
+    expect(scrollIntoView).toHaveBeenCalledTimes(2);
   });
 });

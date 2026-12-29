@@ -1,8 +1,14 @@
 import { ListFilter, X } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 
-import React from 'react';
-import { RefObject } from 'react';
+import React, {
+  RefObject,
+  useEffectEvent,
+  useLayoutEffect,
+  useRef,
+} from 'react';
+
+import { scrollBelowHeader } from '../utils/scrollBelowHeader';
 
 export interface ChapterItem {
   id: string;
@@ -60,9 +66,50 @@ export function ChapterSidebar<T extends ChapterItem>({
   pinnedEntry,
 }: ChapterSidebarProps<T>) {
   const { t } = useTranslation();
+  const listRef = useRef<HTMLElement>(null);
+  const focusAtBlurRef = useRef<Element>(null);
+
+  // `scrollIntoView` would also scroll the page, which can be somewhere else.
+  const scrollListToActiveEntry = useEffectEvent(() => {
+    const list = listRef.current;
+    const entry = chapterButtonsRef?.current?.get(selectedIndex);
+    if (!list || !entry) return;
+    const listBox = list.getBoundingClientRect();
+    const entryBox = entry.getBoundingClientRect();
+    if (entryBox.top < listBox.top) {
+      list.scrollTop += entryBox.top - listBox.top;
+    } else if (entryBox.bottom > listBox.bottom) {
+      list.scrollTop += entryBox.bottom - listBox.bottom;
+    }
+  });
+
+  // Without the filter, the list has all entries again and is at its start.
+  const isFiltered = searchQuery !== '';
+  useLayoutEffect(() => {
+    if (!isFiltered) scrollListToActiveEntry();
+  }, [isFiltered]);
+
+  // The browser takes a control behind the sticky app header for visible, and
+  // does not scroll to it when it gets the focus with the keyboard.
+  const handleFocus = ({ target }: React.FocusEvent<HTMLElement>) => {
+    // Coming back to the window focuses the same element again. The page can be
+    // scrolled somewhere else by then and has to stay there.
+    const isWindowFocus = target === focusAtBlurRef.current;
+    if (!isWindowFocus && target.matches(':focus-visible')) {
+      scrollBelowHeader(target);
+    }
+  };
+  // Only if the window loses the focus, its element is still the active one.
+  const handleBlur = () => {
+    focusAtBlurRef.current = document.activeElement;
+  };
 
   return (
-    <div className="min-w-0 overflow-hidden bg-surface-container-low border border-border rounded-xl shadow-sm p-4 h-fit lg:sticky lg:top-below-app-header lg:flex lg:flex-col lg:max-h-[calc(100dvh-var(--spacing-below-app-header)-1rem)]">
+    <div
+      onFocus={handleFocus}
+      onBlur={handleBlur}
+      className="min-w-0 overflow-hidden bg-surface-container-low border border-border rounded-xl shadow-sm p-4 h-fit lg:sticky lg:top-below-app-header lg:flex lg:flex-col lg:max-h-[calc(100dvh-var(--spacing-below-app-header)-1rem)]"
+    >
       <div className="flex items-center justify-between mb-4">
         <h3 className="text-sm font-semibold text-on-surface-variant uppercase tracking-wide">
           {title}
@@ -101,6 +148,7 @@ export function ChapterSidebar<T extends ChapterItem>({
       )}
 
       <nav
+        ref={listRef}
         className={`space-y-1 max-h-40 md:max-h-48 lg:max-h-96 overflow-y-auto`}
       >
         {filteredChapters.length === 0 ? (
