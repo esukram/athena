@@ -4,51 +4,65 @@ export interface Fact {
   text: string;
 }
 
-export type AnswerLayout =
-  { kind: 'markdown'; text: string } | { kind: 'facts'; facts: Fact[] };
+/** A list of facts, or Markdown that belongs to no label. */
+export type AnswerSection =
+  { kind: 'facts'; facts: Fact[] } | { kind: 'text'; text: string };
 
 // The colon is required: "**Abduktion** und ..." is a sentence, not a label.
 const LABEL = /^\*\*([^*:]{2,40})(?::\*\*|\*\*:)(.*)$/;
 
 // Standing alone, a text can turn into other Markdown: "> 140 mm Hg" into a
-// quote without its sign, "[Na+]: 140" into nothing. So only plain beginnings.
-const PLAIN_START = /^(?!\d{1,9}[.)])[\p{L}\p{N}("„]/u;
+// quote without its sign, "[Na+]: 140" into nothing. So only plain beginnings,
+// also in bold or italics.
+const PLAIN_START = /^[*_]{0,3}(?!\d{1,9}[.)])[\p{L}\p{N}("„]/u;
+
+// Code blocks and link definitions can reach beyond their own section.
+const CODE_FENCE_OR_LINK = /^\s*(?:```|~~~)|\]:/;
 
 /**
  * Lays out an answer without changing a word of it. Answers written as
- * "**Label:** text" lines become a list of facts. This is exam content, so
- * whenever it is not certain which label a line belongs to, the answer stays
- * the Markdown the author wrote.
+ * "**Label:** text" lines become lists of facts; a paragraph without a label
+ * stands on its own between them. This is exam content, so whenever it is not
+ * certain which label a line belongs to, the answer stays the Markdown the
+ * author wrote.
  */
-export function layoutAnswer(answer: string): AnswerLayout {
-  const plain: AnswerLayout = { kind: 'markdown', text: answer };
-  const facts: Fact[] = [];
+export function layoutAnswer(answer: string): AnswerSection[] {
+  const plain: AnswerSection[] = [{ kind: 'text', text: answer }];
+  const sections: AnswerSection[] = [];
+  const labels: string[] = [];
   let afterBlank = false;
 
   for (const line of answer.split('\n')) {
+    if (CODE_FENCE_OR_LINK.test(line)) return plain;
     const isBlank = !line.trim();
     const [, label, rest] = LABEL.exec(line) ?? [];
-    const last = facts.at(-1);
+    const section = sections.at(-1);
+    const last = section?.kind === 'facts' ? section.facts.at(-1) : section;
     if (label !== undefined) {
       const text = rest.trimStart();
       if (text && !PLAIN_START.test(text)) return plain;
-      facts.push({ label: label.trim(), text });
-    } else if (last) {
-      // After a blank line, a filled fact is complete. What follows may belong
-      // to the whole answer.
-      if (afterBlank && !isBlank && last.text.trim()) return plain;
-      // Directly below its label this is text; alone, a link definition.
-      if (last.text === '' && line.trimStart().startsWith('[')) return plain;
+      const fact = { label: label.trim(), text };
+      labels.push(fact.label);
+      if (section?.kind === 'facts') section.facts.push(fact);
+      // Directly below a paragraph, the label is a part of it.
+      else if (section && !afterBlank) return plain;
+      else sections.push({ kind: 'facts', facts: [fact] });
+    } else if (isBlank) {
+      if (last) last.text += `\n${line}`;
+    } else if (
+      !last ||
+      (section?.kind === 'facts' && afterBlank && last.text.trim())
+    ) {
+      // A paragraph can stand alone, but a list may belong to the fact above or
+      // to the whole answer. So may anything below a label on its own line.
+      if (last?.text.startsWith('\n') || !PLAIN_START.test(line)) return plain;
+      sections.push({ kind: 'text', text: line });
+    } else {
       last.text += `\n${line}`;
-    } else if (!isBlank) {
-      return plain;
     }
     afterBlank = isBlank;
   }
 
-  const hasUniqueLabels =
-    new Set(facts.map((fact) => fact.label)).size === facts.length;
-  return facts.length >= 2 && hasUniqueLabels
-    ? { kind: 'facts', facts }
-    : plain;
+  const hasUniqueLabels = new Set(labels).size === labels.length;
+  return labels.length >= 2 && hasUniqueLabels ? sections : plain;
 }

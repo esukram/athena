@@ -7,7 +7,11 @@ export {
   NothingToDraftError,
   PictureNotFoundError,
 } from './errors.js';
-export { layoutAnswer, type AnswerLayout, type Fact } from './answer-layout.js';
+export {
+  layoutAnswer,
+  type AnswerSection,
+  type Fact,
+} from './answer-layout.js';
 export { cardTitle, isImportant } from './card-title.js';
 export { isOnCards } from './quote.js';
 export { sourceTextOf } from './source-text.js';
