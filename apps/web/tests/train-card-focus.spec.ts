@@ -1,8 +1,13 @@
+import { readFileSync } from 'node:fs';
+
 import { expect, test } from '@playwright/test';
 
-// Space activates a focused button. If Next, Previous or the owl kept the focus
-// after a click, Space would activate it again instead of flipping the card.
+// Space activates a focused button. If Next, Previous, the owl or the read-aloud
+// button kept the focus after a click, Space would activate it again instead of
+// flipping the card.
 test.describe('Lecture Train - card focus', () => {
+  let synthesizeRequests: number;
+
   test.beforeEach(async ({ page }) => {
     const lectureId = 'lecture-focus-2';
     const questions = [1, 2, 3].map((n) => ({
@@ -37,6 +42,24 @@ test.describe('Lecture Train - card focus', () => {
       const question = questions.find((q) => q.id === id);
       if (question) question.isAnnotated = isAnnotated;
       return route.fulfill({ json: { result: { data: question } } });
+    });
+
+    // Reading aloud never ends by itself.
+    synthesizeRequests = 0;
+    const audioData = readFileSync(
+      new URL('./fixtures/silence.wav', import.meta.url),
+    ).toString('base64');
+    await page.addInitScript(() => {
+      HTMLMediaElement.prototype.play = () => Promise.resolve();
+    });
+    await page.route('**/api/trpc/speech.isConfigured*', (route) =>
+      route.fulfill({ json: { result: { data: true } } }),
+    );
+    await page.route('**/api/trpc/speech.synthesize*', (route) => {
+      synthesizeRequests += 1;
+      return route.fulfill({
+        json: { result: { data: { audioData, duration: 0 } } },
+      });
     });
 
     await page.goto(`/#/train/${lectureId}/c1/q1`);
@@ -92,5 +115,32 @@ test.describe('Lecture Train - card focus', () => {
     await expect(page.getByTitle('Question highlighted')).toBeFocused();
     await page.keyboard.press('Space');
     await expect(annotate).toBeFocused();
+  });
+
+  test('Space flips the card after a click on Stop', async ({ page }) => {
+    await page.getByRole('button', { name: 'Read question aloud' }).click();
+    await page.getByRole('button', { name: 'Stop' }).click();
+    await expect(
+      page.getByRole('button', { name: 'Read question aloud' }),
+    ).toBeVisible();
+    await page.keyboard.press('Space');
+    await expect(page.getByText('A1')).toBeVisible();
+    expect(synthesizeRequests).toBe(1);
+  });
+
+  test('reading aloud can be started and stopped with the keyboard', async ({
+    page,
+  }) => {
+    const play = page.getByRole('button', { name: 'Read question aloud' });
+    await play.focus();
+    await page.keyboard.press('Space');
+    // The button is disabled while the audio loads and loses the focus (#507).
+    const stop = page.getByRole('button', { name: 'Stop' });
+    await stop.focus();
+    await page.keyboard.press('Space');
+    await expect(play).toBeFocused();
+    await page.keyboard.press('Enter');
+    await expect(stop).toBeVisible();
+    expect(synthesizeRequests).toBe(2);
   });
 });
