@@ -51,6 +51,7 @@ export const EditChapterModal = ({
     isAutoSaving,
     isSlow,
     saveFailed,
+    isRestored,
   } = edit;
   // A slow save may never end, so the user can leave or try again.
   const isBlocked = isSaving && !isSlow;
@@ -273,6 +274,15 @@ export const EditChapterModal = ({
             {t('editChapterModal.editChapter')}
           </h3>
         </div>
+
+        {isRestored && (
+          <p
+            role="alert"
+            className="px-6 py-3 border-b border-border bg-amber-50 text-sm text-amber-700"
+          >
+            {t('editChapterModal.restored')}
+          </p>
+        )}
 
         <div className="p-6 space-y-4 overflow-y-auto flex-1">
           <div
@@ -504,7 +514,7 @@ export const EditChapterModal = ({
                   questions.findIndex((q) => q.key === missingTextKey) + 1,
               })}
           </p>
-          {saveFailed && !missingTextKey && (
+          {saveFailed && (
             <p role="alert" className="mr-auto text-sm text-error">
               {t('editChapterModal.saveFailed')}
             </p>

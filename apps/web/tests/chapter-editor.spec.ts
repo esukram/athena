@@ -385,6 +385,61 @@ test.describe('Chapter editor', () => {
     ]);
   });
 
+  test('a failed auto-save gives a message, and a draft from before is marked', async ({
+    page,
+  }) => {
+    await openExistingChapter(page);
+    let isFailing = true;
+    await page.route('**/api/trpc/questions.updateQuestion*', (route) =>
+      isFailing
+        ? route.abort()
+        : route.fulfill({ json: { result: { data: null } } }),
+    );
+    const heading = page.getByRole('heading', { name: 'Edit Chapter' });
+    const answer = page.getByPlaceholder('Write your answer in Markdown...');
+    const add = page.getByRole('button', { name: 'Add Question' });
+    const failed = page.getByText('Saving failed. Please try again.');
+    const restored = page.getByText('These are your unsaved changes');
+
+    await answer.fill('Important');
+    await add.click();
+    await expect(failed).toBeVisible();
+    isFailing = false;
+    await add.click();
+    await expect(failed).toHaveCount(0);
+
+    // Leave while an auto-save runs that then fails.
+    let fail = () => {};
+    const held = new Promise<void>((resolve) => (fail = resolve));
+    await page.route('**/api/trpc/questions.updateQuestion*', async (route) => {
+      await held;
+      await route.abort();
+    });
+    page.once('dialog', (dialog) => dialog.accept());
+    await page.getByRole('button', { name: /First/ }).click();
+    await answer.fill('Draft');
+    const sent = page.waitForRequest('**/api/trpc/questions.updateQuestion*');
+    await add.click();
+    await sent;
+    await expect(restored).toHaveCount(0);
+    await page.goBack();
+    await expect(heading).toHaveCount(0);
+    fail();
+
+    await page.getByRole('button', { name: 'Edit lecture' }).click();
+    await page.getByRole('button', { name: 'Edit Chapter' }).click();
+    await expect(restored).toBeVisible();
+    await expect(failed).toBeVisible();
+    await expect(answer).toHaveValue('Draft');
+
+    // Cancel drops the draft.
+    page.once('dialog', (dialog) => dialog.accept());
+    await page.getByRole('button', { name: 'Cancel' }).click();
+    await page.getByRole('button', { name: 'Edit Chapter' }).click();
+    await expect(heading).toBeVisible();
+    await expect(restored).toHaveCount(0);
+  });
+
   test('questions that cannot be loaded give a message instead of an empty editor', async ({
     page,
     context,
