@@ -50,7 +50,9 @@ export const GlobalSearch = () => {
 
   const handleResultClick = useCallback(
     (lectureId: string, chapterId: string) => {
-      navigate(`/learn/${lectureId}/${chapterId}`);
+      // Render within the event, so an arrow key right after it starts from the
+      // opened chapter.
+      navigate(`/learn/${lectureId}/${chapterId}`, { flushSync: true });
       setShowResults(false);
       setQuery('');
       // The opened page uses the arrow keys for its own navigation.

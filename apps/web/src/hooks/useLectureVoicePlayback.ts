@@ -115,13 +115,15 @@ export function useLectureVoicePlayback({
   }, [activeId, questionsReady]);
 
   // Manual Chapter choice: never resumes playback by itself. Stable, so the
-  // caller can subscribe keyboard shortcuts to it.
+  // caller can subscribe keyboard shortcuts to it. Renders within the call, so
+  // an arrow key right after it starts from the new Chapter; for event handlers
+  // only, not for effects.
   const selectChapter = useCallback(
     (index: number) => {
       const target: Chapter | undefined = chapters[index];
       if (!target) return;
       autoStartRef.current = null;
-      navigate(`/learn/${lectureId}/${target.id}`);
+      navigate(`/learn/${lectureId}/${target.id}`, { flushSync: true });
     },
     [chapters, lectureId, navigate],
   );
