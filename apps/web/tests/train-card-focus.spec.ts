@@ -112,6 +112,22 @@ test.describe('Lecture Train - card focus', () => {
     await expect(page.getByText('A2', { exact: true })).toBeVisible();
   });
 
+  test('a flip that has not finished does not turn the next card', async ({
+    page,
+  }) => {
+    await page.evaluate(async () => {
+      window.dispatchEvent(new KeyboardEvent('keydown', { code: 'Space' }));
+      window.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight' }));
+      // Longer than a complete flip.
+      await new Promise((resolve) => setTimeout(resolve, 600));
+    });
+
+    await expect(page.getByText('Question 2 of 3')).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Flip card' })).toBeVisible({
+      timeout: 1,
+    });
+  });
+
   test('the controls keep the focus when used with the keyboard', async ({
     page,
   }) => {
