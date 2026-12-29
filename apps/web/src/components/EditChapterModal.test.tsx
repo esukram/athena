@@ -272,7 +272,10 @@ describe('EditChapterModal', () => {
       cancel();
       expect(confirm).not.toHaveBeenCalled();
       expect(screen.getByText('common.saving')).toBeInTheDocument();
-      expect(screen.getByText('common.cancel')).toBeDisabled();
+      expect(screen.getByText('common.cancel')).toHaveAttribute(
+        'aria-disabled',
+        'true',
+      );
 
       await act(async () => created.reject(new Error('offline')));
       expect(await screen.findByRole('alert')).toHaveTextContent(
