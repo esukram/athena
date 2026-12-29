@@ -45,6 +45,19 @@ function createBackend() {
   return {
     chapters: {
       getChapters: vi.fn(() => chapters),
+      getChapter: vi.fn(
+        ({ id }: In['chapters']['getChapter']) =>
+          chapters.find((c) => c.id === id) ?? null,
+      ),
+      /** With its Questions, like the server. */
+      deleteChapter: vi.fn(({ id }: In['chapters']['deleteChapter']) => {
+        for (let i = questions.length - 1; i >= 0; i--) {
+          if (questions[i].chapterId === id) questions.splice(i, 1);
+        }
+        const index = chapters.findIndex((c) => c.id === id);
+        if (index !== -1) chapters.splice(index, 1);
+        return index !== -1;
+      }),
       createChapter: vi.fn(
         (
           input: In['chapters']['createChapter'],
@@ -99,6 +112,9 @@ function createBackend() {
         (
           input: In['questions']['createQuestion'],
         ): Question | Promise<Question> => {
+          if (!chapters.some((c) => c.id === input.chapterId)) {
+            throw new Error('FOREIGN KEY constraint failed');
+          }
           const others = questions.filter(
             (q) => q.chapterId === input.chapterId,
           );
@@ -332,13 +348,7 @@ describe('useChapterEditor', () => {
     });
 
     it('creates the Chapter with its Question in one request, also after a failure (#503)', async () => {
-      const { edit, result, backend, queryClient } = renderEditor();
-      const chaptersKey = getQueryKey(
-        trpc.chapters.getChapters,
-        { lectureId: 'l1' },
-        'query',
-      );
-      queryClient.setQueryData(chaptersKey, []);
+      const { edit, result, backend } = renderEditor();
       backend.chapters.createChapter.mockImplementationOnce(() => {
         throw new Error('offline');
       });
@@ -346,8 +356,6 @@ describe('useChapterEditor', () => {
 
       await act(() => edit().save());
       expect(edit()).toMatchObject({ saveFailed: true, isDirty: true });
-      // The server may have stored it, and only the answer was lost.
-      expect(queryClient.getQueryState(chaptersKey)?.isInvalidated).toBe(true);
 
       await act(() => edit().save());
       expect(result.current.edit).toBeNull();
@@ -356,6 +364,28 @@ describe('useChapterEditor', () => {
       const questions = [{ question: 'First' }];
       expect(calls).toMatchObject([[{ id, questions }], [{ id, questions }]]);
       expect(backend.questions.createQuestion).not.toHaveBeenCalled();
+    });
+
+    it('loads the list again if the user gives up after a failure', async () => {
+      const { edit, result, backend, queryClient } = renderEditor();
+      const chaptersKey = getQueryKey(
+        trpc.chapters.getChapters,
+        { lectureId: 'l1' },
+        'query',
+      );
+      queryClient.setQueryData(chaptersKey, []);
+      const isInvalidated = () =>
+        queryClient.getQueryState(chaptersKey)?.isInvalidated;
+      backend.chapters.createChapter.mockImplementationOnce(() => {
+        throw new Error('offline');
+      });
+      act(() => result.current.openNew('First'));
+      await act(() => edit().save());
+      // Not while the editor is open: the page could drop it.
+      expect(isInvalidated()).toBe(false);
+      // The server may have stored it, and only the answer was lost.
+      act(() => edit().close());
+      expect(isInvalidated()).toBe(true);
     });
 
     it('saves a Tag changed after the Chapter was created', async () => {
@@ -980,6 +1010,163 @@ describe('useChapterEditor', () => {
     });
   });
 
+  describe('a Chapter deleted in another tab (#589)', () => {
+    const openAndDeleteElsewhere = async () => {
+      const editor = renderEditor();
+      const { result, backend } = editor;
+      act(() => result.current.openExisting(existingChapter));
+      await waitFor(() => expect(result.current.edit).not.toBeNull());
+      backend.chapters.deleteChapter({ id: 'c1' });
+      const stored = () => ({
+        tag: backend.chapters.getChapter({ id: 'c1' })?.association,
+        questions: (
+          backend.questions.getQuestions({ chapterId: 'c1' }) as Question[]
+        ).map((q) => `${q.question}: ${q.answer}`),
+      });
+      return { ...editor, stored };
+    };
+    type Editor = Awaited<ReturnType<typeof openAndDeleteElsewhere>>;
+
+    it.each([
+      {
+        change: 'the Tag',
+        apply: ({ edit }: Editor) => edit().setTag('Mine'),
+        expected: { tag: 'Mine', questions: ['One: A1', 'Two: A2'] },
+      },
+      {
+        change: 'an answer',
+        apply: ({ edit }: Editor) =>
+          edit().updateQuestion('q1', { answer: 'Mine' }),
+        expected: { tag: 'Tag', questions: ['One: Mine', 'Two: A2'] },
+      },
+      {
+        change: 'a removed Question',
+        apply: ({ edit }: Editor) => edit().deleteQuestion('q2'),
+        expected: { tag: 'Tag', questions: ['One: A1'] },
+      },
+      {
+        change: 'nothing new since the last auto-save',
+        apply: () => {},
+        expected: { tag: 'Tag', questions: ['One: A1', 'Two: A2'] },
+      },
+    ])(
+      'is reported when $change is saved, and can be kept',
+      async ({ apply, expected }) => {
+        const editor = await openAndDeleteElsewhere();
+        const { edit, result, stored } = editor;
+        act(() => apply(editor));
+        await act(() => edit().save());
+
+        expect(edit()).toMatchObject({
+          isChapterDeleted: true,
+          canSave: false,
+          isDirty: true,
+          isSaving: false,
+          saveFailed: false,
+          newer: { tag: undefined, questions: new Map() },
+        });
+
+        act(() => edit().keepChapter());
+        expect(edit()).toMatchObject({
+          isChapterDeleted: false,
+          canSave: true,
+        });
+        await act(() => edit().save());
+        expect(result.current.edit).toBeNull();
+        expect(stored()).toEqual(expected);
+      },
+    );
+
+    it('is reported when an auto-save cannot store a new Question', async () => {
+      const { edit, backend, onAutoSaved } = await openAndDeleteElsewhere();
+      let added: string | undefined;
+      act(() => {
+        added = edit().addQuestion();
+      });
+      act(() => edit().updateQuestion(added!, { question: 'Three' }));
+      act(() => void edit().addQuestion());
+      await settle();
+      expect(edit()).toMatchObject({
+        isChapterDeleted: true,
+        saveFailed: false,
+      });
+      expect(onAutoSaved).not.toHaveBeenCalled();
+
+      // Nothing is created before the user has chosen.
+      act(() => void edit().addQuestion());
+      await settle();
+      expect(backend.chapters.createChapter).not.toHaveBeenCalled();
+      expect(backend.questions.createQuestion).toHaveBeenCalledOnce();
+    });
+
+    it('is not reported if a write fails for another reason', async () => {
+      const { edit, result, backend } = renderEditor();
+      act(() => result.current.openExisting(existingChapter));
+      await waitFor(() => expect(result.current.edit).not.toBeNull());
+      const fail = () => {
+        throw new Error('offline');
+      };
+      backend.questions.updateQuestion.mockImplementationOnce(fail);
+      backend.chapters.getChapter.mockImplementationOnce(fail);
+      act(() => edit().updateQuestion('q1', { answer: 'New' }));
+      await act(() => edit().save());
+      expect(edit()).toMatchObject({
+        isChapterDeleted: false,
+        saveFailed: true,
+        canSave: true,
+      });
+    });
+
+    it('keeps the editor open while it is not known', async () => {
+      const { edit, result, backend } = renderEditor();
+      act(() => result.current.openExisting(existingChapter));
+      await waitFor(() => expect(result.current.edit).not.toBeNull());
+      backend.chapters.getChapter.mockImplementationOnce(() => {
+        throw new Error('offline');
+      });
+      act(() => edit().deleteQuestion('q2'));
+      await act(() => edit().save());
+      expect(edit()).toMatchObject({ saveFailed: true, canSave: true });
+      await act(() => edit().save());
+      expect(result.current.edit).toBeNull();
+    });
+
+    it('is reported by the next try if it was not known at first', async () => {
+      const { edit, backend } = await openAndDeleteElsewhere();
+      backend.chapters.getChapter.mockImplementationOnce(() => {
+        throw new Error('offline');
+      });
+      act(() => edit().updateQuestion('q1', { answer: 'Mine' }));
+      await act(() => edit().save());
+      expect(edit()).toMatchObject({ saveFailed: true, canSave: true });
+      await act(() => edit().save());
+      expect(edit()).toMatchObject({
+        saveFailed: false,
+        isChapterDeleted: true,
+      });
+    });
+
+    it('gives the draft back if the user has left before it is found', async () => {
+      const unsaved = renderHook(() => useUnsavedChapter()).result;
+      const { edit, result, backend } = await openAndDeleteElsewhere();
+      const updated = holdUpdate(backend);
+      act(() => edit().updateQuestion('q1', { answer: 'Mine' }));
+      act(() => void edit().addQuestion());
+      await settle();
+      act(() => edit().close());
+      await act(async () => updated.resolve());
+      await settle();
+      expect(unsaved.current).toMatchObject({ chapterId: 'c1', title: 'One' });
+
+      act(() => result.current.openUnsaved('c1'));
+      expect(edit()).toMatchObject({ isChapterDeleted: true });
+      expect(edit().draft.questions[0].answer).toBe('Mine');
+      // The user gives it up.
+      act(() => edit().close());
+      expect(unsaved.current).toBeNull();
+    });
+  });
+
   describe('Questions added in two tabs (#580)', () => {
     it('come after those of the other tab, in their own sequence', async () => {
       const { edit, result, backend } = renderEditor();
@@ -1509,7 +1696,11 @@ describe('useChapterEditor', () => {
 
       await act(async () => updated.resolve());
       await waitFor(() => expect(edit().isSaving).toBe(false));
-      expect(edit()).toMatchObject({ isSlow: false, isDirty: true });
+      expect(edit()).toMatchObject({
+        isSlow: false,
+        isDirty: true,
+        isChangedSinceSave: true,
+      });
 
       await act(() => edit().save());
       expect(result.current.edit).toBeNull();

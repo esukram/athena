@@ -173,10 +173,16 @@
     "keepQuestion": "Frage behalten",
     "changedButDeleted": "Sie haben diese Frage gelöscht, aber sie wurde in einem anderen Tab oder auf einem anderen Gerät geändert:",
     "deletedElsewhereQuestion": "Frage {{number}} wurde in einem anderen Tab oder auf einem anderen Gerät gelöscht. Wählen Sie vor dem Speichern, ob sie bleiben soll.",
-    "changedButDeletedQuestion": "Sie haben Frage {{number}} gelöscht, aber sie wurde in einem anderen Tab oder auf einem anderen Gerät geändert. Wählen Sie vor dem Speichern, ob sie bleiben soll."
+    "changedButDeletedQuestion": "Sie haben Frage {{number}} gelöscht, aber sie wurde in einem anderen Tab oder auf einem anderen Gerät geändert. Wählen Sie vor dem Speichern, ob sie bleiben soll.",
+    "questionNeeded": "Geben Sie vor dem Speichern mindestens eine Frage ein.",
+    "chapterDeletedElsewhere": "Dieses Kapitel wurde in einem anderen Tab oder auf einem anderen Gerät gelöscht.",
+    "keepChapter": "Kapitel behalten",
+    "discardChapter": "Kapitel verwerfen",
+    "chapterDeletedElsewhereBlocked": "Dieses Kapitel wurde in einem anderen Tab oder auf einem anderen Gerät gelöscht. Wählen Sie vor dem Speichern, ob es bleiben soll.",
+    "changedSinceSave": "Ihre letzten Änderungen sind noch nicht gespeichert, weil Sie sie während des Speicherns gemacht haben. Speichern Sie noch einmal."
   },
   "unsavedChapter": {
-    "message": "Das neue Kapitel „{{title}}“ wurde nicht gespeichert.",
+    "message": "Das Kapitel „{{title}}“ wurde nicht gespeichert.",
     "open": "Entwurf öffnen",
     "discard": "Verwerfen",
     "confirmDiscard": "Den Entwurf dieses Kapitels verwerfen?"

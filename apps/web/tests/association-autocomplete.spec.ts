@@ -33,7 +33,9 @@ test.describe('Association Autocomplete', () => {
         .split('/')
         .pop()!;
       if (procedure === 'chapters.updateChapter') {
-        saved.push(route.request().postDataJSON().association);
+        const chapter = route.request().postDataJSON();
+        saved.push(chapter.association);
+        return route.fulfill({ json: { result: { data: chapter } } });
       }
       await route.fulfill({
         json: { result: { data: responses[procedure] ?? null } },

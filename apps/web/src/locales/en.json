@@ -173,10 +173,16 @@
     "keepQuestion": "Keep the question",
     "changedButDeleted": "You deleted this question, but it was changed in another tab or on another device:",
     "deletedElsewhereQuestion": "Question {{number}} was deleted in another tab or on another device. Choose whether to keep it before you save.",
-    "changedButDeletedQuestion": "You deleted question {{number}}, but it was changed in another tab or on another device. Choose whether to keep it before you save."
+    "changedButDeletedQuestion": "You deleted question {{number}}, but it was changed in another tab or on another device. Choose whether to keep it before you save.",
+    "questionNeeded": "Enter at least one question before you save.",
+    "chapterDeletedElsewhere": "This chapter was deleted in another tab or on another device.",
+    "keepChapter": "Keep the chapter",
+    "discardChapter": "Discard the chapter",
+    "chapterDeletedElsewhereBlocked": "This chapter was deleted in another tab or on another device. Choose whether to keep it before you save.",
+    "changedSinceSave": "Your last changes are not saved yet, because you made them during the save. Save again."
   },
   "unsavedChapter": {
-    "message": "The new chapter \"{{title}}\" has not been saved.",
+    "message": "The chapter \"{{title}}\" has not been saved.",
     "open": "Open draft",
     "discard": "Discard",
     "confirmDiscard": "Discard the draft of this chapter?"
