@@ -1,15 +1,32 @@
 import { ChevronDown, ChevronUp, Plus, Trash2 } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import ReactMarkdown from 'react-markdown';
+import { type BlockerFunction, matchPath } from 'react-router-dom';
 
 import { useCallback, useEffect, useId, useRef, useState } from 'react';
 
 import type { ChapterEdit } from '../hooks/useChapterEditor';
+import { useConfirmLeave } from '../hooks/useConfirmLeave';
 
 interface EditChapterModalProps {
   edit: ChapterEdit;
   existingAssociations?: string[];
 }
+
+/**
+ * The editor stays open when only the step in Explorer changes, or the Chapter
+ * in Learn, where auto-advance does that while the user is typing.
+ */
+const isLeavingEditor: BlockerFunction = ({
+  currentLocation,
+  nextLocation,
+}) => {
+  if (currentLocation.pathname === nextLocation.pathname) return false;
+  const [from, to] = [currentLocation, nextLocation].map(
+    ({ pathname }) => matchPath('/learn/:id/:chapterId?', pathname)?.params.id,
+  );
+  return !from || from !== to;
+};
 
 export const EditChapterModal = ({
   edit,
@@ -23,6 +40,17 @@ export const EditChapterModal = ({
   const questions = draft.questions;
   const onAssociationChange = edit.setTag;
   const { close } = edit;
+
+  useConfirmLeave(
+    // Undoing an edit during its save looks clean, but the save still runs.
+    isDirty || isSaving,
+    // A running save goes on without the editor, but nobody sees it fail.
+    isSaving
+      ? t('editChapterModal.confirmLeaveWhileSaving')
+      : t('editChapterModal.confirmDiscardChanges'),
+    // Some pages stay mounted for another Chapter, and the editor with them.
+    { isLeaving: isLeavingEditor, onLeave: close },
+  );
 
   // Accordion: at most one Question expanded, the first one on open.
   const [expandedKey, setExpandedKey] = useState<string | null>(

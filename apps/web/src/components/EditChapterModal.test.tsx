@@ -1,6 +1,10 @@
+import { RouterProvider, createMemoryRouter } from 'react-router-dom';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
+import type { ReactElement } from 'react';
+
 import {
+  type RenderOptions,
   act,
   fireEvent,
   render,
@@ -35,7 +39,22 @@ const fakeEdit = (overrides: Partial<ChapterEdit>): ChapterEdit => ({
   ...overrides,
 });
 
+/** Renders at `/editor`, with `/` as the page before it. */
+const renderInRouter = (element: ReactElement, options?: RenderOptions) => {
+  const router = createMemoryRouter(
+    [
+      { path: '/', element: null },
+      { path: '/editor', element },
+    ],
+    { initialEntries: ['/', '/editor'] },
+  );
+  render(<RouterProvider router={router} />, options);
+  return router;
+};
+
 describe('EditChapterModal', () => {
+  afterEach(() => vi.unstubAllGlobals());
+
   it('keeps the question row and focus when auto-save assigns its id', async () => {
     const created = deferred<Question>();
     const onAutoSaved = vi.fn();
@@ -63,7 +82,7 @@ describe('EditChapterModal', () => {
         </>
       );
     }
-    render(<Editor />, { wrapper: Wrapper });
+    renderInRouter(<Editor />, { wrapper: Wrapper });
     fireEvent.click(screen.getByText('Open'));
     fireEvent.click(screen.getByText('editChapterModal.addQuestion'));
     await waitFor(() => expect(createQuestion).toHaveBeenCalledTimes(1));
@@ -95,7 +114,7 @@ describe('EditChapterModal', () => {
         questions: [{ key: 'a', question: 'First', answer: '', order: 0 }],
       },
     });
-    render(<EditChapterModal edit={edit} />);
+    renderInRouter(<EditChapterModal edit={edit} />);
 
     for (const name of [
       'editChapterModal.association',
@@ -124,7 +143,7 @@ describe('EditChapterModal', () => {
         ],
       },
     });
-    render(<EditChapterModal edit={edit} />);
+    renderInRouter(<EditChapterModal edit={edit} />);
 
     const expand = screen.getByRole('button', { name: /Second/ });
     expect(expand.nextElementSibling).toHaveAccessibleName(
@@ -181,7 +200,7 @@ describe('EditChapterModal', () => {
           </>
         );
       }
-      render(<Editor />, { wrapper: Wrapper });
+      renderInRouter(<Editor />, { wrapper: Wrapper });
       fireEvent.click(screen.getByText('Open'));
 
       const expand = await screen.findByRole('button', {
@@ -199,6 +218,27 @@ describe('EditChapterModal', () => {
     },
   );
 
+  it('asks with its own text when the page is left during a save', async () => {
+    const confirm = vi.fn(() => false);
+    vi.stubGlobal('confirm', confirm);
+    // Not dirty: the edit was undone while its save runs.
+    const edit = fakeEdit({ isDirty: false, isSaving: true });
+    const router = renderInRouter(<EditChapterModal edit={edit} />);
+
+    await act(() => router.navigate(-1));
+    expect(confirm).toHaveBeenCalledExactlyOnceWith(
+      'editChapterModal.confirmLeaveWhileSaving',
+    );
+    expect(router.state.location.pathname).toBe('/editor');
+    expect(edit.close).not.toHaveBeenCalled();
+
+    confirm.mockReturnValue(true);
+    await act(() => router.navigate(-1));
+    await waitFor(() => expect(router.state.location.pathname).toBe('/'));
+    // Learn stays mounted for another Lecture, so the editor has to close.
+    expect(edit.close).toHaveBeenCalledOnce();
+  });
+
   describe.each([
     {
       way: 'the Cancel button',
@@ -209,13 +249,11 @@ describe('EditChapterModal', () => {
       cancel: () => fireEvent.keyDown(document, { key: 'Escape' }),
     },
   ])('closing with $way', ({ cancel }) => {
-    afterEach(() => vi.unstubAllGlobals());
-
     it('asks before it discards unsaved changes', () => {
       const confirm = vi.fn(() => false);
       vi.stubGlobal('confirm', confirm);
       const edit = fakeEdit({ isDirty: true });
-      render(<EditChapterModal edit={edit} />);
+      renderInRouter(<EditChapterModal edit={edit} />);
 
       cancel();
       expect(confirm).toHaveBeenCalledExactlyOnceWith(
@@ -232,7 +270,7 @@ describe('EditChapterModal', () => {
       const confirm = vi.fn();
       vi.stubGlobal('confirm', confirm);
       const edit = fakeEdit({ isDirty: false });
-      render(<EditChapterModal edit={edit} />);
+      renderInRouter(<EditChapterModal edit={edit} />);
 
       cancel();
       expect(confirm).not.toHaveBeenCalled();
@@ -263,7 +301,7 @@ describe('EditChapterModal', () => {
           </>
         );
       }
-      render(<Editor />, { wrapper: Wrapper });
+      renderInRouter(<Editor />, { wrapper: Wrapper });
       fireEvent.click(screen.getByText('Open'));
       fireEvent.change(screen.getByDisplayValue('First'), {
         target: { value: 'Changed' },

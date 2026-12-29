@@ -148,6 +148,7 @@
     "deleteQuestion": "Delete question",
     "answerPlaceholder": "Write your answer in Markdown...",
     "confirmDiscardChanges": "You have unsaved changes. Discard them?",
+    "confirmLeaveWhileSaving": "Your changes are still being saved. If you leave now, you will not see if this fails. Leave anyway?",
     "autoSaved": "Changes saved",
     "questionWithoutText": "Question {{number}} has no text. Enter its text before you save.",
     "saveFailed": "Saving failed. Please try again."
