@@ -420,7 +420,7 @@ describe('useChapterEditor', () => {
       expect(edit().draft.tag).toBe('Tag');
     });
 
-    it('opens with one blank Question when loading fails', async () => {
+    it('opens no draft when loading the Questions fails, and can try again', async () => {
       const backend = createBackend();
       backend.questions.getQuestions.mockImplementationOnce(() => {
         throw new Error('offline');
@@ -428,8 +428,13 @@ describe('useChapterEditor', () => {
       const { result, questionTexts } = renderEditor(backend);
       act(() => result.current.openExisting(existingChapter));
 
+      await waitFor(() => expect(result.current.hasLoadFailed).toBe(true));
+      expect(result.current.edit).toBeNull();
+
+      act(() => result.current.openExisting(existingChapter));
+      expect(result.current.hasLoadFailed).toBe(false);
       await waitFor(() => expect(result.current.edit).not.toBeNull());
-      expect(questionTexts()).toEqual(['']);
+      expect(questionTexts()).toEqual(['One', 'Two']);
     });
 
     it('writes nothing when a Question is added without changes', async () => {
