@@ -382,7 +382,6 @@ test.describe('Association Autocomplete', () => {
     // No suggestion matches, so the first Escape is for the editor.
     await associationInput.fill('Astronomy');
     await expect(suggestion).toBeHidden();
-    await heading.click();
     await page.keyboard.press('Escape');
     await expect
       .poll(() => dialogs)
@@ -419,11 +418,6 @@ test.describe('Association Autocomplete', () => {
     await expect(chemistry).toBeFocused();
     await page.keyboard.press('Tab');
     await expect(chemistry).toBeHidden();
-
-    await associationInput.click();
-    await page.keyboard.press('Tab');
-    await page.keyboard.press('Enter');
-    await expect(associationInput).toHaveValue('Biology');
   });
 
   for (const key of ['Control+Enter', 'Meta+Enter']) {
@@ -452,6 +446,13 @@ test.describe('Association Autocomplete', () => {
 
     await associationInput.click();
     await page.getByRole('button', { name: 'Science', exact: true }).click();
+    await expect(associationInput).toHaveValue('Science');
+    await expect(associationInput).toBeFocused();
+    await expect(longer).toBeHidden();
+
+    await associationInput.fill('Sci');
+    await associationInput.press('Tab');
+    await page.keyboard.press('Enter');
     await expect(associationInput).toHaveValue('Science');
     await expect(associationInput).toBeFocused();
     await expect(longer).toBeHidden();
