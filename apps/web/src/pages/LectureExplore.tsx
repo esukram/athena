@@ -75,11 +75,14 @@ const Explorer = () => {
     return first ? cardTitle(first) : t('common.untitled');
   };
   // `goTo` and the arrow keys render within the event, so an arrow key right after
-  // it starts from the new Chapter.
+  // it starts from the new Chapter. What is already open gets no new history entry.
   const goTo = (target: string, targetStep: ExplorerStep = 'discover') =>
     navigate(
       `/explore/${lectureId}/${target}${targetStep === 'discover' ? '' : `?step=${targetStep}`}`,
-      { flushSync: true },
+      {
+        flushSync: true,
+        replace: target === chapter?.id && targetStep === step,
+      },
     );
 
   useEffect(() => {

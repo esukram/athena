@@ -254,6 +254,32 @@ test('leads through a chapter: discover, read, recall', async ({ page }) => {
   await expect(page).toHaveURL(new RegExp(`#/explore/${lectureId}/c1$`));
 });
 
+test('opening what is already open adds no history entry', async ({ page }) => {
+  await mockApi(page, 'ready');
+  const historyLength = () => page.evaluate(() => window.history.length);
+  // The first chapter is open without its id in the URL.
+  await page.goto(`/#/explore/${lectureId}`);
+  const heading = page.getByRole('heading', { level: 1, name: 'Thrombose' });
+  await expect(heading).toBeVisible();
+  const lengthAtStart = await historyLength();
+
+  await page.getByRole('button', { name: 'Learning path' }).click();
+  const path = page.getByRole('dialog', { name: 'Learning path' });
+  await path.getByRole('button', { name: /Thrombose/ }).click();
+  await expect(path).toBeHidden();
+  await expect(page).toHaveURL(new RegExp(`#/explore/${lectureId}/c1$`));
+  expect(await historyLength()).toBe(lengthAtStart);
+
+  await page
+    .getByRole('button', { name: 'Exam knowledge', exact: true })
+    .dblclick();
+  await expect(page).toHaveURL(/c1\?step=read$/);
+  expect(await historyLength()).toBe(lengthAtStart + 1);
+  await page.goBack();
+  await expect(page).toHaveURL(new RegExp(`#/explore/${lectureId}/c1$`));
+  await expect(heading).toBeVisible();
+});
+
 test('a mark that waits for the network says so, then leads on', async ({
   page,
   context,
