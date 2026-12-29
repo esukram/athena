@@ -23,6 +23,7 @@
     "toDark": "Zum dunklen Modus wechseln"
   },
   "language": {
+    "select": "Sprache auswählen",
     "german": "Deutsch",
     "english": "English"
   },
@@ -63,6 +64,7 @@
     "saveChanges": "Änderungen speichern",
     "saving": "Wird gespeichert...",
     "savedSuccessfully": "Fach erfolgreich aktualisiert!",
+    "saveFailed": "Speichern fehlgeschlagen. Bitte erneut versuchen.",
     "chapters": "Kapitel",
     "newChapterQuestion": "Neue Kapitelfrage",
     "loadingChapters": "Kapitel werden geladen...",
@@ -74,6 +76,7 @@
     "moveToLecture": "In dieses Fach verschieben",
     "moving": "Wird verschoben...",
     "noOtherLectures": "Keine anderen Fächer verfügbar",
+    "chapterPosition": "Position des Kapitels",
     "moveUp": "Nach oben",
     "moveDown": "Nach unten",
     "reorderFirst": "Erste",

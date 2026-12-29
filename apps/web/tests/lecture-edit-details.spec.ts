@@ -63,6 +63,44 @@ test.describe('Lecture Edit Details', () => {
     await expect(page.getByText('Lecture updated successfully!')).toBeVisible();
   });
 
+  test('in German, the page language, the labels and a failed save are German', async ({
+    page,
+  }) => {
+    await page.route('**/api/trpc/lectures.updateLecture*', (route) =>
+      route.fulfill({
+        status: 500,
+        json: {
+          error: {
+            message: 'Server message',
+            code: -32603,
+            data: { code: 'INTERNAL_SERVER_ERROR', httpStatus: 500 },
+          },
+        },
+      }),
+    );
+
+    await page.goto(`/#/edit/${lectureId}`);
+    await expect(page.locator('html')).toHaveAttribute('lang', 'en');
+
+    await page.getByRole('button', { name: 'Select language' }).click();
+    await page.getByRole('option', { name: 'Deutsch' }).click();
+
+    await expect(page.locator('html')).toHaveAttribute('lang', 'de');
+    await expect(
+      page.getByRole('button', { name: 'Sprache auswählen' }),
+    ).toBeVisible();
+    await expect(
+      page.getByRole('combobox', { name: 'Position des Kapitels' }),
+    ).toBeVisible();
+
+    await page.getByRole('button', { name: 'Original Title' }).click();
+    await page.getByRole('button', { name: 'Änderungen speichern' }).click();
+    await expect(
+      page.getByText('Speichern fehlgeschlagen. Bitte erneut versuchen.'),
+    ).toBeVisible();
+    await expect(page.getByText('Server message')).toBeHidden();
+  });
+
   test('add a new chapter', async ({ page }) => {
     // Mock createChapter
     await page.route('**/api/trpc/chapters.createChapter*', async (route) => {

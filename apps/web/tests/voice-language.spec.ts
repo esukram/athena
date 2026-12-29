@@ -124,7 +124,8 @@ test.describe('Voice language', () => {
 
       await page.goto(`/#/learn/${lectureId}`);
 
-      const picker = page.getByRole('button', { name: 'Select language' });
+      await expect(page.locator('html')).toHaveAttribute('lang', 'de');
+      const picker = page.getByRole('button', { name: 'Sprache auswählen' });
       await picker.click();
       await expect(
         page.getByRole('option', { name: 'Deutsch' }),
