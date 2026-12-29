@@ -1,15 +1,22 @@
-import { useBlocker } from 'react-router-dom';
+import { type BlockerFunction, useBlocker } from 'react-router-dom';
 
 import { useEffect, useRef } from 'react';
 
 /**
  * Asks before unsaved changes are lost, whichever way the page is left: a link,
  * the search, the browser's Back button, a reload or a closed tab. Call the
- * returned function to leave without the question, after saving.
+ * returned function to leave without the question, after saving. `isLeaving`
+ * tells which navigations lose the changes; without it, all of them do.
  */
-export function useConfirmLeave(isDirty: boolean, question: string) {
+export function useConfirmLeave(
+  isDirty: boolean,
+  question: string,
+  isLeaving: BlockerFunction = () => true,
+) {
   const isDoneRef = useRef(false);
-  const blocker = useBlocker(() => isDirty && !isDoneRef.current);
+  const blocker = useBlocker(
+    (navigation) => isDirty && !isDoneRef.current && isLeaving(navigation),
+  );
 
   useEffect(() => {
     if (blocker.state !== 'blocked') return;

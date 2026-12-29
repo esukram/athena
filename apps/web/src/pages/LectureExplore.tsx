@@ -1,6 +1,11 @@
 import { ArrowRight, ListTree, Sparkles } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
-import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
+import {
+  useLocation,
+  useNavigate,
+  useParams,
+  useSearchParams,
+} from 'react-router-dom';
 
 import { useEffect, useState } from 'react';
 
@@ -37,6 +42,7 @@ const Explorer = () => {
   const lectureId = id!;
   const { t } = useTranslation();
   const navigate = useNavigate();
+  const { pathname } = useLocation();
   const [searchParams] = useSearchParams();
   const step = parseStep(searchParams.get('step'));
   const [isPathOpen, setIsPathOpen] = useState(false);
@@ -183,7 +189,12 @@ const Explorer = () => {
                 </span>
               </Button>
             )}
-            <ChapterMenu chapter={chapter} lectureId={lectureId} />
+            {/* A new path closes the open editor, a new step does not. */}
+            <ChapterMenu
+              key={pathname}
+              chapter={chapter}
+              lectureId={lectureId}
+            />
             <Button
               variant="ghost"
               onClick={() => setIsPathOpen(true)}

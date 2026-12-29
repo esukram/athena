@@ -176,7 +176,7 @@ test.describe('Chapter editor', () => {
     expect(createQuestionCallCount).toBe(2);
   });
 
-  async function openExistingChapter(page: Page) {
+  async function mockApi(page: Page, chapterIds: string[]) {
     const questions = ['First', 'Second'].map((question, order) => ({
       id: `q${order}`,
       chapterId: 'c1',
@@ -187,13 +187,21 @@ test.describe('Chapter editor', () => {
     }));
     const responses: Record<string, unknown> = {
       'lectures.getLecture': { id: lectureId, title: 'Test', description: '' },
-      'lectures.getLectures': [],
-      'chapters.getChapters': [
-        { id: 'c1', lectureId, order: 0, association: '' },
+      'lectures.getLectures': [
+        { id: lectureId, title: 'Test', description: '' },
       ],
+      'chapters.getChapters': chapterIds.map((id, order) => ({
+        id,
+        lectureId,
+        order,
+        association: '',
+      })),
       'chapters.getDistinctAssociations': [],
       'questions.getFirstQuestionsByLecture': { c1: questions[0] },
       'questions.getQuestions': questions,
+      'explorer.getStatus': { status: 'ready' },
+      'explorer.getLessonTitles': {},
+      'explorer.getReviewList': [],
     };
     await page.route('**/api/trpc/*', async (route) => {
       const procedure = new URL(route.request().url()).pathname
@@ -203,9 +211,83 @@ test.describe('Chapter editor', () => {
         json: { result: { data: responses[procedure] ?? null } },
       });
     });
+  }
 
-    await page.goto(`/#/edit/${lectureId}`);
+  async function openExistingChapter(page: Page) {
+    await mockApi(page, ['c1']);
+    // From the overview, so that Back stays inside the app.
+    await page.goto('/');
+    await page.getByRole('button', { name: 'Edit lecture' }).click();
     await page.getByRole('button', { name: 'Edit Chapter' }).click();
+  }
+
+  test('Back and a reload ask before unsaved changes are lost', async ({
+    page,
+  }) => {
+    const dialogs: string[] = [];
+    let isLeaving = false;
+    page.on('dialog', (dialog) => {
+      dialogs.push(dialog.type());
+      return isLeaving ? dialog.accept() : dialog.dismiss();
+    });
+    await openExistingChapter(page);
+    const heading = page.getByRole('heading', { name: 'Edit Chapter' });
+    const answer = page.getByPlaceholder('Write your answer in Markdown...');
+
+    // Without changes, nobody is asked.
+    await expect(heading).toBeVisible();
+    await page.goBack();
+    await expect(page).toHaveURL('/');
+    expect(dialogs).toEqual([]);
+
+    await page.getByRole('button', { name: 'Edit lecture' }).click();
+    await page.getByRole('button', { name: 'Edit Chapter' }).click();
+    await answer.fill('Not saved');
+
+    await page.goBack();
+    await expect.poll(() => dialogs).toEqual(['confirm']);
+    await expect(page).toHaveURL(new RegExp(`/edit/${lectureId}$`));
+    await expect(answer).toHaveValue('Not saved');
+
+    // A dismissed reload never finishes, so do not wait for it.
+    await page.evaluate(() => setTimeout(() => location.reload()));
+    await expect.poll(() => dialogs).toEqual(['confirm', 'beforeunload']);
+    await expect(answer).toHaveValue('Not saved');
+
+    isLeaving = true;
+    await page.goBack();
+    await expect(heading).toHaveCount(0);
+    await expect(page).toHaveURL('/');
+  });
+
+  for (const { mode, isKept } of [
+    { mode: 'learn', isKept: true },
+    { mode: 'explore', isKept: false },
+  ]) {
+    test(`${mode}: a chapter change ${isKept ? 'keeps' : 'asks before it closes'} the open editor`, async ({
+      page,
+    }) => {
+      let questions = 0;
+      page.on('dialog', (dialog) => {
+        questions++;
+        return dialog.accept();
+      });
+      await mockApi(page, ['c1', 'c2']);
+      await page.goto(`/#/${mode}/${lectureId}/c1`);
+      const edit = page.getByRole('button', { name: 'Edit Chapter' });
+      await expect(edit).toBeVisible();
+      await page.keyboard.press('ArrowRight');
+      await expect(page).toHaveURL(/c2$/);
+      await edit.click();
+      const answer = page.getByPlaceholder('Write your answer in Markdown...');
+      await answer.fill('Not saved');
+
+      await page.goBack();
+      await expect(page).toHaveURL(/c1$/);
+      if (isKept) await expect(answer).toHaveValue('Not saved');
+      else await expect(answer).toHaveCount(0);
+      expect(questions).toBe(isKept ? 0 : 1);
+    });
   }
 
   test('Tab reaches the answer preview toggle in both modes', async ({
