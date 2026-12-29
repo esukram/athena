@@ -218,13 +218,28 @@ test.describe('Lecture Train - card focus', () => {
     await page.keyboard.press('Space');
     await expect(annotate).toBeFocused();
 
-    // "Shuffle" opens another page, which does not keep the focus.
+    // "Shuffle" opens another page, with a button of its own.
     const shuffle = page.getByRole('button', { name: 'Shuffle' });
+    await shuffle.focus();
     for (const pressed of ['true', 'false', 'true']) {
-      await shuffle.focus();
       await page.keyboard.press('Space');
       await expect(shuffle).toHaveAttribute('aria-pressed', pressed);
+      await expect(shuffle).toBeFocused();
     }
+
+    // Held down, Enter counts once.
+    for (let i = 0; i < 4; i++) {
+      await page.keyboard.down('Enter');
+      await expect(shuffle).toHaveAttribute('aria-pressed', 'false');
+      await expect(shuffle).toBeFocused();
+    }
+    await page.keyboard.up('Enter');
+
+    // Only the switch itself moves the focus there, not a reload of its page.
+    await page.reload();
+    await expect(shuffle).toBeVisible();
+    await page.keyboard.press('Space');
+    await expect(page.getByText('A1')).toBeVisible();
   });
 
   test('Space flips the card after a click on Stop', async ({ page }) => {
@@ -241,17 +256,88 @@ test.describe('Lecture Train - card focus', () => {
   test('reading aloud can be started and stopped with the keyboard', async ({
     page,
   }) => {
+    let synthesize = () => {};
+    const synthesized = new Promise<void>((resolve) => (synthesize = resolve));
+    await page.route('**/api/trpc/speech.synthesize*', async (route) => {
+      await synthesized;
+      await route.fallback();
+    });
     const play = page.getByRole('button', { name: 'Read question aloud' });
+    const loading = page.getByRole('button', { name: 'Preparing audio' });
+    const stop = page.getByRole('button', { name: 'Stop' });
     await play.focus();
     await page.keyboard.press('Space');
-    // The button is disabled while the audio loads and loses the focus (#507).
-    const stop = page.getByRole('button', { name: 'Stop' });
-    await stop.focus();
+    await expect(loading).toBeFocused();
+    await page.keyboard.press('Space');
+    // Held down until after the start, Enter must not stop the audio again.
+    await page.keyboard.down('Enter');
+    synthesize();
+    await expect(stop).toBeFocused();
+    await page.keyboard.down('Enter');
+    await page.keyboard.up('Enter');
+    await expect(stop).toBeVisible();
+    expect(synthesizeRequests).toBe(1);
     await page.keyboard.press('Space');
     await expect(play).toBeFocused();
     await page.keyboard.press('Enter');
     await expect(stop).toBeVisible();
     expect(synthesizeRequests).toBe(2);
+  });
+
+  test('Space flips the card after a click in the app header', async ({
+    page,
+  }) => {
+    const header = page.getByRole('banner');
+    const theme = header.getByRole('button', { name: 'Toggle theme' });
+    const language = header.getByRole('button', { name: 'Select language' });
+    const menu = header.getByRole('button', { name: 'Menu' });
+    const english = header.getByRole('option', { name: 'English' });
+    const flipsCard = async () => {
+      await expect(page.getByText('A1')).toBeHidden();
+      await page.keyboard.press('Space');
+      await expect(page.getByText('A1')).toBeVisible();
+      await expect(page.locator('.flipping')).toHaveCount(0);
+      await page.keyboard.press('Space');
+      await expect(page.getByText('A1')).toBeHidden();
+      await expect(page.locator('.flipping')).toHaveCount(0);
+    };
+
+    await theme.click();
+    await flipsCard();
+
+    await language.click();
+    await english.click();
+    await flipsCard();
+
+    for (const button of [language, menu]) {
+      await button.click();
+      await expect(button).toHaveAttribute('aria-expanded', 'true');
+      await button.click();
+      await expect(button).toHaveAttribute('aria-expanded', 'false');
+      await flipsCard();
+      await expect(button).toHaveAttribute('aria-expanded', 'false');
+    }
+
+    // With the keyboard the focus stays.
+    await theme.focus();
+    await page.keyboard.press('Space');
+    await expect(theme).toBeFocused();
+    for (const button of [language, menu]) {
+      await button.focus();
+      for (const expanded of ['true', 'false']) {
+        await page.keyboard.press('Space');
+        await expect(button).toHaveAttribute('aria-expanded', expanded);
+        await expect(button).toBeFocused();
+      }
+    }
+    // The chosen language disappears with the menu.
+    await language.focus();
+    await page.keyboard.press('Space');
+    await page.keyboard.press('Tab');
+    await expect(english).toBeFocused();
+    await page.keyboard.press('Space');
+    await expect(english).toBeHidden();
+    await expect(language).toBeFocused();
   });
 
   test('Space flips the card after a click on the description', async ({

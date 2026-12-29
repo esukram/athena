@@ -2,6 +2,7 @@ import { Moon, Sun } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 
 import { useTheme } from '../theme/themeContext';
+import { blurAfterMouse } from '../utils/blurAfterMouse';
 
 export const ThemeToggle = () => {
   const { t } = useTranslation();
@@ -13,7 +14,10 @@ export const ThemeToggle = () => {
   return (
     <button
       type="button"
-      onClick={toggle}
+      onClick={(event) => {
+        toggle();
+        blurAfterMouse(event);
+      }}
       className="flex items-center justify-center w-10 h-10 rounded-lg hover:bg-accent-soft text-ink-soft transition-colors"
       aria-label={label}
       title={title}

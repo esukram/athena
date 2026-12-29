@@ -1,9 +1,15 @@
 import { Shuffle } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 
+import { useLayoutEffect, useRef } from 'react';
+
+import { ignoreHeldEnter } from '../utils/ignoreHeldEnter';
+
 interface ShuffleToggleProps {
   checked: boolean;
   onChange: (checked: boolean, event: React.MouseEvent) => void;
+  /** Take the focus on appearing, unless something else has it by then. */
+  autoFocus: boolean;
 }
 
 /**
@@ -12,17 +18,32 @@ interface ShuffleToggleProps {
  * design language; the enabled state is conveyed via `aria-pressed`, an accent
  * tint, and a sliding knob. The mode change itself is handled by the parent.
  */
-export const ShuffleToggle = ({ checked, onChange }: ShuffleToggleProps) => {
+export const ShuffleToggle = ({
+  checked,
+  onChange,
+  autoFocus,
+}: ShuffleToggleProps) => {
   const { t } = useTranslation();
   const label = t('lectureTrain.shuffle');
+  const buttonRef = useRef<HTMLButtonElement>(null);
+
+  // Not the attribute of the same name: that would also take the focus from the
+  // header, where the learner can be typing while the cards load.
+  useLayoutEffect(() => {
+    if (autoFocus && document.activeElement === document.body) {
+      buttonRef.current?.focus();
+    }
+  }, [autoFocus]);
 
   return (
     <button
+      ref={buttonRef}
       type="button"
       aria-pressed={checked}
       title={label}
       aria-label={label}
       onClick={(event) => onChange(!checked, event)}
+      onKeyDown={ignoreHeldEnter}
       className={
         'inline-flex items-center gap-2 rounded-full border px-3 py-1.5 text-sm font-semibold whitespace-nowrap transition-all ' +
         (checked
