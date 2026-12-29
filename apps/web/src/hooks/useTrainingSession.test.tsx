@@ -427,6 +427,24 @@ describe('useTrainingSession', () => {
       expect(new Set(statuses)).toEqual(new Set(['loading', 'ready']));
     });
 
+    it('does not skip a Chapter because of outdated question counts', async () => {
+      const backend = createEmptyFirstBackend();
+      const client = createTrpcTestWrapper(backend);
+      const first = renderSession('/train/l3', { backend, client });
+      await waitForQuestion(first.result, 'q8a');
+      first.unmount();
+
+      // Meanwhile c7 got a Question, for example on another device.
+      const counts = deferred<Record<string, number>>();
+      backend.questions.getQuestionCountsPerChapter = () => counts.promise;
+      const { result } = renderSession('/train/l3', { backend, client });
+      // Everything else is up to date before the counts are.
+      await act(() => new Promise((resolve) => setTimeout(resolve, 20)));
+      counts.resolve({ c7: 1, c8: 1 });
+
+      await waitFor(() => expect(result.current.path).toBe('/train/l3/c7'));
+    });
+
     it.each([
       [
         'the question counts cannot be loaded',
@@ -1466,25 +1484,29 @@ describe('useTrainingSession', () => {
     });
 
     it('goes from an unknown Chapter to where the empty Review leads', async () => {
+      const backend = createBackend(['q6a']);
+      const counts = deferred<Record<string, number>>();
+      backend.questions.getQuestionCountsPerChapter = () => counts.promise;
       const { result, queryClient } = renderSession(
         '/train-random/l3/nope?seed=0',
-        { mode: 'randomized' },
-      );
-      const countsKey = getQueryKey(
-        trpc.questions.getQuestionCountsPerChapter,
-        { lectureId: 'l3' },
-        'query',
+        {
+          backend,
+          mode: 'randomized',
+        },
       );
       await waitFor(() =>
         expect(result.current.session.status).toBe('not-found'),
       );
-      await waitFor(() =>
-        expect(queryClient.getQueryData(countsKey)).toBeDefined(),
-      );
-
+      // Also if the counts arrive only after the click, and not to the Review.
       act(() => result.current.session.goToCanonical());
+      expect(result.current.session.status).toBe('loading');
+      counts.resolve({ c6: 1, c7: 0, c8: 1 });
+      await waitForQuestion(result, 'q8a');
       expect(result.current.path).toBe('/train-random/l3/c8');
+      expect(result.current.session.canGoBack).toBe(false);
 
+      backend.questions.getAnnotatedQuestionsByLecture.mockReturnValue([]);
+      await act(() => queryClient.invalidateQueries());
       act(() => result.current.session.startReview());
       await waitFor(() => expect(result.current.session.status).toBe('empty'));
       act(() => result.current.session.next());
