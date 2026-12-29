@@ -294,27 +294,14 @@ export const EditChapterModal = ({
     close();
   }, [isBlocked, isAutoSaveBlocking, hasToConfirm, leaveQuestion, close]);
 
-  const handleAnswerKeyDown = (
-    e: React.KeyboardEvent<HTMLTextAreaElement>,
-    key: string,
-    currentAnswer: string,
-  ) => {
+  const handleAnswerKeyDown = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
     if (isImeKey(e.nativeEvent)) return;
 
     if (e.key === 'Enter' && !e.shiftKey && !e.ctrlKey && !e.metaKey) {
       e.preventDefault();
-      const textarea = e.currentTarget;
-      const start = textarea.selectionStart;
-      const end = textarea.selectionEnd;
-      const value = currentAnswer || '';
-      const newValue =
-        value.substring(0, start) + '\n\n' + value.substring(end);
-
-      edit.updateQuestion(key, { answer: newValue });
-
-      setTimeout(() => {
-        textarea.selectionStart = textarea.selectionEnd = start + 2;
-      }, 0);
+      // Deprecated, but the only way to keep the undo history of the browser.
+      // It fires an input event, so `onChange` updates the draft.
+      document.execCommand('insertText', false, '\n\n');
     }
   };
 
@@ -614,9 +601,7 @@ export const EditChapterModal = ({
                                 answer: e.target.value,
                               })
                             }
-                            onKeyDown={(e) =>
-                              handleAnswerKeyDown(e, eq.key, eq.answer)
-                            }
+                            onKeyDown={handleAnswerKeyDown}
                             rows={8}
                             className="w-full px-4 py-3 rounded-lg bg-surface border border-border focus:ring-2 focus:ring-primary-500 focus:border-primary-500 outline-none font-mono text-sm resize-none"
                             placeholder={t(
