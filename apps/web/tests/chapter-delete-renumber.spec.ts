@@ -78,13 +78,23 @@ test.describe('Chapter Delete Renumber', () => {
     await expect(page.getByText('Second Chapter')).toBeVisible();
     await expect(page.getByText('Third Chapter')).toBeVisible();
 
-    // Delete the middle chapter
+    // Delete the middle chapter. The first attempt fails.
     const deleteButtons = page.getByRole('button', { name: 'Delete chapter' });
     await expect(deleteButtons).toHaveCount(3);
+    await page.route(
+      '**/api/trpc/chapters.deleteChapter*',
+      (route) =>
+        route.fulfill({ status: 500, json: { error: { message: 'failed' } } }),
+      { times: 1 },
+    );
+    await deleteButtons.nth(1).focus();
+    await page.keyboard.press('Enter');
+    await expect(page.getByRole('alert')).toHaveText('Deleting chapter failed');
+    await expect(deleteButtons.nth(1)).toBeFocused();
 
     const [request] = await Promise.all([
       page.waitForRequest('**/api/trpc/chapters.deleteChapter*'),
-      deleteButtons.nth(1).click(),
+      page.keyboard.press('Enter'),
     ]);
 
     // Verify deleteChapter was called for the correct chapter
@@ -92,8 +102,14 @@ test.describe('Chapter Delete Renumber', () => {
     expect(postData?.id).toBe('c2');
 
     // After re-fetch, remaining chapters should still be visible
+    await expect(page.getByText('Second Chapter')).toHaveCount(0);
     await expect(page.getByText('First Chapter')).toBeVisible();
     await expect(page.getByText('Third Chapter')).toBeVisible();
+    await expect(
+      page
+        .locator('[data-chapter-id="c3"]')
+        .getByRole('button', { name: 'Move Chapter' }),
+    ).toBeFocused();
   });
 
   test('sidebar shows sequential numbers with gapped order values', async ({

@@ -188,16 +188,37 @@ test.describe('Move Chapter', () => {
     ).toBeVisible();
   });
 
-  test('a failed move gives a message in the open dialog', async ({ page }) => {
-    await page.route('**/api/trpc/chapters.moveChapter*', (route) =>
-      route.fulfill({ status: 500, json: { error: { message: 'failed' } } }),
+  test('a failed move gives a message in the open dialog, and Enter tries again', async ({
+    page,
+  }) => {
+    let endMove = () => {};
+    const held = new Promise<void>((resolve) => (endMove = resolve));
+    await page.route(
+      '**/api/trpc/chapters.moveChapter*',
+      async (route) => {
+        await held;
+        await route.fulfill({
+          status: 500,
+          json: { error: { message: 'failed' } },
+        });
+      },
+      { times: 1 },
     );
 
     await moveButtons(page).first().click();
     await confirmMove(page);
 
     const dialog = page.getByRole('dialog', { name: 'Move Chapter' });
+    await expect(
+      dialog.getByRole('button', { name: 'Moving...' }),
+    ).toBeDisabled();
+    endMove();
     await expect(dialog.getByRole('alert')).toHaveText('Moving chapter failed');
+    await expect(
+      dialog.getByRole('button', { name: 'Move to this lecture' }),
+    ).toBeFocused();
+    await page.keyboard.press('Enter');
+    await expect(page.getByText('Test Question')).toHaveCount(0);
   });
 
   test('the focus stays near the place of a moved chapter', async ({

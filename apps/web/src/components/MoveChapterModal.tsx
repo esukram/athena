@@ -34,7 +34,7 @@ export const MoveChapterModal = ({
   );
 
   const handleMove = () => {
-    if (selectedLectureId) {
+    if (selectedLectureId && !isMoving) {
       onMove(selectedLectureId);
     }
   };
@@ -104,8 +104,9 @@ export const MoveChapterModal = ({
         </button>
         <button
           onClick={handleMove}
-          disabled={isMoving || !selectedLectureId}
-          className="min-w-28 px-4 py-2 bg-primary-600 hover:bg-primary-700 disabled:opacity-50 disabled:cursor-not-allowed text-on-primary font-medium rounded-lg transition-colors flex items-center justify-center gap-2"
+          // Not `disabled`: that would drop the focus, also after a failed move.
+          aria-disabled={isMoving || !selectedLectureId}
+          className="min-w-28 px-4 py-2 bg-primary-600 hover:bg-primary-700 aria-disabled:opacity-50 aria-disabled:cursor-not-allowed text-on-primary font-medium rounded-lg transition-colors flex items-center justify-center gap-2"
         >
           {isMoving ? (
             t('lectureEdit.moving')
