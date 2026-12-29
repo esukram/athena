@@ -503,13 +503,18 @@ export const EditChapterModal = ({
               {t('editChapterModal.saveSlow')}
             </p>
           )}
-          {isAutoSaveBlocking && (
-            <p className="flex items-center gap-2 text-sm">
-              <Loader2 size={16} className="animate-spin" />
-              {/* On a phone, the text would push a button into a new row. */}
-              <span className="max-sm:sr-only">{t('common.saving')}</span>
-            </p>
-          )}
+          <p
+            aria-live="polite"
+            className="flex items-center gap-2 text-sm empty:absolute"
+          >
+            {isAutoSaveBlocking && (
+              <>
+                <Loader2 size={16} className="animate-spin" />
+                {/* On a phone, the text would push a button into a new row. */}
+                <span className="max-sm:sr-only">{t('common.saving')}</span>
+              </>
+            )}
+          </p>
           <button
             onClick={handleCancel}
             // Not `disabled`: that would drop the focus, also after a failed save.

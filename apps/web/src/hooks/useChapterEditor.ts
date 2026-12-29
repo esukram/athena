@@ -48,7 +48,7 @@ interface EditorView {
    * session knows, and closing the editor would not stop it.
    */
   isAutoSaving: boolean;
-  /** A write runs for so long that it may never end. */
+  /** The writes take so long that they may never end. */
   isSlow: boolean;
   saveFailed: boolean;
 }
@@ -79,6 +79,8 @@ interface Session {
   /** Ends the running write and those waiting for it. */
   abort: AbortController;
   isSlow: boolean;
+  /** Runs from the first write in the queue until the queue is empty. */
+  slowTimer?: ReturnType<typeof setTimeout>;
   /** Closed while a write ran, so nobody has decided to drop the draft. */
   isLeft: boolean;
   /** Set by a later opening that waits for the writes of this one. */
@@ -233,28 +235,31 @@ export function useChapterEditor({
     s.onSlow?.();
   };
 
+  const stopSlowTimer = (s: Session) => {
+    clearTimeout(s.slowTimer);
+    s.slowTimer = undefined;
+    s.isSlow = false;
+  };
+
   const enqueue = <T>(
     s: Session,
     job: (signal: AbortSignal) => Promise<T>,
   ): Promise<T> => {
     const { signal } = s.abort;
+    s.slowTimer ??= setTimeout(() => showSlow(s), SLOW_AFTER_MS);
     const run = s.queue.then(async () => {
       signal.throwIfAborted();
-      const timer = setTimeout(() => showSlow(s), SLOW_AFTER_MS);
       try {
         return await job(signal);
       } catch (error) {
         s.writer.attempt++;
         throw error;
-      } finally {
-        clearTimeout(timer);
-        s.isSlow = false;
       }
     });
-    const ended = run.then(
-      () => {},
-      () => {},
-    );
+    const settle = () => {
+      if (s.queue === ended) stopSlowTimer(s);
+    };
+    const ended: Promise<void> = run.then(settle, settle);
     s.queue = ended;
     writingSessions.set(s.chapterId, s);
     void ended.then(() => {
@@ -537,7 +542,7 @@ export function useChapterEditor({
     if (s.isSlow) {
       s.abort.abort();
       s.abort = new AbortController();
-      s.isSlow = false;
+      stopSlowTimer(s);
     } else if (s.view.isSaving) return;
     const { signal } = s.abort;
     commit(s, { ...s.view, isSaving: true, saveFailed: false });

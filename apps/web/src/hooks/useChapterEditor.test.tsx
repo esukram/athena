@@ -827,6 +827,28 @@ describe('useChapterEditor', () => {
       expect(edit()).toMatchObject({ isDirty: false, isSlow: false });
     });
 
+    it('becomes slow when several writes together take too long', async () => {
+      const { edit, result, backend } = renderEditor();
+      const updated = deferred<undefined>();
+      backend.questions.updateQuestion
+        .mockImplementationOnce(() => updated.promise)
+        .mockImplementationOnce(never);
+      act(() => result.current.openExisting(existingChapter));
+      await waitFor(() => expect(result.current.edit).not.toBeNull());
+      act(() => edit().updateQuestion('q1', { answer: 'New' }));
+      act(() => void edit().addQuestion());
+      await settle();
+      act(() => edit().updateQuestion('q1', { answer: 'Newer' }));
+      act(() => void edit().addQuestion());
+
+      await act(() => vi.advanceTimersByTimeAsync(SLOW_AFTER_MS / 2));
+      await act(async () => updated.resolve(undefined));
+      expect(edit()).toMatchObject({ isAutoSaving: true, isSlow: false });
+      await act(() => vi.advanceTimersByTimeAsync(SLOW_AFTER_MS / 2));
+      expect(backend.questions.updateQuestion).toHaveBeenCalledTimes(2);
+      expect(edit()).toMatchObject({ isAutoSaving: true, isSlow: true });
+    });
+
     it('drops the writes that wait for it, and writes an undone edit again', async () => {
       const { edit, result, backend } = renderEditor();
       backend.questions.updateQuestion.mockImplementationOnce(never);
