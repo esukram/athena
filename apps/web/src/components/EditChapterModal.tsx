@@ -3,10 +3,18 @@ import { useTranslation } from 'react-i18next';
 import ReactMarkdown from 'react-markdown';
 import { type BlockerFunction, matchPath } from 'react-router-dom';
 
-import { useCallback, useEffect, useId, useRef, useState } from 'react';
+import {
+  useCallback,
+  useEffect,
+  useId,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from 'react';
 
 import type { ChapterEdit } from '../hooks/useChapterEditor';
 import { useConfirmLeave } from '../hooks/useConfirmLeave';
+import { isImeKey } from '../utils/isImeKey';
 
 interface EditChapterModalProps {
   edit: ChapterEdit;
@@ -147,7 +155,7 @@ export const EditChapterModal = ({
   }, [closeSuggestions]);
 
   const handleKeyDown = (e: React.KeyboardEvent) => {
-    if (!isListVisible) return;
+    if (!isListVisible || isImeKey(e.nativeEvent)) return;
 
     if (e.key === 'ArrowDown') {
       e.preventDefault();
@@ -205,9 +213,7 @@ export const EditChapterModal = ({
     key: string,
     currentAnswer: string,
   ) => {
-    // The key belongs to an input method editor (IME). Safari sends the Enter
-    // after the end of the composition, and only the key code 229 tells.
-    if (e.nativeEvent.isComposing || e.keyCode === 229) return;
+    if (isImeKey(e.nativeEvent)) return;
 
     if (e.key === 'Enter' && !e.shiftKey && !e.ctrlKey && !e.metaKey) {
       e.preventDefault();
@@ -226,11 +232,12 @@ export const EditChapterModal = ({
     }
   };
 
-  // Global keyboard shortcuts
-  useEffect(() => {
+  // Global keyboard shortcuts. A layout effect, so that no key press reaches an
+  // old handler: Escape must work as soon as the message about a slow save shows.
+  useLayoutEffect(() => {
     const handleGlobalKeyDown = (e: KeyboardEvent) => {
       // Don't trigger if the event was already handled (e.g. by input suggestion selection)
-      if (e.defaultPrevented) return;
+      if (e.defaultPrevented || isImeKey(e)) return;
 
       if (e.key === 'Escape') {
         if (isListVisible) {
