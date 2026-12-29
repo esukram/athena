@@ -2,9 +2,8 @@ import { readFileSync } from 'node:fs';
 
 import { type Locator, expect, test } from '@playwright/test';
 
-// Space activates a focused button. If Next, Previous, the owl or the read-aloud
-// button kept the focus after a click, Space would activate it again instead of
-// flipping the card.
+// Space activates a focused button. If a control of the page kept the focus after
+// a click, Space would activate it again instead of flipping the card.
 test.describe('Lecture Train - card focus', () => {
   let synthesizeRequests: number;
 
@@ -179,5 +178,95 @@ test.describe('Lecture Train - card focus', () => {
     await page.keyboard.press('Enter');
     await expect(stop).toBeVisible();
     expect(synthesizeRequests).toBe(2);
+  });
+
+  test('Space flips the card after a click on the description', async ({
+    page,
+  }) => {
+    const header = page.getByRole('button', { name: 'Focus' });
+    await header.click();
+    await expect(header).toContainText('Show Less');
+    await page.keyboard.press('Space');
+    await expect(page.getByText('A1')).toBeVisible();
+    await expect(header).toContainText('Show Less');
+
+    // With the keyboard the focus stays, so that it can be toggled again.
+    await header.focus();
+    await page.keyboard.press('Space');
+    await expect(header).toContainText('Read More');
+    await page.keyboard.press('Enter');
+    await expect(header).toContainText('Show Less');
+    await expect(header).toBeFocused();
+  });
+
+  test('Space flips the card after the filter is closed with a click', async ({
+    page,
+  }) => {
+    // The app header has a search of its own.
+    const main = page.getByRole('main');
+    const open = main.getByRole('button', { name: 'Open search' });
+    const close = main.getByRole('button', { name: 'Close search' });
+    const field = main.getByPlaceholder('Search chapters');
+    await open.click();
+    await expect(field).toBeFocused();
+    await close.click();
+    await page.keyboard.press('Space');
+    await expect(page.getByText('A1')).toBeVisible();
+    await expect(field).toHaveCount(0);
+
+    // With the keyboard the focus stays, so that it can be opened again.
+    for (const key of ['Enter', 'Space']) {
+      await open.focus();
+      await page.keyboard.press(key);
+      await expect(field).toBeFocused();
+      await page.keyboard.press('Shift+Tab');
+      await expect(close).toBeFocused();
+      await page.keyboard.press(key);
+      await expect(open).toBeFocused();
+    }
+  });
+
+  test('Space flips the next card after a rating with the keyboard', async ({
+    page,
+  }) => {
+    await page.keyboard.press('Space');
+    await page.getByRole('button', { name: 'Review again' }).focus();
+    await page.keyboard.press('Space');
+    await expect(page.getByText('Question 2 of 3')).toBeVisible();
+    await page.keyboard.press('Space');
+    await expect(page.getByText('A2')).toBeVisible();
+  });
+
+  test('holding Space flips the card once', async ({ page }) => {
+    await page.setViewportSize({ width: 1280, height: 300 });
+    const answer = page.getByText('A1');
+    await page.keyboard.down('Space');
+    await expect(answer).toBeVisible();
+    // Space does nothing while the card is flipping.
+    await expect(page.locator('.flipping')).toHaveCount(0);
+    // While a key is held, the browser repeats its keydown event.
+    await page.keyboard.down('Space');
+    await expect(page.locator('.flipping')).toHaveCount(0);
+    await expect(answer).toBeVisible();
+    await page.keyboard.up('Space');
+
+    await page.keyboard.press('Space');
+    await expect(answer).toBeHidden();
+    // Last, as the browser scrolls with a delay.
+    expect(await page.evaluate(() => window.scrollY)).toBe(0);
+  });
+
+  test('Space scrolls the page when no card is shown', async ({ page }) => {
+    await page.setViewportSize({ width: 1280, height: 300 });
+    await page.goto('/#/train/lecture-focus-2/c1/q3');
+    await expect(page.getByText('Question 3 of 3')).toBeVisible();
+    await page.getByRole('button', { name: 'Flip card' }).click();
+    await page.getByRole('button', { name: 'Got it' }).click();
+    await expect(page.getByText('Training finished.')).toBeVisible();
+    await page.evaluate(() => window.scrollTo(0, 0));
+    await page.keyboard.press('Space');
+    await expect
+      .poll(() => page.evaluate(() => window.scrollY))
+      .toBeGreaterThan(0);
   });
 });
