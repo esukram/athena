@@ -78,7 +78,7 @@ describe('layoutAnswer', () => {
     ],
     [
       'a link that is defined below a paragraph',
-      '**Quelle:** [Leitlinie]\n\n**Stand:** 2024\n\nMehr online.\n\n[Leitlinie]: https://example.com',
+      '**Quelle:** siehe [Leitlinie]\n\n**Stand:** 2024\n\nMehr online.\n\n[Leitlinie]: https://example.com',
     ],
     [
       'a label inside a code block',
@@ -104,7 +104,10 @@ describe('layoutAnswer', () => {
       'a value that would become a link definition',
       '**Probe:** Serum\n**Wert:** [Na+]: 140',
     ],
-    ['the same on the next line', '**Probe:** Serum\n**Wert:**\n[Na+]: 140'],
+    [
+      'the same on two lines',
+      '**Probe:** Serum\n**Wert:**\n[Na+\nim Serum]: 140',
+    ],
     ['repeated labels', '**Ursache:** a\n**Ursache:** b'],
     ['a single label', '**Definition:** nur eine'],
     ['no labels', 'Nur Text'],

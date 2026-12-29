@@ -17,7 +17,7 @@ const LABEL = /^\*\*([^*:]{2,40})(?::\*\*|\*\*:)(.*)$/;
 const PLAIN_START = /^[*_]{0,3}(?!\d{1,9}[.)])[\p{L}\p{N}("„]/u;
 
 // Code blocks and link definitions can reach beyond their own section.
-const CODE_FENCE_OR_LINK = /^\s*(?:```|~~~|\[[^\]]+\]:)/;
+const CODE_FENCE_OR_LINK = /^\s*(?:```|~~~)|\]:/;
 
 /**
  * Lays out an answer without changing a word of it. Answers written as
