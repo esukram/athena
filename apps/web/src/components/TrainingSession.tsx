@@ -366,6 +366,9 @@ const TrainingSessionContent = ({
               ref={paneRef}
               tabIndex={-1}
               onKeyDown={handlePaneKeyDown}
+              // Also for a click that ends outside the button it began on: the
+              // turning card covers the buttons around it for a moment.
+              onClick={releaseFocus}
               className="min-w-0 outline-none"
             >
               {notice ??

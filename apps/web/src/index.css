@@ -263,12 +263,8 @@
   cursor: pointer;
 }
 
-/* The turning card reaches over the buttons around it for a moment. It must not
-   take the mouse from them: a button pressed but not released there would keep
-   the keyboard focus. */
 .flip-card.flipping {
   animation: flipswap 0.42s var(--ease);
-  pointer-events: none;
 }
 
 .flip-face {
@@ -315,7 +311,6 @@
 @media (prefers-reduced-motion: reduce) {
   .flip-card.flipping {
     animation: none;
-    pointer-events: auto;
   }
 
   .nav-round {
