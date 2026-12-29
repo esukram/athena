@@ -20,7 +20,7 @@ export const EditChapterModal = ({
   const association = draft.tag;
   const questions = draft.questions;
   const onAssociationChange = edit.setTag;
-  const onCancel = edit.close;
+  const { close } = edit;
 
   // Accordion: at most one Question expanded, the first one on open.
   const [expandedKey, setExpandedKey] = useState<string | null>(
@@ -137,6 +137,13 @@ export const EditChapterModal = ({
     void edit.save();
   }, [association, edit]);
 
+  const handleCancel = useCallback(() => {
+    if (isDirty && !confirm(t('editChapterModal.confirmDiscardChanges'))) {
+      return;
+    }
+    close();
+  }, [isDirty, close, t]);
+
   const handleAnswerKeyDown = (
     e: React.KeyboardEvent<HTMLTextAreaElement>,
     key: string,
@@ -169,12 +176,8 @@ export const EditChapterModal = ({
         if (showSuggestions) {
           setShowSuggestions(false);
           setHighlightedIndex(-1);
-        } else if (isDirty) {
-          if (confirm(t('editChapterModal.confirmDiscardChanges'))) {
-            onCancel();
-          }
         } else {
-          onCancel();
+          handleCancel();
         }
       } else if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) {
         if (canSave && !isSaving) {
@@ -186,7 +189,7 @@ export const EditChapterModal = ({
 
     document.addEventListener('keydown', handleGlobalKeyDown);
     return () => document.removeEventListener('keydown', handleGlobalKeyDown);
-  }, [showSuggestions, canSave, isSaving, onCancel, handleSave, isDirty, t]);
+  }, [showSuggestions, canSave, isSaving, handleCancel, handleSave]);
 
   return (
     <div className="fixed inset-0 bg-ink/40 flex items-center justify-center z-50 p-4">
@@ -396,7 +399,7 @@ export const EditChapterModal = ({
             </p>
           )}
           <button
-            onClick={onCancel}
+            onClick={handleCancel}
             title={`${t('common.cancel')} (Esc)`}
             className="min-w-[7rem] px-4 py-2 rounded-lg bg-surface border border-border text-on-surface hover:bg-bg-tint transition-colors"
           >
