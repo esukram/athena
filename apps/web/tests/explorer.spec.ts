@@ -397,6 +397,10 @@ test('a picture is corrected and accepted, then explains its parts', async ({
   await page.getByRole('button', { name: 'Remove label 2' }).click();
   const handle = page.getByRole('button', { name: 'Move label 1: Thrombus' });
   await handle.press('ArrowRight');
+  // Arrow keys with a modifier belong to the browser, so the label stays.
+  for (const modifier of ['Alt', 'Control', 'Meta', 'Shift']) {
+    await handle.press(`${modifier}+ArrowLeft`);
+  }
   const box = (await handle.boundingBox())!;
   await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
   await page.mouse.down();

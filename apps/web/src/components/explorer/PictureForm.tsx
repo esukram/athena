@@ -12,6 +12,7 @@ import {
 import type { PictureLabel, PictureView } from '@athena/domain/explorer';
 
 import { newClientKey } from '../../utils/clientKey';
+import { hasModifierKey } from '../../utils/hasModifierKey';
 import { pictureUrl } from '../../utils/pictureUrl';
 import { Button } from '../buttons/Button';
 import { IconButton } from '../buttons/IconButton';
@@ -93,6 +94,7 @@ export const PictureForm = ({
   const nudge =
     (label: PictureLabel & { key: string }) =>
     (event: KeyboardEvent<HTMLButtonElement>) => {
+      if (hasModifierKey(event.nativeEvent)) return;
       const step = STEP[event.key];
       if (!step) return;
       event.preventDefault();
