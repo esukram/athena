@@ -485,7 +485,11 @@ describe('useChapterEditor', () => {
       // An auto-save skips the Question, but must not count it as saved.
       act(() => edit().updateQuestion(first, { question: 'One!' }));
       act(() => void edit().addQuestion());
-      await waitFor(() => expect(onAutoSaved).toHaveBeenCalled());
+      await waitFor(() =>
+        expect(backend.questions.updateQuestion).toHaveBeenCalled(),
+      );
+      await settle();
+      expect(onAutoSaved).not.toHaveBeenCalled();
       expect(edit()).toMatchObject({
         isDirty: true,
         canSave: false,

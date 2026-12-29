@@ -342,7 +342,8 @@ export function useChapterEditor({
       (written) => {
         if (!written || !s.view) return;
         commit(s, s.view);
-        if (sessionRef.current === s) onAutoSaved?.();
+        // Not everything is saved while a Question still needs a text.
+        if (sessionRef.current === s && !s.view.missingTextKey) onAutoSaved?.();
       },
       // ponytail: a failed auto-save stays silent, as before; the next save
       // retries whatever is still missing. Some Questions may be persisted now.
