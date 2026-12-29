@@ -5,29 +5,25 @@ import { useNavigate } from 'react-router-dom';
 import type { LectureListItem } from '@athena/api';
 
 import { useExplorerStatus } from '../hooks/useExplorerStatus';
-import { trpc } from '../utils/trpc';
 import { ExpandableButton } from './buttons';
 import { Button } from './buttons/Button';
 import { IconButtonDelete } from './buttons/IconButtonDelete';
 import { IconButtonEdit } from './buttons/IconButtonEdit';
 
-export const LectureCard = ({ lecture }: { lecture: LectureListItem }) => {
+interface LectureCardProps {
+  lecture: LectureListItem;
+  onDelete: () => void;
+  isDeleteDisabled: boolean;
+}
+
+export const LectureCard = ({
+  lecture,
+  onDelete,
+  isDeleteDisabled,
+}: LectureCardProps) => {
   const { t } = useTranslation();
   const navigate = useNavigate();
-  const utils = trpc.useUtils();
   const { isAvailable: hasExplorer } = useExplorerStatus();
-
-  const deleteLecture = trpc.lectures.deleteLecture.useMutation({
-    onSuccess: () => {
-      utils.lectures.getLectures.invalidate();
-    },
-  });
-
-  const handleDelete = () => {
-    if (confirm(t('lectureCard.confirmDelete', { title: lecture.title }))) {
-      deleteLecture.mutate({ id: lecture.id });
-    }
-  };
 
   const initial = lecture.title.trim().charAt(0).toUpperCase() || '?';
 
@@ -60,8 +56,9 @@ export const LectureCard = ({ lecture }: { lecture: LectureListItem }) => {
           <IconButtonDelete
             onClick={(e) => {
               e.stopPropagation();
-              handleDelete();
+              onDelete();
             }}
+            aria-disabled={isDeleteDisabled}
             aria-label={t('lectureCard.deleteLecture')}
             data-testid="lecture-delete-button"
           />

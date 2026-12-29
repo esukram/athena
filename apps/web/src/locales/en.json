@@ -34,7 +34,8 @@
     "errorLoading": "Error loading lectures",
     "dragHandle": "Reorder {{title}}",
     "movedTo": "Moved to position {{position}} of {{total}}",
-    "reorderFailed": "Reordering failed"
+    "reorderFailed": "Reordering failed",
+    "deleteFailed": "Deleting lecture failed"
   },
   "lectureCard": {
     "explore": "Explore",
