@@ -1,8 +1,10 @@
 import { Search, X } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
-import { useNavigate } from 'react-router-dom';
+import { useLocation, useNavigate } from 'react-router-dom';
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+
+import type { Chapter } from '@athena/api';
 
 import { highlightText } from '../utils/highlightText';
 import { trpc } from '../utils/trpc';
@@ -16,6 +18,7 @@ export const GlobalSearch = () => {
   const inputRef = useRef<HTMLInputElement>(null);
   const containerRef = useRef<HTMLDivElement>(null);
   const navigate = useNavigate();
+  const { pathname } = useLocation();
 
   // Debounce query
   useEffect(() => {
@@ -49,16 +52,24 @@ export const GlobalSearch = () => {
   );
 
   const handleResultClick = useCallback(
-    (lectureId: string, chapterId: string) => {
-      // Render within the event. If the lecture is loaded, an arrow key right
-      // after it starts from the opened chapter.
-      navigate(`/learn/${lectureId}/${chapterId}`, { flushSync: true });
+    ({ id, lectureId, order }: Chapter) => {
+      const lecturePath = `/learn/${lectureId}`;
+      const chapterPath = `${lecturePath}/${id}`;
+      navigate(chapterPath, {
+        // Render within the event. If the lecture is loaded, an arrow key right
+        // after it starts from the opened chapter.
+        flushSync: true,
+        // The chapter that is already open gets no new history entry. Without an
+        // id in the URL, that is the first one.
+        replace:
+          pathname === chapterPath || (order === 0 && pathname === lecturePath),
+      });
       setShowResults(false);
       setQuery('');
       // The opened page uses the arrow keys for its own navigation.
       inputRef.current?.blur();
     },
-    [navigate],
+    [navigate, pathname],
   );
 
   // Keyboard navigation
@@ -92,8 +103,7 @@ export const GlobalSearch = () => {
         selectedIndex < results.length
       ) {
         e.preventDefault();
-        const selected = results[selectedIndex];
-        handleResultClick(selected.lectureId, selected.id);
+        handleResultClick(results[selectedIndex]);
       }
     };
     window.addEventListener('keydown', handleKeyDown);
@@ -189,9 +199,7 @@ export const GlobalSearch = () => {
                     ref={(el) => {
                       itemsRef.current[index] = el;
                     }}
-                    onClick={() =>
-                      handleResultClick(chapter.lectureId, chapter.id)
-                    }
+                    onClick={() => handleResultClick(chapter)}
                     className={`w-full text-left px-4 py-3 hover:bg-bg-tint transition-colors ${
                       index === selectedIndex ? 'bg-bg-tint' : ''
                     }`}

@@ -74,14 +74,12 @@ export function useLectureVoicePlayback({
   // the wrong Chapter.
   const autoStartRef = useRef<string | null>(null);
 
-  const goTo = (target: Chapter) =>
-    navigate(`/learn/${lectureId}/${target.id}`);
-
-  // Continue after the Chapter at `index`; past the last one, stop.
-  const continueAfter = (index: number) => {
+  // Continue after the Chapter at `index`; past the last one, stop. `flushSync`
+  // renders within the call, which is not possible in an effect.
+  const continueAfter = (index: number, flushSync: boolean) => {
     const next: Chapter | undefined = chapters[index + 1];
     autoStartRef.current = next?.id ?? null;
-    if (next) goTo(next);
+    if (next) navigate(`/learn/${lectureId}/${next.id}`, { flushSync });
   };
 
   const voice = useChapterVoicePlayback({
@@ -90,7 +88,7 @@ export function useLectureVoicePlayback({
     enabled: available,
     chapterId: chapter?.id,
     onFinished: () => {
-      if (autoAdvance) continueAfter(chapterIndex);
+      if (autoAdvance) continueAfter(chapterIndex, true);
     },
   });
 
@@ -102,7 +100,7 @@ export function useLectureVoicePlayback({
       autoStartRef.current = null;
       voice.play();
     } else {
-      continueAfter(chapterIndex);
+      continueAfter(chapterIndex, false);
     }
   });
   const activeId = chapter?.id;
@@ -117,15 +115,19 @@ export function useLectureVoicePlayback({
   // Manual Chapter choice: never resumes playback by itself. Stable, so the
   // caller can subscribe keyboard shortcuts to it. Renders within the call, so
   // an arrow key right after it starts from the new Chapter; for event handlers
-  // only, not for effects.
+  // only, not for effects. The Chapter that is already open gets no new history
+  // entry.
   const selectChapter = useCallback(
     (index: number) => {
       const target: Chapter | undefined = chapters[index];
       if (!target) return;
       autoStartRef.current = null;
-      navigate(`/learn/${lectureId}/${target.id}`, { flushSync: true });
+      navigate(`/learn/${lectureId}/${target.id}`, {
+        flushSync: true,
+        replace: target.id === activeId,
+      });
     },
-    [chapters, lectureId, navigate],
+    [activeId, chapters, lectureId, navigate],
   );
 
   return {
