@@ -119,6 +119,10 @@ describe('layoutAnswer', () => {
       '- Polypen\n\n**Symptome:** Blut\n**Therapie:** OP',
     ],
     [
+      'an indented item that may continue a list',
+      '**Symptome:**\n  - Fieber\n\n  1. Abstrich\n\n**Therapie:** Ruhe',
+    ],
+    [
       'an indented paragraph that continues a list',
       '**Ursache:** Pilze\n\n**Therapie:**\n- Salbe\n\n  Immer gut abtrocknen.',
     ],

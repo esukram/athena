@@ -28,11 +28,6 @@ const lastMarker = (text: string) =>
     ?.at(-1)
     ?.at(-1);
 
-/** Blank lines do not end a list, but an item with another marker does. */
-const continuesList = (text: string, item: string) =>
-  LIST_ITEM.test(text) &&
-  (/^\s/.test(item) || lastMarker(item) === lastMarker(text));
-
 // Code blocks and link definitions can reach beyond their own section.
 const CODE_FENCE_OR_LINK = /^\s*(?:```|~~~)|\]:/;
 
@@ -71,8 +66,16 @@ export function layoutAnswer(answer: string): AnswerSection[] {
       (section?.kind === 'facts' && afterBlank && last.text.trim())
     ) {
       if (last && LIST_ITEM.test(line)) {
-        if (continuesList(last.text, line)) last.text += `\n${line}`;
-        else sections.push({ kind: 'list', text: line });
+        const marker = lastMarker(line);
+        const hasList = LIST_ITEM.test(last.text);
+        // An indented item can be a part of the item above or start a new list.
+        if (hasList && !marker) return plain;
+        // Blank lines do not end a list, but an item with another marker does.
+        if (hasList && marker === lastMarker(last.text)) {
+          last.text += `\n${line}`;
+        } else {
+          sections.push({ kind: 'list', text: line });
+        }
       } else {
         // A paragraph can stand alone, but below a label on its own line it may
         // still belong to that label.
