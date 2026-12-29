@@ -149,6 +149,7 @@
     "answerPlaceholder": "Write your answer in Markdown...",
     "confirmDiscardChanges": "You have unsaved changes. Discard them?",
     "autoSaved": "Changes saved",
+    "questionWithoutText": "Question {{number}} has no text. Enter its text before you save.",
     "saveFailed": "Saving failed. Please try again."
   },
   "speech": {

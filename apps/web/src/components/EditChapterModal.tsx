@@ -17,7 +17,7 @@ export const EditChapterModal = ({
 }: EditChapterModalProps) => {
   const { t } = useTranslation();
   const id = useId();
-  const { draft, canSave, isDirty, isSaving, saveFailed } = edit;
+  const { draft, canSave, clearedKey, isDirty, isSaving, saveFailed } = edit;
   const association = draft.tag;
   const questions = draft.questions;
   const onAssociationChange = edit.setTag;
@@ -413,7 +413,18 @@ export const EditChapterModal = ({
         </div>
 
         <div className="p-6 border-t border-border flex flex-wrap items-center gap-3 justify-end">
-          {saveFailed && (
+          {/* Always mounted, or screen readers can miss its first message.
+              Polite, because a text is also cleared to retype it. */}
+          <p
+            aria-live="polite"
+            className="mr-auto text-sm text-error empty:absolute"
+          >
+            {clearedKey &&
+              t('editChapterModal.questionWithoutText', {
+                number: questions.findIndex((q) => q.key === clearedKey) + 1,
+              })}
+          </p>
+          {saveFailed && !clearedKey && (
             <p role="alert" className="mr-auto text-sm text-error">
               {t('editChapterModal.saveFailed')}
             </p>
