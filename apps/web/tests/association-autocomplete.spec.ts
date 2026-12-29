@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test';
+import { type Page, expect, test } from '@playwright/test';
 
 /**
  * E2E test for issue #38: Association auto-complete fails sometimes
@@ -9,6 +9,40 @@ import { expect, test } from '@playwright/test';
  */
 test.describe('Association Autocomplete', () => {
   const lectureId = 'lecture-assoc-test';
+
+  /**
+   * Opens a chapter with one question and no association. Returns the
+   * associations that the editor saves.
+   */
+  const openEditor = async (page: Page, associations: string[]) => {
+    const saved: string[] = [];
+    const responses: Record<string, unknown> = {
+      'lectures.getLecture': { id: lectureId, title: 'Test', description: '' },
+      'lectures.getLectures': [],
+      'chapters.getChapters': [
+        { id: 'c1', lectureId, order: 0, association: '' },
+      ],
+      'chapters.getDistinctAssociations': associations,
+      'questions.getFirstQuestionsByLecture': {},
+      'questions.getQuestions': [
+        { id: 'q1', chapterId: 'c1', question: 'First', answer: '', order: 0 },
+      ],
+    };
+    await page.route('**/api/trpc/*', async (route) => {
+      const procedure = new URL(route.request().url()).pathname
+        .split('/')
+        .pop()!;
+      if (procedure === 'chapters.updateChapter') {
+        saved.push(route.request().postDataJSON().association);
+      }
+      await route.fulfill({
+        json: { result: { data: responses[procedure] ?? null } },
+      });
+    });
+    await page.goto(`/#/edit/${lectureId}`);
+    await page.getByRole('button', { name: 'Edit Chapter' }).click();
+    return saved;
+  };
 
   test('newly added associations appear in autocomplete dropdown', async ({
     page,
@@ -325,32 +359,13 @@ test.describe('Association Autocomplete', () => {
   test('Escape closes an open list first and the editor only without a visible list', async ({
     page,
   }) => {
-    const responses: Record<string, unknown> = {
-      'lectures.getLecture': { id: lectureId, title: 'Test', description: '' },
-      'lectures.getLectures': [],
-      'chapters.getChapters': [
-        { id: 'c1', lectureId, order: 0, association: '' },
-      ],
-      'chapters.getDistinctAssociations': ['Biology'],
-      'questions.getFirstQuestionsByLecture': {},
-      'questions.getQuestions': [],
-    };
-    await page.route('**/api/trpc/*', async (route) => {
-      const procedure = new URL(route.request().url()).pathname
-        .split('/')
-        .pop()!;
-      await route.fulfill({
-        json: { result: { data: responses[procedure] ?? null } },
-      });
-    });
     const dialogs: string[] = [];
     page.on('dialog', async (dialog) => {
       dialogs.push(dialog.message());
       await dialog.dismiss();
     });
 
-    await page.goto(`/#/edit/${lectureId}`);
-    await page.getByRole('button', { name: 'Edit Chapter' }).click();
+    await openEditor(page, ['Biology']);
     const heading = page.getByRole('heading', { name: 'Edit Chapter' });
     const associationInput = page.getByPlaceholder('Enter association');
     const suggestion = page.getByRole('button', { name: 'Biology' });
@@ -367,11 +382,85 @@ test.describe('Association Autocomplete', () => {
     // No suggestion matches, so the first Escape is for the editor.
     await associationInput.fill('Astronomy');
     await expect(suggestion).toBeHidden();
-    await heading.click();
     await page.keyboard.press('Escape');
     await expect
       .poll(() => dialogs)
       .toEqual(['You have unsaved changes. Discard them?']);
     await expect(heading).toBeVisible();
+  });
+
+  test('the list closes without a highlight when the focus leaves the field', async ({
+    page,
+  }) => {
+    await openEditor(page, ['Biology', 'Chemistry']);
+    const associationInput = page.getByPlaceholder('Enter association');
+    const biology = page.getByRole('button', { name: 'Biology' });
+    const chemistry = page.getByRole('button', { name: 'Chemistry' });
+
+    await associationInput.click();
+    await associationInput.press('ArrowDown');
+    await page.getByRole('heading', { name: 'Edit Chapter' }).click();
+    await expect(biology).toBeHidden();
+    await associationInput.click();
+    await expect(biology).toBeVisible();
+    await associationInput.press('Enter');
+    await expect(associationInput).toHaveValue('');
+
+    await associationInput.press('Shift+Tab');
+    await expect(associationInput).not.toBeFocused();
+    await expect(biology).toBeHidden();
+
+    // Tab goes through the suggestions first.
+    await associationInput.click();
+    await page.keyboard.press('Tab');
+    await expect(biology).toBeFocused();
+    await page.keyboard.press('Tab');
+    await expect(chemistry).toBeFocused();
+    await page.keyboard.press('Tab');
+    await expect(chemistry).toBeHidden();
+  });
+
+  for (const key of ['Control+Enter', 'Meta+Enter']) {
+    test(`${key} saves the typed text, not the highlighted suggestion`, async ({
+      page,
+    }) => {
+      const saved = await openEditor(page, ['Biology']);
+      const associationInput = page.getByPlaceholder('Enter association');
+
+      await associationInput.fill('Bio');
+      await associationInput.press('ArrowDown');
+      await associationInput.press(key);
+      await expect(
+        page.getByRole('heading', { name: 'Edit Chapter' }),
+      ).toBeHidden();
+      expect(saved).toEqual(['Bio']);
+    });
+  }
+
+  test('selecting a suggestion closes the list, also if others contain it', async ({
+    page,
+  }) => {
+    await openEditor(page, ['Science', 'Science-Bio']);
+    const associationInput = page.getByPlaceholder('Enter association');
+    const longer = page.getByRole('button', { name: 'Science-Bio' });
+
+    await associationInput.click();
+    await page.getByRole('button', { name: 'Science', exact: true }).click();
+    await expect(associationInput).toHaveValue('Science');
+    await expect(associationInput).toBeFocused();
+    await expect(longer).toBeHidden();
+
+    await associationInput.fill('Sci');
+    await associationInput.press('Tab');
+    await page.keyboard.press('Enter');
+    await expect(associationInput).toHaveValue('Science');
+    await expect(associationInput).toBeFocused();
+    await expect(longer).toBeHidden();
+
+    await associationInput.fill('Sci');
+    await associationInput.press('ArrowDown');
+    await associationInput.press('Enter');
+    await expect(associationInput).toHaveValue('Science');
+    await expect(longer).toBeHidden();
   });
 });
