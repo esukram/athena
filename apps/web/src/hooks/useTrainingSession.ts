@@ -6,9 +6,10 @@ import {
   useLayoutEffect,
   useRef,
   useState,
+  useSyncExternalStore,
 } from 'react';
 
-import { useMutationState } from '@tanstack/react-query';
+import { onlineManager, useMutationState } from '@tanstack/react-query';
 import { getMutationKey } from '@trpc/react-query';
 
 import type { Chapter, Question } from '@athena/api';
@@ -39,6 +40,9 @@ const LAST_QUESTION = '__last__';
 
 /** The Review in place of a Chapter id: every Annotated Question, only those. */
 const REVIEW_CHAPTER = 'review';
+
+/** The mutation scope of all flags and ratings from the training. */
+export const SAVE_FLAG_SCOPE = 'annotate-question';
 
 /** What the training pages keep in a history entry. */
 interface TrainingLocationState {
@@ -114,15 +118,13 @@ export function useTrainingSession({
   const locationState = location.state as TrainingLocationState | null;
 
   const utils = trpc.useUtils();
-  const [saveFailed, setSaveFailed] = useState(false);
   const updateQuestion = trpc.questions.updateQuestion.useMutation({
     // One write after the other: two ratings of one card must not overtake.
-    scope: { id: 'annotate-question' },
+    scope: { id: SAVE_FLAG_SCOPE },
     // The callbacks see the latest render, so the learner may have moved on to
     // another Lecture or Chapter ("Review again"). Hence the Lecture is kept from
     // the click, and the Chapter is the one the server reports.
     onMutate: () => lectureInput,
-    onError: () => setSaveFailed(true),
     // The answer goes into both lists: until they are reloaded, they would show
     // the old flag. Also reloaded after a failure, as only the answer may be lost.
     // Cancelled first: an initial load that is still running would otherwise be
@@ -161,6 +163,10 @@ export function useTrainingSession({
       mutation.state.variables as Pick<Question, 'id'> & Partial<Question>,
   });
   const isSaving = saving.length > 0;
+  // Not `isPaused` of the write: that is also true while it waits for another one.
+  const isOnline = useSyncExternalStore(onlineManager.subscribe, () =>
+    onlineManager.isOnline(),
+  );
 
   const isReview = chapterId === REVIEW_CHAPTER;
   // The entry that opens the Review names the round, later ones carry it on.
@@ -645,9 +651,8 @@ export function useTrainingSession({
       !isSaving &&
       review.annotatedQuery.fetchStatus === 'idle' &&
       annotatedCount !== 0,
-    /** A flag could not be saved; the learner may have moved on since. */
-    saveFailed,
-    dismissSaveFailed: () => setSaveFailed(false),
+    /** A flag is not saved yet, and will not be before the network is back. */
+    savesWhenOnline: isSaving && !isOnline,
     firstQuestionText,
   };
 }

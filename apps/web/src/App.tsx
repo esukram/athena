@@ -11,6 +11,7 @@ import { useState } from 'react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { httpLink } from '@trpc/client';
 
+import { FlagSaveFailedToast } from './components/FlagSaveFailedToast';
 import { UnsavedChapterNotice } from './components/UnsavedChapterNotice';
 import { AddLecture } from './pages/LectureAdd';
 import { EditLecture } from './pages/LectureEdit';
@@ -29,6 +30,7 @@ const router = createHashRouter(
         <>
           <Outlet />
           <UnsavedChapterNotice />
+          <FlagSaveFailedToast />
         </>
       }
     >
