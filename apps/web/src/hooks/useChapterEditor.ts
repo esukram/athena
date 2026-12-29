@@ -322,6 +322,7 @@ export function useChapterEditor({
       for (const { id, ...content } of questions) {
         s.persisted.set(id, { ...content, unconfirmed: 'create' });
       }
+      s.persistedTag = null;
       const stored = await utils.client.chapters.createChapter.mutate(
         {
           id: chapterId,
@@ -336,11 +337,14 @@ export function useChapterEditor({
       s.isChapterCreated = true;
       // Not the draft: an earlier attempt may have created the Chapter.
       s.persistedTag = stored.association;
+      // Another tab may have added Questions since; `save` must not delete them.
       s.persisted = new Map(
-        stored.questions.map(({ id, question, answer, order }) => [
-          id,
-          { question, answer, order },
-        ]),
+        stored.questions
+          .filter(({ id }) => s.persisted.has(id))
+          .map(({ id, question, answer, order }) => [
+            id,
+            { question, answer, order },
+          ]),
       );
       created = true;
     }

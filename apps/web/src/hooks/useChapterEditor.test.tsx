@@ -72,9 +72,8 @@ function createBackend() {
           id,
           ...data
         }: In['chapters']['updateChapter']): Out['chapters']['updateChapter'] => {
-          const chapter = chapters.find((c) => c.id === id)!;
-          Object.assign(chapter, data);
-          return chapter;
+          const chapter = chapters.find((c) => c.id === id);
+          return chapter && Object.assign(chapter, data);
         },
       ),
     },
@@ -203,8 +202,9 @@ describe('useChapterEditor', () => {
       await waitFor(() =>
         expect(backend.chapters.createChapter).toHaveBeenCalled(),
       );
-      const second = edit().draft.questions[1].key;
-      act(() => edit().updateQuestion(second, { question: 'Second' }));
+      const [first, second] = edit().draft.questions;
+      act(() => edit().updateQuestion(first.key, { answer: 'Answer' }));
+      act(() => edit().updateQuestion(second.key, { question: 'Second' }));
       let saved!: Promise<void>;
       act(() => {
         saved = edit().save();
@@ -216,44 +216,17 @@ describe('useChapterEditor', () => {
 
       expect(result.current.edit).toBeNull();
       expect(backend.chapters.createChapter).toHaveBeenCalledTimes(1);
-      expect(
-        backend.questions.createQuestion.mock.calls.map(([q]) => q),
-      ).toMatchObject([
-        {
-          chapterId: backend.chapters.createChapter.mock.calls[0][0].id,
+      const { id } = backend.chapters.createChapter.mock.calls[0][0];
+      expect(backend.questions.createQuestion).toHaveBeenCalledExactlyOnceWith(
+        expect.objectContaining({
+          chapterId: id,
           question: 'Second',
           order: 1,
-        },
-      ]);
-    });
-
-    it('creates nothing twice when save overlaps an auto-save still creating its first Question', async () => {
-      const { edit, result, backend } = renderEditor();
-      const chapterCreated = deferred<void>();
-      const store = backend.chapters.createChapter.getMockImplementation()!;
-      backend.chapters.createChapter.mockImplementationOnce((input) =>
-        chapterCreated.promise.then(() => store(input)),
+        }),
       );
-      act(() => result.current.openNew(0, 'First'));
-      act(() => void edit().addQuestion());
-      await waitFor(() =>
-        expect(backend.chapters.createChapter).toHaveBeenCalledTimes(1),
-      );
-
-      // Edited while its create is in flight: save must update, not create.
-      const first = edit().draft.questions[0].key;
-      act(() => edit().updateQuestion(first, { answer: 'Answer' }));
-      let saved!: Promise<void>;
-      act(() => {
-        saved = edit().save();
-      });
-      chapterCreated.resolve();
-      await act(() => saved);
-
-      expect(backend.questions.createQuestion).not.toHaveBeenCalled();
-      expect(backend.questions.updateQuestion).toHaveBeenCalledWith(
+      expect(backend.questions.updateQuestion).toHaveBeenCalledExactlyOnceWith(
         expect.objectContaining({
-          id: first,
+          id: first.key,
           question: 'First',
           answer: 'Answer',
           order: 0,
@@ -790,6 +763,12 @@ describe('useChapterEditor', () => {
       await waitUntilSlow();
       expect(edit()).toMatchObject({ isSaving: true, isSlow: true });
       const { key } = edit().draft.questions[0];
+      // Another tab adds a Question, which this editor must not delete.
+      backend.questions.createQuestion.getMockImplementation()!({
+        chapterId: backend.chapters.createChapter.mock.calls[0][0].id!,
+        question: 'Other',
+        order: 1,
+      });
       act(() => edit().updateQuestion(key, { answer: 'Newer' }));
       await act(() => edit().save());
 
@@ -801,6 +780,7 @@ describe('useChapterEditor', () => {
         [{ id, questions: [{ id: key }], writeOrder: { attempt: 1 } }],
       ]);
       expect(backend.questions.createQuestion).not.toHaveBeenCalled();
+      expect(backend.questions.deleteQuestion).not.toHaveBeenCalled();
       // The server kept the text of the first attempt.
       expect(backend.questions.updateQuestion).toHaveBeenCalledExactlyOnceWith(
         expect.objectContaining({ id: key, answer: 'Newer' }),
@@ -912,11 +892,13 @@ describe('useChapterEditor', () => {
       const { edit, result, backend } = renderEditor();
       backend.chapters.createChapter.mockImplementationOnce(never);
       act(() => result.current.openNew(0, 'First'));
+      act(() => edit().setTag('Tag'));
       act(() => void edit().addQuestion());
       await waitUntilSlow();
 
       const { key } = edit().draft.questions[0];
       act(() => edit().deleteQuestion(key));
+      act(() => edit().setTag(''));
       expect(edit()).toMatchObject({ isDirty: true, canSave: true });
       await act(() => edit().save());
 
@@ -924,6 +906,10 @@ describe('useChapterEditor', () => {
       expect(backend.chapters.createChapter).toHaveBeenCalledTimes(1);
       expect(backend.questions.deleteQuestion).toHaveBeenCalledExactlyOnceWith(
         expect.objectContaining({ id: key }),
+      );
+      // The first request may have stored the Tag as well.
+      expect(backend.chapters.updateChapter).toHaveBeenCalledExactlyOnceWith(
+        expect.objectContaining({ association: '' }),
       );
     });
 
