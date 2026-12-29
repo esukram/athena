@@ -37,18 +37,18 @@ export const GlobalSearch = () => {
     return () => clearTimeout(timer);
   }, [query]);
 
-  // Reset selected index when results change, also while the list was closed
-  useEffect(() => {
-    // eslint-disable-next-line react-hooks/set-state-in-effect
-    setSelectedIndex(-1);
-  }, [debouncedQuery, showResults]);
-
   // Fetch search results. The text can stay for long, also on other pages, so
   // opening the list again asks for changes.
   const searchQuery = trpc.chapters.searchChapters.useQuery(
     { query: debouncedQuery },
     { enabled: showResults && debouncedQuery.trim().length > 0 },
   );
+
+  // Reset selected index when results change or the list closes
+  useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    setSelectedIndex(-1);
+  }, [debouncedQuery, searchQuery.data, showResults]);
 
   // While the list shows "Searching...", the keys must not reach the results of
   // the previous text.
