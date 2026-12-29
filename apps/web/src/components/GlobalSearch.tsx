@@ -172,13 +172,20 @@ export const GlobalSearch = () => {
           setShowResults(false);
         }
       }}
-      className="relative"
+      // A click in the search but outside the text, for example in the list, must
+      // not take the focus, and so the keys, away from the search.
+      onMouseDown={(e) => {
+        if (e.target !== inputRef.current) e.preventDefault();
+      }}
+      // On narrow screens, the open search covers the header, which is the
+      // containing block of the search and its list there.
+      className="group md:relative max-md:focus-within:absolute max-md:focus-within:inset-0 max-md:focus-within:z-10 max-md:focus-within:flex max-md:focus-within:items-center max-md:focus-within:bg-surface max-md:focus-within:px-4"
     >
       {/* Tapping anywhere (notably the collapsed icon on narrow screens)
           focuses the width-0 input, which expands it via focus-within. */}
       <div
         onClick={() => inputRef.current?.focus()}
-        className="group flex items-center gap-2 rounded-xl border border-border bg-surface-2 px-3 py-2 min-w-[200px] transition-all focus-within:border-accent focus-within:ring-3 focus-within:ring-accent-soft max-[720px]:min-w-0 max-[720px]:w-[42px] max-[720px]:cursor-text max-[720px]:justify-center max-[720px]:px-0 max-[720px]:focus-within:w-[220px] max-[720px]:focus-within:justify-start max-[720px]:focus-within:px-3"
+        className="flex items-center gap-2 rounded-xl border border-border bg-surface-2 px-3 py-2 min-w-[200px] transition-all focus-within:border-accent focus-within:ring-3 focus-within:ring-accent-soft max-md:min-w-0 max-md:w-[42px] max-md:cursor-text max-md:justify-center max-md:px-0 max-md:group-focus-within:w-full max-md:group-focus-within:justify-start max-md:group-focus-within:px-3"
       >
         <Search size={18} className="text-ink-faint shrink-0" />
         <input
@@ -195,7 +202,7 @@ export const GlobalSearch = () => {
           }}
           placeholder={t('globalSearch.searchChapters')}
           aria-label={t('globalSearch.openSearch')}
-          className="w-full border-0 bg-transparent text-sm text-ink outline-none placeholder:text-ink-faint max-[720px]:w-0 max-[720px]:focus:w-full"
+          className="w-full border-0 bg-transparent text-sm text-ink outline-none placeholder:text-ink-faint max-md:w-0 max-md:group-focus-within:w-full"
         />
         {query && (
           <button
@@ -204,7 +211,7 @@ export const GlobalSearch = () => {
               setShowResults(false);
               inputRef.current?.focus();
             }}
-            className="shrink-0 text-ink-faint transition-colors hover:text-ink max-[720px]:hidden max-[720px]:group-focus-within:block"
+            className="shrink-0 text-ink-faint transition-colors hover:text-ink max-md:hidden max-md:group-focus-within:block"
             aria-label={t('globalSearch.closeSearch')}
           >
             <X size={16} />
@@ -214,12 +221,7 @@ export const GlobalSearch = () => {
 
       {/* Search Results Overlay */}
       {showResults && query.trim() && (
-        <div
-          // A click in the list must not take the focus, and so the keys, away
-          // from the search.
-          onMouseDown={(e) => e.preventDefault()}
-          className="absolute top-full left-0 mt-2 w-80 sm:w-96 max-h-96 bg-surface rounded-xl shadow-sm border border-border overflow-hidden z-50"
-        >
+        <div className="absolute top-full inset-x-4 md:right-auto md:left-0 mt-2 md:w-96 max-h-96 bg-surface rounded-xl shadow-sm border border-border overflow-hidden z-50">
           {isSearching ? (
             <div className="p-4 text-sm text-on-surface-variant">
               {t('globalSearch.searching')}
