@@ -80,6 +80,7 @@ export const EditChapterModal = ({
       }
       return 0;
     });
+  const isListVisible = showSuggestions && filteredSuggestions.length > 0;
 
   // Close suggestions when clicking outside
   useEffect(() => {
@@ -98,7 +99,7 @@ export const EditChapterModal = ({
   }, []);
 
   const handleKeyDown = (e: React.KeyboardEvent) => {
-    if (!showSuggestions || filteredSuggestions.length === 0) return;
+    if (!isListVisible) return;
 
     if (e.key === 'ArrowDown') {
       e.preventDefault();
@@ -116,6 +117,8 @@ export const EditChapterModal = ({
       setShowSuggestions(false);
       setHighlightedIndex(-1);
     } else if (e.key === 'Escape') {
+      // Keeps the global handler from closing the editor as well.
+      e.preventDefault();
       setShowSuggestions(false);
       setHighlightedIndex(-1);
     }
@@ -173,10 +176,11 @@ export const EditChapterModal = ({
       if (e.defaultPrevented) return;
 
       if (e.key === 'Escape') {
-        if (showSuggestions) {
+        if (isListVisible) {
           setShowSuggestions(false);
           setHighlightedIndex(-1);
-        } else {
+        } else if (!e.repeat) {
+          // Escape held to close the list must not close the editor as well.
           handleCancel();
         }
       } else if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) {
@@ -189,7 +193,7 @@ export const EditChapterModal = ({
 
     document.addEventListener('keydown', handleGlobalKeyDown);
     return () => document.removeEventListener('keydown', handleGlobalKeyDown);
-  }, [showSuggestions, canSave, isSaving, handleCancel, handleSave]);
+  }, [isListVisible, canSave, isSaving, handleCancel, handleSave]);
 
   return (
     <div className="fixed inset-0 bg-ink/40 flex items-center justify-center z-50 p-4">
@@ -219,7 +223,7 @@ export const EditChapterModal = ({
               className="w-full px-4 py-2 rounded-lg bg-surface border border-border focus:ring-2 focus:ring-primary-500 focus:border-primary-500 outline-none"
               placeholder={t('editChapterModal.associationPlaceholder')}
             />
-            {showSuggestions && filteredSuggestions.length > 0 && (
+            {isListVisible && (
               <div
                 ref={suggestionsRef}
                 className="absolute z-10 w-full mt-1 bg-surface border border-border rounded-lg shadow-sm max-h-48 overflow-y-auto"
