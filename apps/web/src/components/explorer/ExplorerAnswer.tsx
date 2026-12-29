@@ -43,11 +43,14 @@ export const ExplorerAnswer = ({ answer }: { answer: string }) => {
   }
   return (
     <div className="mt-5 divide-y divide-border-soft rounded-xl border border-border bg-surface px-5 sm:px-6">
-      {sections.map((section) =>
+      {sections.map((section, index) =>
         section.kind === 'facts' ? (
-          <Facts key={section.facts[0]?.label} facts={section.facts} />
+          // Sections never reorder, and only their index is sure to be unique.
+          // eslint-disable-next-line @eslint-react/no-array-index-key
+          <Facts key={index} facts={section.facts} />
         ) : (
-          <div key={section.text} className="py-3">
+          // eslint-disable-next-line @eslint-react/no-array-index-key
+          <div key={index} className="py-3">
             <Text>{section.text}</Text>
           </div>
         ),
