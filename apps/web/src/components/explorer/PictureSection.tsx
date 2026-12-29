@@ -2,6 +2,7 @@ import { ImagePlus, Loader2 } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 
 import { useLoadedFresh } from '../../hooks/useLoadedFresh';
+import { revealMessage } from '../../utils/revealMessage';
 import { trpc } from '../../utils/trpc';
 import { Button } from '../buttons/Button';
 import { PictureForm } from './PictureForm';
@@ -11,6 +12,8 @@ interface PictureSectionProps {
   chapterId: string;
   /** There are corrections that have not been saved. */
   isDirty: boolean;
+  /** An action of this section starts. */
+  onStart: () => void;
   /** The picture of the Chapter was accepted. */
   onAccepted: () => void;
   onDirtyChange: (isDirty: boolean) => void;
@@ -21,6 +24,7 @@ export const PictureSection = ({
   lectureId,
   chapterId,
   isDirty,
+  onStart,
   onAccepted,
   onDirtyChange,
 }: PictureSectionProps) => {
@@ -56,8 +60,15 @@ export const PictureSection = ({
   if (!isLoaded || !query.data) return null;
   const { current, proposal, pauseReason, usedInChapters } = query.data;
 
+  // The actions share one message. Starting one removes it, so that it appears
+  // anew if this one fails, too.
+  const start = (action: () => void) => {
+    onStart();
+    mutations.forEach((mutation) => mutation.reset());
+    action();
+  };
   const unlessUnsaved = (action: () => void) => () => {
-    if (!isDirty || confirm(t('lessonEdit.confirmDiscard'))) action();
+    if (!isDirty || confirm(t('lessonEdit.confirmDiscard'))) start(action);
   };
   const requestButton = (label: string, isNewWanted: boolean) => (
     <Button
@@ -98,7 +109,11 @@ export const PictureSection = ({
         {t('pictureEdit.title')}
       </h2>
       {mutations.some((mutation) => mutation.isError) && (
-        <p role="alert" className="mb-4 text-sm font-medium text-error">
+        <p
+          ref={revealMessage}
+          role="alert"
+          className="mb-4 text-sm font-medium text-error"
+        >
           {t('lessonEdit.saveFailed')}
         </p>
       )}
@@ -136,11 +151,13 @@ export const PictureSection = ({
             isBusy={isBusy}
             onDirtyChange={onDirtyChange}
             onSave={(changes) =>
-              save.mutate({
-                chapterId,
-                illustrationId: proposal.picture!.id,
-                ...changes,
-              })
+              start(() =>
+                save.mutate({
+                  chapterId,
+                  illustrationId: proposal.picture!.id,
+                  ...changes,
+                }),
+              )
             }
           >
             {requestButton(t('pictureEdit.another'), true)}
@@ -159,7 +176,13 @@ export const PictureSection = ({
             isBusy={isBusy}
             onDirtyChange={onDirtyChange}
             onSave={(changes) =>
-              save.mutate({ chapterId, illustrationId: current.id, ...changes })
+              start(() =>
+                save.mutate({
+                  chapterId,
+                  illustrationId: current.id,
+                  ...changes,
+                }),
+              )
             }
           >
             {requestButton(t('pictureEdit.another'), true)}

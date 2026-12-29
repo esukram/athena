@@ -2,7 +2,7 @@ import { useTranslation } from 'react-i18next';
 import ReactMarkdown from 'react-markdown';
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
 
-import { type FormEvent, useState } from 'react';
+import { type FormEvent, useEffect, useRef, useState } from 'react';
 
 import { useIsMutating } from '@tanstack/react-query';
 
@@ -141,9 +141,8 @@ const LessonForm = ({
   if (hasNewStart && (!isDirty || isStart)) startOver();
   // Text and picture are saved apart. Saving one must not lose the other.
   const [isPictureDirty, setIsPictureDirty] = useState(false);
-  // A count, so that the message appears anew each time.
-  const [partialSaves, setPartialSaves] = useState(0);
-  const confirmPartialSave = () => setPartialSaves((count) => count + 1);
+  const [isPartlySaved, setIsPartlySaved] = useState(false);
+  if (isPartlySaved && !isDirty && !isPictureDirty) setIsPartlySaved(false);
 
   // The cards can change while the author writes. What they accept must rest on
   // the cards they have seen.
@@ -202,7 +201,7 @@ const LessonForm = ({
   const save = trpc.explorer.saveLesson.useMutation({
     onSuccess: async () => {
       await refresh();
-      if (isPictureDirty) confirmPartialSave();
+      if (isPictureDirty) setIsPartlySaved(true);
       else leave();
     },
     onError: (error) => {
@@ -232,11 +231,26 @@ const LessonForm = ({
   // Only Explorer's own mutations: reading aloud is one, too, and can take long.
   const isLocked = useIsMutating({ mutationKey: [['explorer']] }) > 0;
 
+  // The locked page loses the focus. If the author is still here afterwards,
+  // they go on where they were, without scrolling away from the message.
+  const focusedRef = useRef<Element | null>(null);
+  useEffect(() => {
+    const focused = focusedRef.current;
+    if (isLocked || document.activeElement !== document.body) return;
+    if (focused instanceof HTMLElement) focused.focus({ preventScroll: true });
+  }, [isLocked]);
+  /** Call it before each action, in either form. */
+  const startAction = () => {
+    focusedRef.current = document.activeElement;
+    setIsPartlySaved(false);
+  };
+
   // Two actions can share one message. Starting one removes the message of the
   // other, so that it appears anew if this one fails, too.
   const handleSubmit = (event: FormEvent) => {
     event.preventDefault();
     if (!canSave || isBusy) return;
+    startAction();
     remove.reset();
     save.mutate({ chapterId, title, intro, sourceText: reviewedSource });
   };
@@ -309,10 +323,12 @@ const LessonForm = ({
               canRequest={questions.some((q) => q.answer.trim() !== '')}
               isBusy={isBusy}
               onRequest={() => {
+                startAction();
                 discardDraft.reset();
                 requestDraft.mutate({ chapterId });
               }}
               onDiscard={() => {
+                startAction();
                 requestDraft.reset();
                 discardDraft.mutate({ chapterId });
               }}
@@ -376,7 +392,7 @@ const LessonForm = ({
               </p>
             </div>
 
-            {cardsChanged ? (
+            {cardsChanged && (
               <div
                 // The cards can also change without an action of the author.
                 // The page must not scroll away from what they do then.
@@ -401,16 +417,15 @@ const LessonForm = ({
                   {t('lessonEdit.cardsReviewed')}
                 </Button>
               </div>
-            ) : (
-              (save.isError || remove.isError) && (
-                <p
-                  ref={revealMessage}
-                  role="alert"
-                  className="text-sm font-medium text-error"
-                >
-                  {t('lessonEdit.saveFailed')}
-                </p>
-              )
+            )}
+            {(remove.isError || (save.isError && !cardsChanged)) && (
+              <p
+                ref={revealMessage}
+                role="alert"
+                className="text-sm font-medium text-error"
+              >
+                {t('lessonEdit.saveFailed')}
+              </p>
             )}
 
             <div className="flex flex-wrap gap-3">
@@ -427,6 +442,7 @@ const LessonForm = ({
                   disabled={isBusy}
                   onClick={() => {
                     if (confirm(t('lessonEdit.confirmRemove'))) {
+                      startAction();
                       save.reset();
                       remove.mutate({ chapterId });
                     }
@@ -440,9 +456,8 @@ const LessonForm = ({
           </form>
         </div>
 
-        {partialSaves > 0 && (
+        {isPartlySaved && (
           <p
-            key={partialSaves}
             ref={revealMessage}
             role="status"
             className="mt-5 rounded-lg bg-success-soft px-4 py-3 text-sm font-medium"
@@ -455,7 +470,8 @@ const LessonForm = ({
             lectureId={lectureId}
             chapterId={chapterId}
             isDirty={isPictureDirty}
-            onAccepted={() => (isDirty ? confirmPartialSave() : leave())}
+            onStart={startAction}
+            onAccepted={() => (isDirty ? setIsPartlySaved(true) : leave())}
             onDirtyChange={setIsPictureDirty}
           />
         )}
