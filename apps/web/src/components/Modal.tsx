@@ -32,7 +32,7 @@ export const Modal = ({
       // Chrome before 134 does not know `closedby`, and closes the dialog on the
       // second Escape or Back even if `cancel` is prevented.
       onClose={() => dialogRef.current && open(dialogRef.current)}
-      className={`m-auto flex max-h-[90vh] w-[calc(100%-2rem)] flex-col rounded-xl border border-border bg-surface text-ink shadow-sm outline-none backdrop:bg-ink/40 ${className}`}
+      className={`m-auto flex max-h-[90vh] w-[calc(100%-2rem)] flex-col rounded-xl border border-border bg-surface text-ink shadow-sm outline-none backdrop:bg-black/30 ${className}`}
       {...props}
     />
   );
