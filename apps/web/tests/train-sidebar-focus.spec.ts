@@ -149,5 +149,41 @@ test.describe('Lecture Train - sidebar focus', () => {
     await expect(page.getByText('Q1 Chapter 1', { exact: true })).toBeVisible();
     await page.keyboard.press('Space');
     await expect(page.getByText('A1')).toBeVisible();
+
+    // So does the browser's back within one chapter...
+    await page.goto(`/#/train/${lectureId}/c2/c2q2`);
+    await expect(page.getByText('Q2 Chapter 2', { exact: true })).toBeVisible();
+    await c2.focus();
+    await page.keyboard.press('Enter');
+    await expect(page.getByText('Q1 Chapter 2', { exact: true })).toBeVisible();
+    await expect(c2).toBeFocused();
+    await page.goBack();
+    await expect(page.getByText('Q2 Chapter 2', { exact: true })).toBeVisible();
+    await page.keyboard.press('Space');
+    await expect(page.getByText('A3')).toBeVisible();
+
+    // ...to the entry that already has the focus...
+    await c1.click();
+    await expect(page.getByText('Q1 Chapter 1', { exact: true })).toBeVisible();
+    await c2.focus();
+    await page.goBack();
+    await expect(page.getByText('Q2 Chapter 2', { exact: true })).toBeVisible();
+    await page.keyboard.press('Space');
+    await expect(page.getByText('A3')).toBeVisible();
+
+    // ...and to a chapter that the filter hides.
+    await c1.click();
+    // The app header has a search of its own.
+    const main = page.getByRole('main');
+    await main.getByRole('button', { name: 'Open search' }).click();
+    await main.getByPlaceholder('Search chapters').fill('Chapter 2');
+    await expect(c1).toHaveCount(0);
+    await c2.focus();
+    await page.keyboard.press('Enter');
+    await expect(page.getByText('Q1 Chapter 2', { exact: true })).toBeVisible();
+    await page.goBack();
+    await expect(page.getByText('Q1 Chapter 1', { exact: true })).toBeVisible();
+    await page.keyboard.press('Space');
+    await expect(page.getByText('A1')).toBeVisible();
   });
 });

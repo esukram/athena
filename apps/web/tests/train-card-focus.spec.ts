@@ -6,6 +6,7 @@ import { type Locator, expect, test } from '@playwright/test';
 // a click, Space would activate it again instead of flipping the card.
 test.describe('Lecture Train - card focus', () => {
   let synthesizeRequests: number;
+  let flagUpdates: boolean[];
 
   test.beforeEach(async ({ page }) => {
     const lectureId = 'lecture-focus-2';
@@ -36,8 +37,10 @@ test.describe('Lecture Train - card focus', () => {
         route.fulfill({ json: { result: { data: data() } } }),
       );
     }
+    flagUpdates = [];
     await page.route('**/api/trpc/questions.updateQuestion*', (route) => {
       const { id, isAnnotated } = route.request().postDataJSON();
+      flagUpdates.push(isAnnotated);
       const question = questions.find((q) => q.id === id);
       if (question) question.isAnnotated = isAnnotated;
       return route.fulfill({ json: { result: { data: question } } });
@@ -94,9 +97,13 @@ test.describe('Lecture Train - card focus', () => {
     const flip = page.getByRole('button', { name: 'Flip card' });
     // The second click comes when the page has already changed. It hits whatever
     // is at the same place by then.
-    const doubleClick = async (button: Locator, changed: Locator) => {
+    const doubleClick = async (
+      button: Locator,
+      changed: Locator,
       // Not in the middle: "Flip card" has the gap between the ratings there.
-      await button.hover({ position: { x: 30, y: 20 } });
+      position = { x: 30, y: 20 },
+    ) => {
+      await button.hover({ position });
       await page.mouse.down();
       await page.mouse.up();
       await expect(changed).toBeVisible();
@@ -124,6 +131,32 @@ test.describe('Lecture Train - card focus', () => {
     await page.keyboard.press('Space');
     await expect(flip).toBeVisible();
     await expect(count(2)).toBeVisible();
+    await expect(page.locator('.flipping')).toHaveCount(0);
+
+    // The owl and "Shuffle" are not switched back, but a later click does that.
+    const flagged = page.getByTitle('Question highlighted');
+    await doubleClick(page.getByTitle('Question not highlighted'), flagged, {
+      x: 10,
+      y: 10,
+    });
+    await page.keyboard.press('Space');
+    await expect(page.getByText('A2')).toBeVisible();
+    await expect(page.locator('.flipping')).toHaveCount(0);
+    await page.keyboard.press('Space');
+    await flagged.click();
+    await expect(page.getByTitle('Question not highlighted')).toBeVisible();
+    expect(flagUpdates).toEqual([true, false]);
+
+    const shuffle = page.getByRole('button', { name: 'Shuffle' });
+    const shuffled = page.getByText('Chapter 1/1 · Question 1/3');
+    // Without scrolling, "Shuffle" is at the same place on the page it opens.
+    await page.setViewportSize({ width: 1280, height: 1000 });
+    await doubleClick(shuffle, shuffled);
+    await page.keyboard.press('Space');
+    await expect(page.getByText('A1')).toBeVisible();
+    await expect(shuffled).toBeVisible();
+    await shuffle.click();
+    await expect(count(1)).toBeVisible();
   });
 
   test('the controls keep the focus when used with the keyboard', async ({
@@ -151,6 +184,14 @@ test.describe('Lecture Train - card focus', () => {
     await expect(page.getByTitle('Question highlighted')).toBeFocused();
     await page.keyboard.press('Space');
     await expect(annotate).toBeFocused();
+
+    // "Shuffle" opens another page, which does not keep the focus.
+    const shuffle = page.getByRole('button', { name: 'Shuffle' });
+    for (const pressed of ['true', 'false', 'true']) {
+      await shuffle.focus();
+      await page.keyboard.press('Space');
+      await expect(shuffle).toHaveAttribute('aria-pressed', pressed);
+    }
   });
 
   test('Space flips the card after a click on Stop', async ({ page }) => {
