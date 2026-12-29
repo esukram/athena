@@ -45,7 +45,7 @@ export const LanguageSelector = () => {
             ? 'bg-accent-soft text-accent-soft-ink'
             : 'text-ink-soft hover:bg-surface-2 hover:text-ink'
         }`}
-        aria-label="Select language"
+        aria-label={t('language.select')}
         aria-expanded={isOpen}
         aria-haspopup="listbox"
       >

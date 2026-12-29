@@ -270,7 +270,7 @@ const LectureEditor = () => {
               {updateLecture.error && (
                 <div className="rounded-lg bg-red-50 px-4 py-3 border border-red-200">
                   <p className="text-sm text-error">
-                    Error: {updateLecture.error.message}
+                    {t('lectureEdit.saveFailed')}
                   </p>
                 </div>
               )}
@@ -404,7 +404,7 @@ const LectureEditor = () => {
                               }
                               aria-disabled={reorderChapter.isPending}
                               className="shrink-0 w-12 sm:w-14 px-1.5 sm:px-2 py-1 sm:py-1.5 text-sm bg-surface border border-border rounded-lg focus:ring-2 focus:ring-primary-500 focus:border-primary-500 outline-none transition-colors aria-disabled:opacity-50"
-                              aria-label="Chapter position"
+                              aria-label={t('lectureEdit.chapterPosition')}
                             >
                               {Array.from({ length: totalChapters }, (_, i) => (
                                 <option key={i} value={i}>

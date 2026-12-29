@@ -23,6 +23,7 @@
     "toDark": "Switch to dark mode"
   },
   "language": {
+    "select": "Select language",
     "german": "Deutsch",
     "english": "English"
   },
@@ -63,6 +64,7 @@
     "saveChanges": "Save Changes",
     "saving": "Saving...",
     "savedSuccessfully": "Lecture updated successfully!",
+    "saveFailed": "Saving failed. Please try again.",
     "chapters": "Chapters",
     "newChapterQuestion": "New chapter question",
     "loadingChapters": "Loading chapters...",
@@ -74,6 +76,7 @@
     "moveToLecture": "Move to this lecture",
     "moving": "Moving...",
     "noOtherLectures": "No other lectures available",
+    "chapterPosition": "Chapter position",
     "moveUp": "Move up",
     "moveDown": "Move down",
     "reorderFirst": "First",
