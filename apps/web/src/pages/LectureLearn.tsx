@@ -7,7 +7,6 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import type { Chapter, Question } from '@athena/api';
 
 import { Accordion } from '../components/Accordion';
-import { AppHeader } from '../components/AppHeader';
 import { AutoAdvanceToggle } from '../components/AutoAdvanceToggle';
 import { ChapterMenu } from '../components/ChapterMenu';
 import { ChapterSidebar } from '../components/ChapterSidebar';
@@ -201,191 +200,187 @@ export const LectureLearn = () => {
     : undefined;
 
   return (
-    <div className="min-h-screen bg-background">
-      <AppHeader back={{ to: '/', label: t('lectureTrain.backToLectures') }} />
+    <main className="container mx-auto px-4 py-8 md:pb-12">
+      {/* Lecture Header */}
+      <div className="mb-8">
+        <Accordion title={lecture.title} description={lecture.description} />
+      </div>
 
-      <main className="container mx-auto px-4 py-8 md:pb-12">
-        {/* Lecture Header */}
-        <div className="mb-8">
-          <Accordion title={lecture.title} description={lecture.description} />
+      {chapters.length === 0 ? (
+        <div className="bg-surface border border-border rounded-xl shadow-sm p-8 text-center">
+          <p className="text-on-surface-variant mb-4">
+            {t('lectureTrain.noChaptersYet')}
+          </p>
+          <button
+            onClick={() => navigate(`/edit/${id}`)}
+            className="px-4 py-2 bg-primary-600 hover:bg-primary-700 text-on-primary rounded-lg transition-colors"
+          >
+            {t('lectureTrain.addChapters')}
+          </button>
         </div>
-
-        {chapters.length === 0 ? (
-          <div className="bg-surface border border-border rounded-xl shadow-sm p-8 text-center">
-            <p className="text-on-surface-variant mb-4">
-              {t('lectureTrain.noChaptersYet')}
-            </p>
-            <button
-              onClick={() => navigate(`/edit/${id}`)}
-              className="px-4 py-2 bg-primary-600 hover:bg-primary-700 text-on-primary rounded-lg transition-colors"
-            >
-              {t('lectureTrain.addChapters')}
-            </button>
-          </div>
-        ) : (
-          <div className="grid gap-8 lg:grid-cols-[280px_1fr]">
-            {/* Chapter Navigation */}
-            <ChapterSidebar
-              title={t('lectureEdit.chapters')}
-              chapters={chapters}
-              filteredChapters={filteredChapters}
-              selectedIndex={selectedChapterIndex}
-              onSelect={(chapter: Chapter) =>
-                goToChapter(chapters.findIndex((c) => c.id === chapter.id))
+      ) : (
+        <div className="grid gap-8 lg:grid-cols-[280px_1fr]">
+          {/* Chapter Navigation */}
+          <ChapterSidebar
+            title={t('lectureEdit.chapters')}
+            chapters={chapters}
+            filteredChapters={filteredChapters}
+            selectedIndex={selectedChapterIndex}
+            onSelect={(chapter: Chapter) =>
+              goToChapter(chapters.findIndex((c) => c.id === chapter.id))
+            }
+            isSearchOpen={isSearchOpen}
+            onSearchToggle={() => {
+              setIsSearchOpen(!isSearchOpen);
+              if (isSearchOpen) {
+                setSearchQuery('');
               }
-              isSearchOpen={isSearchOpen}
-              onSearchToggle={() => {
-                setIsSearchOpen(!isSearchOpen);
-                if (isSearchOpen) {
-                  setSearchQuery('');
-                }
-              }}
-              searchQuery={searchQuery}
-              onSearchChange={setSearchQuery}
-              getDisplayText={(chapter: Chapter) => {
-                const firstQ = firstQuestionMap.get(chapter.id);
-                const displayText = firstQ?.question || t('common.untitled');
-                return searchQuery.trim()
-                  ? highlightMatches(displayText)
-                  : displayText;
-              }}
-              searchInputRef={searchInputRef}
-              chapterButtonsRef={chapterButtonsRef}
-            />
+            }}
+            searchQuery={searchQuery}
+            onSearchChange={setSearchQuery}
+            getDisplayText={(chapter: Chapter) => {
+              const firstQ = firstQuestionMap.get(chapter.id);
+              const displayText = firstQ?.question || t('common.untitled');
+              return searchQuery.trim()
+                ? highlightMatches(displayText)
+                : displayText;
+            }}
+            searchInputRef={searchInputRef}
+            chapterButtonsRef={chapterButtonsRef}
+          />
 
-            {/* Chapter Content */}
-            <div className="min-w-0 overflow-hidden bg-surface-container border border-border rounded-xl shadow-sm p-8">
-              {currentChapter ? (
-                <>
-                  <div className="mb-6">
-                    {/* Title row: keep it compact so it stays clean on narrow
+          {/* Chapter Content */}
+          <div className="min-w-0 overflow-hidden bg-surface-container border border-border rounded-xl shadow-sm p-8">
+            {currentChapter ? (
+              <>
+                <div className="mb-6">
+                  {/* Title row: keep it compact so it stays clean on narrow
                         screens — only the chapter pill, voice icon, and menu. */}
-                    <div className="flex justify-between items-start gap-3">
-                      <h2 className="text-2xl font-bold text-on-background">
-                        {currentFirstQuestion?.question || t('common.untitled')}
-                      </h2>
-                      <div className="flex items-center gap-2 shrink-0">
-                        {currentChapter.association && (
-                          <span className="px-3 py-1 text-sm font-medium bg-accent-soft text-accent-soft-ink rounded-full">
-                            {currentChapter.association}
-                          </span>
+                  <div className="flex justify-between items-start gap-3">
+                    <h2 className="text-2xl font-bold text-on-background">
+                      {currentFirstQuestion?.question || t('common.untitled')}
+                    </h2>
+                    <div className="flex items-center gap-2 shrink-0">
+                      {currentChapter.association && (
+                        <span className="px-3 py-1 text-sm font-medium bg-accent-soft text-accent-soft-ink rounded-full">
+                          {currentChapter.association}
+                        </span>
+                      )}
+                      {speechConfigured &&
+                        currentChapterQuestions.length > 0 && (
+                          <VoicePlaybackButton
+                            status={voice.status}
+                            isActive={voice.isActive}
+                            isPaused={voice.isPaused}
+                            onToggle={voice.toggle}
+                          />
                         )}
-                        {speechConfigured &&
-                          currentChapterQuestions.length > 0 && (
-                            <VoicePlaybackButton
-                              status={voice.status}
-                              isActive={voice.isActive}
-                              isPaused={voice.isPaused}
-                              onToggle={voice.toggle}
-                            />
-                          )}
-                        <ChapterMenu
-                          // Closes the editor with its Lecture, not its Chapter:
-                          // auto-advance changes that while the user is typing.
-                          key={id}
-                          chapter={currentChapter}
-                          lectureId={id!}
-                        />
-                      </div>
+                      <ChapterMenu
+                        // Closes the editor with its Lecture, not its Chapter:
+                        // auto-advance changes that while the user is typing.
+                        key={id}
+                        chapter={currentChapter}
+                        lectureId={id!}
+                      />
                     </div>
+                  </div>
 
-                    {/* Auto-advance gets its own row beneath the title so the
+                  {/* Auto-advance gets its own row beneath the title so the
                         toggle never crowds the header on small screens. */}
-                    {speechConfigured && currentChapterQuestions.length > 0 && (
-                      <div className="mt-4">
-                        <AutoAdvanceToggle
-                          checked={voice.autoAdvance}
-                          onChange={voice.setAutoAdvance}
-                        />
-                      </div>
-                    )}
-                  </div>
-
-                  {/* Announces auto-play position and failures to screen readers. */}
-                  <div className="sr-only" aria-live="polite">
-                    {voice.status === 'error'
-                      ? t('speech.autoPlayError')
-                      : voice.currentQuestionIndex !== null &&
-                        t('speech.autoPlayNowPlaying', {
-                          current: voice.currentQuestionIndex + 1,
-                          total: currentChapterQuestions.length,
-                        })}
-                  </div>
-
-                  {questionsQuery.isLoadingError ? (
-                    <div role="alert">
-                      <p className="mb-4 text-error">
-                        {t('explorer.loadFailed')}
-                      </p>
-                      <Button onClick={() => void questionsQuery.refetch()}>
-                        {t('common.retry')}
-                      </Button>
+                  {speechConfigured && currentChapterQuestions.length > 0 && (
+                    <div className="mt-4">
+                      <AutoAdvanceToggle
+                        checked={voice.autoAdvance}
+                        onChange={voice.setAutoAdvance}
+                      />
                     </div>
-                  ) : questionsQuery.isPending ? (
-                    <p className="text-on-surface-variant">
-                      {t('common.loading')}
-                    </p>
-                  ) : currentChapterQuestions.length > 0 ? (
-                    <div className="space-y-8">
-                      {currentChapterQuestions.map((question, index) => (
-                        <div
-                          key={question.id}
-                          ref={(el) => {
-                            if (el) questionElementsRef.current.set(index, el);
-                            else questionElementsRef.current.delete(index);
-                          }}
-                          aria-current={
-                            voice.currentQuestionIndex === index
-                              ? 'true'
-                              : undefined
-                          }
-                          className={`${
-                            index > 0 ? 'pt-8 border-t border-gray-200' : ''
-                          } ${
-                            voice.currentQuestionIndex === index
-                              ? 'rounded-lg ring-2 ring-primary-300 bg-primary-50/40'
-                              : ''
-                          }`.trim()}
-                        >
-                          {index > 0 && (
-                            <h2 className="text-2xl font-bold text-on-background mb-4">
-                              {question.question}
-                            </h2>
-                          )}
-                          {question.answer ? (
-                            <div className="prose prose-lg dark:prose-invert max-w-none">
-                              <ReactMarkdown>{question.answer}</ReactMarkdown>
-                            </div>
-                          ) : (
-                            <p className="text-on-surface-variant italic">
-                              {t('lectureTrain.noAnswerYet')}
-                            </p>
-                          )}
-                        </div>
-                      ))}
-                    </div>
-                  ) : (
-                    <p className="text-on-surface-variant italic">
-                      {t('lectureTrain.noContentYet')}
-                    </p>
                   )}
+                </div>
 
-                  <LectureNavigation
-                    onPrev={() => goToChapter(selectedChapterIndex - 1)}
-                    onNext={() => goToChapter(selectedChapterIndex + 1)}
-                    disablePrev={selectedChapterIndex === 0}
-                    disableNext={selectedChapterIndex === chapters.length - 1}
-                  />
-                </>
-              ) : (
-                <p className="text-on-surface-variant">
-                  {t('lectureTrain.selectAChapter')}
-                </p>
-              )}
-            </div>
+                {/* Announces auto-play position and failures to screen readers. */}
+                <div className="sr-only" aria-live="polite">
+                  {voice.status === 'error'
+                    ? t('speech.autoPlayError')
+                    : voice.currentQuestionIndex !== null &&
+                      t('speech.autoPlayNowPlaying', {
+                        current: voice.currentQuestionIndex + 1,
+                        total: currentChapterQuestions.length,
+                      })}
+                </div>
+
+                {questionsQuery.isLoadingError ? (
+                  <div role="alert">
+                    <p className="mb-4 text-error">
+                      {t('explorer.loadFailed')}
+                    </p>
+                    <Button onClick={() => void questionsQuery.refetch()}>
+                      {t('common.retry')}
+                    </Button>
+                  </div>
+                ) : questionsQuery.isPending ? (
+                  <p className="text-on-surface-variant">
+                    {t('common.loading')}
+                  </p>
+                ) : currentChapterQuestions.length > 0 ? (
+                  <div className="space-y-8">
+                    {currentChapterQuestions.map((question, index) => (
+                      <div
+                        key={question.id}
+                        ref={(el) => {
+                          if (el) questionElementsRef.current.set(index, el);
+                          else questionElementsRef.current.delete(index);
+                        }}
+                        aria-current={
+                          voice.currentQuestionIndex === index
+                            ? 'true'
+                            : undefined
+                        }
+                        className={`${
+                          index > 0 ? 'pt-8 border-t border-gray-200' : ''
+                        } ${
+                          voice.currentQuestionIndex === index
+                            ? 'rounded-lg ring-2 ring-primary-300 bg-primary-50/40'
+                            : ''
+                        }`.trim()}
+                      >
+                        {index > 0 && (
+                          <h2 className="text-2xl font-bold text-on-background mb-4">
+                            {question.question}
+                          </h2>
+                        )}
+                        {question.answer ? (
+                          <div className="prose prose-lg dark:prose-invert max-w-none">
+                            <ReactMarkdown>{question.answer}</ReactMarkdown>
+                          </div>
+                        ) : (
+                          <p className="text-on-surface-variant italic">
+                            {t('lectureTrain.noAnswerYet')}
+                          </p>
+                        )}
+                      </div>
+                    ))}
+                  </div>
+                ) : (
+                  <p className="text-on-surface-variant italic">
+                    {t('lectureTrain.noContentYet')}
+                  </p>
+                )}
+
+                <LectureNavigation
+                  onPrev={() => goToChapter(selectedChapterIndex - 1)}
+                  onNext={() => goToChapter(selectedChapterIndex + 1)}
+                  disablePrev={selectedChapterIndex === 0}
+                  disableNext={selectedChapterIndex === chapters.length - 1}
+                />
+              </>
+            ) : (
+              <p className="text-on-surface-variant">
+                {t('lectureTrain.selectAChapter')}
+              </p>
+            )}
           </div>
-        )}
-      </main>
-    </div>
+        </div>
+      )}
+    </main>
   );
 };

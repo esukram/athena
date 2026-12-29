@@ -17,8 +17,6 @@ vi.mock('react-i18next', () => ({
   }),
 }));
 
-vi.mock('./AppHeader', () => ({ AppHeader: () => null }));
-
 const question = (id: string, order: number): Question => ({
   id,
   chapterId: 'c1',

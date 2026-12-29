@@ -4,7 +4,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { fireEvent, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 
-import { createTrpcTestWrapper } from '../test/trpcTestLink';
+import { createTrpcTestWrapper, deferred } from '../test/trpcTestLink';
 import { GlobalSearch } from './GlobalSearch';
 
 vi.mock('react-i18next', () => ({
@@ -25,6 +25,10 @@ const chapter = (id: string, association: string) => ({
  */
 const renderWithResults = async () => {
   let isRepeated = false;
+  type Results = ReturnType<typeof chapter>[];
+  const response: { b: Results | Promise<Results> } = {
+    b: [chapter('c1', 'First'), chapter('c2', 'Second')],
+  };
   const { Wrapper } = createTrpcTestWrapper({
     lectures: { getLectures: () => [] },
     chapters: {
@@ -34,9 +38,7 @@ const renderWithResults = async () => {
           isRepeated = true;
           return [];
         }
-        return query === 'b'
-          ? [chapter('c1', 'First'), chapter('c2', 'Second')]
-          : new Promise(() => {});
+        return query === 'b' ? response.b : new Promise(() => {});
       },
     },
   });
@@ -57,7 +59,7 @@ const renderWithResults = async () => {
   });
   await userEvent.type(search, 'b');
   await screen.findByRole('button', { name: /First/ });
-  return { search, pathname: () => router.state.location.pathname };
+  return { search, response, pathname: () => router.state.location.pathname };
 };
 
 beforeEach(() => {
@@ -111,6 +113,28 @@ it('says that a search failed, not that it found nothing', async () => {
 
   await screen.findByText('globalSearch.searchFailed');
   expect(screen.queryByText('globalSearch.noResults')).toBeNull();
+});
+
+it('asks for changes when the list is opened again', async () => {
+  const { search, response, pathname } = await renderWithResults();
+  await userEvent.keyboard('{ArrowDown}');
+  await userEvent.click(screen.getByRole('textbox', { name: 'other field' }));
+  const changed = deferred<ReturnType<typeof chapter>[]>();
+  response.b = changed.promise;
+
+  // Nothing is highlighted any more.
+  await userEvent.click(search);
+  await userEvent.keyboard('{Enter}');
+  expect(pathname()).toBe('/');
+
+  // The highlight does not go to another result when the changes arrive.
+  await userEvent.keyboard('{ArrowDown}');
+  changed.resolve([chapter('c0', 'New'), chapter('c1', 'First')]);
+  await screen.findByRole('button', { name: /New/ });
+  await userEvent.keyboard('{Enter}');
+  expect(pathname()).toBe('/');
+  await userEvent.keyboard('{ArrowDown}{Enter}');
+  expect(pathname()).toBe('/learn/l1/c0');
 });
 
 describe('with the focus outside the search field', () => {

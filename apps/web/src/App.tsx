@@ -11,6 +11,7 @@ import { useState } from 'react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { httpLink } from '@trpc/client';
 
+import { AppHeader, type BackLinkHandle } from './components/AppHeader';
 import { FlagSaveFailedToast } from './components/FlagSaveFailedToast';
 import { ToastRegion } from './components/ToastRegion';
 import { UnsavedChapterNotice } from './components/UnsavedChapterNotice';
@@ -24,12 +25,22 @@ import { LessonEdit } from './pages/LessonEdit';
 import { Overview } from './pages/Overview';
 import { trpc } from './utils/trpc';
 
+const backToLectures: BackLinkHandle = {
+  back: { to: '/', label: 'lectureTrain.backToLectures' },
+};
+const backToChapter: BackLinkHandle = {
+  back: { to: '/explore/:id/:chapterId', label: 'lessonEdit.back' },
+};
+
 const router = createHashRouter(
   createRoutesFromElements(
     <Route
       element={
         <>
-          <Outlet />
+          <div className="flex min-h-dvh flex-col bg-background">
+            <AppHeader />
+            <Outlet />
+          </div>
           <ToastRegion>
             <UnsavedChapterNotice />
           </ToastRegion>
@@ -43,14 +54,28 @@ const router = createHashRouter(
       <Route
         path="/train/:id/:chapterId?/:questionId?"
         element={<LectureTrain />}
+        handle={backToLectures}
       />
       <Route
         path="/train-random/:id/:chapterId?/:questionId?"
         element={<LectureTrainRandomized />}
+        handle={backToLectures}
       />
-      <Route path="/explore/:id/:chapterId?" element={<LectureExplore />} />
-      <Route path="/explore/:id/:chapterId/edit" element={<LessonEdit />} />
-      <Route path="/learn/:id/:chapterId?" element={<LectureLearn />} />
+      <Route
+        path="/explore/:id/:chapterId?"
+        element={<LectureExplore />}
+        handle={backToLectures}
+      />
+      <Route
+        path="/explore/:id/:chapterId/edit"
+        element={<LessonEdit />}
+        handle={backToChapter}
+      />
+      <Route
+        path="/learn/:id/:chapterId?"
+        element={<LectureLearn />}
+        handle={backToLectures}
+      />
     </Route>,
   ),
 );

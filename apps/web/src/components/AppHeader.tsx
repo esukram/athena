@@ -1,5 +1,6 @@
 import { ArrowLeft } from 'lucide-react';
-import { Link } from 'react-router-dom';
+import { useTranslation } from 'react-i18next';
+import { Link, generatePath, useMatches } from 'react-router-dom';
 
 import logoSoftDark from '../../assets/logo-mark-soft-dark.png';
 import logoSoftLight from '../../assets/logo-mark-soft-light.png';
@@ -9,11 +10,25 @@ import { LanguageSelector } from './LanguageSelector';
 import { NavMenu } from './NavMenu';
 import { ThemeToggle } from './ThemeToggle';
 
-interface AppHeaderProps {
-  back?: { to: string; label: string };
+/** The `handle` of a route whose page has a back link in the header. */
+export interface BackLinkHandle {
+  back: {
+    /** Can contain the parameters of the route. */
+    to: string;
+    /** A translation key. */
+    label: string;
+  };
 }
 
-export const AppHeader = ({ back }: AppHeaderProps = {}) => {
+/**
+ * Rendered once, in the layout route. A header in each page would be replaced
+ * when the page has loaded, with the text and the focus of its search.
+ */
+export const AppHeader = () => {
+  const { t } = useTranslation();
+  const matches = useMatches();
+  const match = matches[matches.length - 1];
+  const back = (match.handle as BackLinkHandle | undefined)?.back;
   const { theme } = useTheme();
   const logoSrc = theme === 'dark' ? logoSoftDark : logoSoftLight;
 
@@ -23,12 +38,12 @@ export const AppHeader = ({ back }: AppHeaderProps = {}) => {
         <div className="flex items-center gap-3.5">
           {back && (
             <Link
-              to={back.to}
+              to={generatePath(back.to, match.params)}
               className="inline-flex items-center gap-2 rounded-full border border-border bg-surface px-3.5 py-2 text-sm font-semibold text-ink-soft transition-colors hover:text-ink hover:border-accent hover:bg-surface-2 shrink-0"
             >
               <ArrowLeft size={18} />
               <span className="hidden sm:inline whitespace-nowrap">
-                {back.label}
+                {t(back.label)}
               </span>
             </Link>
           )}

@@ -12,7 +12,7 @@ interface ErrorStateProps {
 }
 
 /**
- * A full-page error state component with AppHeader.
+ * The content of a page that could not be shown.
  * Optionally includes an action button.
  */
 export const ErrorState: React.FC<ErrorStateProps> = ({
