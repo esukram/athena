@@ -54,7 +54,7 @@ function createBackend() {
           // A repeated id returns what is stored, like the server.
           let chapter = chapters.find((c) => c.id === id);
           if (!chapter) {
-            chapter = { association: '', ...rest, id };
+            chapter = { association: '', ...rest, id, order: chapters.length };
             chapters.push(chapter);
             for (const q of first) {
               questions.push({
@@ -75,10 +75,14 @@ function createBackend() {
       updateChapter: vi.fn(
         ({
           id,
+          replaces,
           ...data
         }: In['chapters']['updateChapter']): Out['chapters']['updateChapter'] => {
           const chapter = chapters.find((c) => c.id === id);
-          return chapter && Object.assign(chapter, data);
+          if (!chapter || replaces?.includes(chapter.association) === false) {
+            return chapter;
+          }
+          return Object.assign(chapter, data);
         },
       ),
     },
@@ -106,11 +110,18 @@ function createBackend() {
       updateQuestion: vi.fn(
         ({
           id,
+          replaces,
           ...data
         }: In['questions']['updateQuestion']):
           | Out['questions']['updateQuestion']
           | Promise<Out['questions']['updateQuestion']> => {
           const question = questions.find((q) => q.id === id)!;
+          const isKnown = replaces?.some(
+            (known) =>
+              known.question === question.question &&
+              known.answer === question.answer,
+          );
+          if (isKnown === false) return question;
           Object.assign(question, data);
           return question;
         },
@@ -172,14 +183,13 @@ describe('useChapterEditor', () => {
   describe('a new Chapter', () => {
     it('is auto-saved when a Question is added, and save creates only the rest', async () => {
       const { edit, result, backend, onAutoSaved } = renderEditor();
-      act(() => result.current.openNew(3, 'First'));
+      act(() => result.current.openNew('First'));
 
       act(() => void edit().addQuestion());
       await waitFor(() => expect(onAutoSaved).toHaveBeenCalledTimes(1));
       expect(backend.chapters.createChapter).toHaveBeenCalledWith(
         expect.objectContaining({
           lectureId: 'l1',
-          order: 3,
           association: '',
           questions: [expect.objectContaining({ question: 'First' })],
         }),
@@ -204,7 +214,7 @@ describe('useChapterEditor', () => {
       backend.chapters.createChapter.mockImplementationOnce((input) =>
         chapterCreated.promise.then(() => store(input)),
       );
-      act(() => result.current.openNew(0, 'First'));
+      act(() => result.current.openNew('First'));
 
       act(() => void edit().addQuestion());
       await waitFor(() =>
@@ -249,7 +259,7 @@ describe('useChapterEditor', () => {
       backend.chapters.createChapter.mockImplementationOnce((input) =>
         chapterCreated.promise.then(() => store(input)),
       );
-      act(() => result.current.openNew(0, 'First'));
+      act(() => result.current.openNew('First'));
       act(() => void edit().addQuestion());
       await waitFor(() =>
         expect(backend.chapters.createChapter).toHaveBeenCalled(),
@@ -275,7 +285,7 @@ describe('useChapterEditor', () => {
 
     it('stays open after a failed save and retries only what is missing', async () => {
       const { edit, result, backend, onAutoSaved } = renderEditor();
-      act(() => result.current.openNew(0, 'First'));
+      act(() => result.current.openNew('First'));
       act(() => void edit().addQuestion());
       await waitFor(() => expect(onAutoSaved).toHaveBeenCalled());
       const second = edit().draft.questions[1].key;
@@ -307,7 +317,7 @@ describe('useChapterEditor', () => {
       backend.chapters.createChapter.mockImplementationOnce(() => {
         throw new Error('offline');
       });
-      act(() => result.current.openNew(0, 'First'));
+      act(() => result.current.openNew('First'));
 
       await act(() => edit().save());
       expect(edit()).toMatchObject({ saveFailed: true, isDirty: true });
@@ -325,7 +335,7 @@ describe('useChapterEditor', () => {
 
     it('saves a Tag changed after the Chapter was created', async () => {
       const { edit, result, backend, onAutoSaved } = renderEditor();
-      act(() => result.current.openNew(0, 'First'));
+      act(() => result.current.openNew('First'));
       act(() => edit().setTag('Old'));
       act(() => void edit().addQuestion());
       await waitFor(() => expect(onAutoSaved).toHaveBeenCalled());
@@ -347,7 +357,7 @@ describe('useChapterEditor', () => {
 
     it('keeps a Question row identity when auto-save persists it (#297)', async () => {
       const { edit, result, backend, onAutoSaved } = renderEditor();
-      act(() => result.current.openNew(0, 'First'));
+      act(() => result.current.openNew('First'));
       const keyBefore = edit().draft.questions[0].key;
 
       act(() => void edit().addQuestion());
@@ -369,7 +379,7 @@ describe('useChapterEditor', () => {
       backend.chapters.createChapter.mockImplementationOnce((input) =>
         chapterCreated.promise.then(() => store(input)),
       );
-      act(() => result.current.openNew(0, 'First'));
+      act(() => result.current.openNew('First'));
       act(() => void edit().addQuestion());
       await waitFor(() =>
         expect(backend.chapters.createChapter).toHaveBeenCalled(),
@@ -395,7 +405,7 @@ describe('useChapterEditor', () => {
 
     it('is dirty until an auto-save', async () => {
       const { edit, result, onAutoSaved } = renderEditor();
-      act(() => result.current.openNew(0, 'First'));
+      act(() => result.current.openNew('First'));
       expect(edit().isDirty).toBe(true);
 
       act(() => void edit().addQuestion());
@@ -696,6 +706,111 @@ describe('useChapterEditor', () => {
     });
   });
 
+  describe('an existing Chapter without Questions (#520)', () => {
+    it('saves a changed Tag, but no new Chapter without a Question', async () => {
+      const { edit, result, backend } = renderEditor();
+      act(() => result.current.openNew(''));
+      act(() => edit().setTag('New'));
+      expect(edit().canSave).toBe(false);
+
+      backend.questions.getQuestions.mockReturnValueOnce([]);
+      act(() => result.current.openExisting(existingChapter));
+      await waitFor(() => expect(edit().draft.tag).toBe('Tag'));
+      act(() => edit().setTag('New'));
+      expect(edit().canSave).toBe(true);
+      await act(() => edit().save());
+
+      expect(result.current.edit).toBeNull();
+      expect(backend.chapters.updateChapter).toHaveBeenCalledExactlyOnceWith(
+        expect.objectContaining({ id: 'c1', association: 'New' }),
+      );
+      expect(backend.questions.createQuestion).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('newer text from another tab or device (#555)', () => {
+    /** Another tab saves after this one has opened the Chapter. */
+    const openAndChangeElsewhere = async () => {
+      const editor = renderEditor();
+      const { result, backend } = editor;
+      act(() => result.current.openExisting(existingChapter));
+      await waitFor(() => expect(result.current.edit).not.toBeNull());
+      backend.questions.updateQuestion({ id: 'q1', answer: 'Newer' });
+      backend.chapters.updateChapter({ id: 'c1', association: 'Newer' });
+      const stored = () => ({
+        tag: backend.chapters.getChapters()[0].association,
+        answer: (
+          backend.questions.getQuestions({ chapterId: 'c1' }) as Question[]
+        )[0].answer,
+      });
+      return { ...editor, stored };
+    };
+
+    it.each([
+      { keep: 'mine', expected: 'Mine' },
+      { keep: 'newer', expected: 'Newer' },
+    ] as const)(
+      'stays until the user has chosen to keep $keep',
+      async ({ keep, expected }) => {
+        const { edit, result, backend, stored } =
+          await openAndChangeElsewhere();
+        act(() => edit().updateQuestion('q1', { answer: 'Mine' }));
+        act(() => edit().setTag('Mine'));
+        act(() => edit().deleteQuestion('q2'));
+        await act(() => edit().save());
+
+        expect(stored()).toEqual({ tag: 'Newer', answer: 'Newer' });
+        expect(backend.questions.deleteQuestion).not.toHaveBeenCalled();
+        expect(edit()).toMatchObject({ canSave: false, saveFailed: false });
+        expect(edit().newer.tag).toBe('Newer');
+        expect(edit().newer.questions.get('q1')).toMatchObject({
+          question: 'One',
+          answer: 'Newer',
+        });
+
+        act(() => edit().resolveTag(keep));
+        expect(edit().canSave).toBe(false);
+        act(() => edit().resolveQuestion('q1', keep));
+        expect(edit().canSave).toBe(true);
+        await act(() => edit().save());
+        expect(result.current.edit).toBeNull();
+        expect(stored()).toEqual({ tag: expected, answer: expected });
+        expect(backend.questions.deleteQuestion).toHaveBeenCalledOnce();
+      },
+    );
+
+    it('is not replaced by a save that waits for the auto-save that finds it', async () => {
+      const { edit, stored, onAutoSaved } = await openAndChangeElsewhere();
+      act(() => edit().updateQuestion('q1', { answer: 'Mine' }));
+      act(() => void edit().addQuestion());
+      await act(() => edit().save());
+      act(() => void edit().addQuestion());
+      await settle();
+
+      expect(stored().answer).toBe('Newer');
+      expect(edit().newer.questions.has('q1')).toBe(true);
+      expect(onAutoSaved).not.toHaveBeenCalled();
+    });
+
+    it('is not confused with an own write whose answer got lost', async () => {
+      const { edit, result, backend } = renderEditor();
+      act(() => result.current.openExisting(existingChapter));
+      await waitFor(() => expect(result.current.edit).not.toBeNull());
+      const store = backend.questions.updateQuestion.getMockImplementation()!;
+      backend.questions.updateQuestion.mockImplementationOnce((input) => {
+        void store(input);
+        throw new Error('connection lost');
+      });
+      act(() => edit().updateQuestion('q1', { answer: 'First try' }));
+      await act(() => edit().save());
+      expect(edit().saveFailed).toBe(true);
+
+      act(() => edit().updateQuestion('q1', { answer: 'Second try' }));
+      await act(() => edit().save());
+      expect(result.current.edit).toBeNull();
+    });
+  });
+
   describe('the message about a failed save', () => {
     const openWithFailingUpdate = async () => {
       const editor = renderEditor();
@@ -875,11 +990,11 @@ describe('useChapterEditor', () => {
       backend.chapters.createChapter.mockImplementationOnce((input) =>
         chapterCreated.promise.then(() => store(input)),
       );
-      act(() => result.current.openNew(0, 'First'));
+      act(() => result.current.openNew('First'));
       act(() => void edit().addQuestion());
       act(() => edit().close());
 
-      act(() => result.current.openNew(1, 'Another'));
+      act(() => result.current.openNew('Another'));
       chapterCreated.resolve();
       await settle();
 
@@ -904,7 +1019,7 @@ describe('useChapterEditor', () => {
         void store(input);
         return never();
       });
-      act(() => result.current.openNew(0, 'First'));
+      act(() => result.current.openNew('First'));
       act(() => void edit().save());
       await settle();
       expect(edit()).toMatchObject({ isSaving: true, isSlow: false });
@@ -1020,7 +1135,7 @@ describe('useChapterEditor', () => {
         void store(input);
         return never();
       });
-      act(() => result.current.openNew(0, 'First'));
+      act(() => result.current.openNew('First'));
       act(() => void edit().addQuestion());
       await waitUntilSlow();
 
@@ -1041,7 +1156,7 @@ describe('useChapterEditor', () => {
     it('cannot save an unconfirmed Chapter without a Question', async () => {
       const { edit, result, backend } = renderEditor();
       backend.chapters.createChapter.mockImplementationOnce(never);
-      act(() => result.current.openNew(0, 'First'));
+      act(() => result.current.openNew('First'));
       act(() => void edit().addQuestion());
       await waitUntilSlow();
 
@@ -1134,9 +1249,10 @@ describe('useChapterEditor', () => {
 
     it('stays open with what was typed while it ran', async () => {
       const { edit, result, backend } = renderEditor();
-      const updated = deferred<undefined>();
-      backend.questions.updateQuestion.mockImplementationOnce(
-        () => updated.promise,
+      const updated = deferred<void>();
+      const store = backend.questions.updateQuestion.getMockImplementation()!;
+      backend.questions.updateQuestion.mockImplementationOnce((input) =>
+        updated.promise.then(() => store(input)),
       );
       act(() => result.current.openExisting(existingChapter));
       await waitFor(() => expect(result.current.edit).not.toBeNull());
@@ -1146,7 +1262,7 @@ describe('useChapterEditor', () => {
       act(() => edit().updateQuestion('q1', { answer: 'Newer' }));
       act(() => edit().deleteQuestion('q2'));
 
-      await act(async () => updated.resolve(undefined));
+      await act(async () => updated.resolve());
       await waitFor(() => expect(edit().isSaving).toBe(false));
       expect(edit()).toMatchObject({ isSlow: false, isDirty: true });
 
@@ -1231,7 +1347,7 @@ describe('useChapterEditor', () => {
     it('does not block another Chapter', async () => {
       const { edit, result, backend, questionTexts } = renderEditor();
       backend.chapters.createChapter.mockImplementationOnce(never);
-      act(() => result.current.openNew(2, 'First'));
+      act(() => result.current.openNew('First'));
       act(() => void edit().save());
       await settle();
       act(() => edit().close());
@@ -1384,7 +1500,7 @@ describe('useChapterEditor', () => {
       const { edit, result, backend, unmount } = renderEditor();
       const created = deferred<NewChapter>();
       backend.chapters.createChapter.mockReturnValueOnce(created.promise);
-      act(() => result.current.openNew(2, 'First'));
+      act(() => result.current.openNew('First'));
       act(() => void edit().addQuestion());
       await settle();
       act(() => edit().close());
@@ -1403,7 +1519,7 @@ describe('useChapterEditor', () => {
       });
 
       const { edit, result, questionTexts } = renderEditor(backend);
-      act(() => result.current.openUnsaved(unsaved.current!.chapterId, 5));
+      act(() => result.current.openUnsaved(unsaved.current!.chapterId));
       expect(unsaved.current).toBeNull();
       expect(edit()).toMatchObject({ isRestored: true, saveFailed: true });
       expect(questionTexts()).toEqual(['First', '']);
@@ -1411,9 +1527,6 @@ describe('useChapterEditor', () => {
       expect(result.current.edit).toBeNull();
       expect(unsaved.current).toBeNull();
       expect(backend.chapters.createChapter).toHaveBeenCalledTimes(2);
-      expect(backend.chapters.createChapter).toHaveBeenLastCalledWith(
-        expect.objectContaining({ order: 5 }),
-      );
     });
 
     it('is reported while the save is slow, but not once it has succeeded', async () => {
@@ -1437,7 +1550,7 @@ describe('useChapterEditor', () => {
         created.promise.then(() => store(input)),
       );
       backend.questions.createQuestion.mockImplementation(never);
-      act(() => result.current.openNew(2, 'First'));
+      act(() => result.current.openNew('First'));
       let second: string;
       act(() => {
         second = edit().addQuestion()!;
@@ -1464,7 +1577,7 @@ describe('useChapterEditor', () => {
       await settle();
       expect(unsaved.current).toBeNull();
       const { result } = renderEditor(backend);
-      act(() => result.current.openUnsaved(chapterId, 2));
+      act(() => result.current.openUnsaved(chapterId));
       expect(result.current.edit).toBeNull();
     });
   });

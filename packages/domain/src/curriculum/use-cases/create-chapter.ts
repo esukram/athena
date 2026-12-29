@@ -1,3 +1,4 @@
+import { nextChapterOrder } from '../chapter-ordering.js';
 import type { ChapterRepository, New } from '../ports.js';
 import type { Chapter, Question } from '../types.js';
 import type { QuestionUseCaseDeps } from './question-use-cases.js';
@@ -7,9 +8,9 @@ export interface CreateChapterDeps extends QuestionUseCaseDeps {
 }
 
 /**
- * Creates a Chapter with its first Questions, all or nothing. A repeated id is
- * a retry whose first request did arrive: it returns the Chapter and its
- * Questions as stored and changes nothing.
+ * Creates a Chapter with its first Questions, all or nothing, as the last one of
+ * its Lecture. A repeated id is a retry whose first request did arrive: it
+ * returns the Chapter and its Questions as stored and changes nothing.
  */
 export function createChapter(
   {
@@ -21,7 +22,9 @@ export function createChapter(
   {
     questions,
     ...chapter
-  }: New<Chapter> & { questions: Omit<New<Question>, 'chapterId'>[] },
+  }: Omit<New<Chapter>, 'order'> & {
+    questions: Omit<New<Question>, 'chapterId'>[];
+  },
 ): Chapter & { questions: Question[] } {
   return unitOfWork.run(() => {
     const existing = chapter.id && chapterRepository.getById(chapter.id);
@@ -31,7 +34,10 @@ export function createChapter(
         questions: questionRepository.getByChapterId(existing.id),
       };
     }
-    const created = chapterRepository.create(chapter);
+    const order = nextChapterOrder(
+      chapterRepository.getByLectureId(chapter.lectureId),
+    );
+    const created = chapterRepository.create({ ...chapter, order });
     const chapterId = created.id;
     const stored = questions.map((question) =>
       questionRepository.create({ ...question, chapterId }),

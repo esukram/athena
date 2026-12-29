@@ -65,7 +65,6 @@ const LectureEditor = () => {
   const existingAssociations = associationsQuery.data || [];
 
   const chapters = chaptersQuery.data || [];
-  const nextOrder = Math.max(-1, ...chapters.map((c) => c.order)) + 1;
 
   // `UnsavedChapterNotice` leads here to open a draft again. Until the page can
   // show the editor, the notice stays.
@@ -78,7 +77,7 @@ const LectureEditor = () => {
       return;
     }
     // The user may have started another Chapter while the page was loading.
-    if (!chapterEditor.edit) chapterEditor.openUnsaved(draftId, nextOrder);
+    if (!chapterEditor.edit) chapterEditor.openUnsaved(draftId);
     // Back must not open it a second time.
     navigate(pathname, { replace: true, state: null });
   });
@@ -145,7 +144,7 @@ const LectureEditor = () => {
     if (!id || !newChapterQuestion.trim()) return;
 
     // A new Chapter is only persisted once the editor saves it.
-    chapterEditor.openNew(nextOrder, newChapterQuestion);
+    chapterEditor.openNew(newChapterQuestion);
     setNewChapterQuestion('');
   };
 

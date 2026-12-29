@@ -32,13 +32,32 @@ export function createQuestion(
 /**
  * Only a different text is a change of content. Annotating a Question in
  * training and reordering come through here as well.
+ *
+ * Returns the Question as stored. With `replaces`, nothing is changed if its
+ * text is not one of these: somebody else has written a newer one.
  */
 export function updateQuestion(
   { questionRepository, contentListener, unitOfWork }: QuestionUseCaseDeps,
-  { id, ...changes }: { id: string } & Partial<Omit<Question, 'id'>>,
+  {
+    id,
+    replaces,
+    ...changes
+  }: {
+    id: string;
+    replaces?: Pick<Question, 'question' | 'answer'>[];
+  } & Partial<Omit<Question, 'id'>>,
 ): Question | undefined {
   return unitOfWork.run(() => {
     const before = questionRepository.getById(id);
+    if (
+      before &&
+      replaces?.every(
+        (known) =>
+          known.question !== before.question || known.answer !== before.answer,
+      )
+    ) {
+      return before;
+    }
     const after = questionRepository.update(id, changes);
     if (
       before &&
