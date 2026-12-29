@@ -1,8 +1,14 @@
 import { z } from 'zod';
 
-import { deleteChapter, moveChapter, reorderChapter } from '@athena/domain';
+import {
+  createChapter,
+  deleteChapter,
+  moveChapter,
+  reorderChapter,
+} from '@athena/domain';
 
 import { publicProcedure, router } from '../trpc.js';
+import { orderedWriteProcedure } from '../write-order.js';
 
 export const chaptersRouter = router({
   getChapters: publicProcedure
@@ -18,18 +24,20 @@ export const chaptersRouter = router({
     .query(({ ctx, input }) => {
       return ctx.chapterSearchQuery.search(input.query);
     }),
-  createChapter: publicProcedure
+  createChapter: orderedWriteProcedure
     .input(
       z.object({
+        id: z.uuid().optional(),
         lectureId: z.string(),
         association: z.string().default(''),
         order: z.number().int().min(0),
       }),
     )
     .mutation(({ ctx, input }) => {
-      return ctx.chapterRepository.create(input);
+      const { id, lectureId, association, order } = input;
+      return createChapter(ctx, { id, lectureId, association, order });
     }),
-  updateChapter: publicProcedure
+  updateChapter: orderedWriteProcedure
     .input(
       z.object({
         id: z.string(),
@@ -38,7 +46,7 @@ export const chaptersRouter = router({
       }),
     )
     .mutation(({ ctx, input }) => {
-      const { id, ...data } = input;
+      const { id, writeOrder, ...data } = input;
       return ctx.chapterRepository.update(id, data);
     }),
   deleteChapter: publicProcedure

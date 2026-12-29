@@ -29,6 +29,7 @@ const fakeEdit = (overrides: Partial<ChapterEdit>): ChapterEdit => ({
   canSave: true,
   missingTextKey: undefined,
   isSaving: false,
+  isSlow: false,
   saveFailed: false,
   setTag: vi.fn(),
   updateQuestion: vi.fn(),
@@ -303,6 +304,29 @@ describe('EditChapterModal', () => {
 
       cancel();
       expect(confirm).not.toHaveBeenCalled();
+      expect(edit.close).toHaveBeenCalledOnce();
+    });
+
+    it('asks before it leaves a save that takes too long', () => {
+      const confirm = vi.fn(() => false);
+      vi.stubGlobal('confirm', confirm);
+      const edit = fakeEdit({ isSaving: true, isSlow: true });
+      renderInRouter(<EditChapterModal edit={edit} />);
+      expect(screen.getByRole('alert')).toHaveTextContent(
+        'editChapterModal.saveSlow',
+      );
+
+      cancel();
+      expect(confirm).toHaveBeenCalledExactlyOnceWith(
+        'editChapterModal.confirmLeaveWhileSaving',
+      );
+      expect(edit.close).not.toHaveBeenCalled();
+
+      fireEvent.click(screen.getByText('common.retry'));
+      expect(edit.save).toHaveBeenCalledOnce();
+
+      confirm.mockReturnValue(true);
+      cancel();
       expect(edit.close).toHaveBeenCalledOnce();
     });
 

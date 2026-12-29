@@ -437,6 +437,13 @@ export const EditLecture = () => {
         />
 
         <Toast
+          message={t('editChapterModal.reopening')}
+          visible={chapterEditor.isReopening}
+          duration={Infinity}
+          onDismiss={() => {}}
+        />
+
+        <Toast
           message={t('lectureEdit.reorderFailed')}
           variant="error"
           visible={showReorderErrorToast}

@@ -150,6 +150,8 @@
     "confirmDiscardChanges": "You have unsaved changes. Discard them?",
     "confirmLeaveWhileSaving": "Your changes are still being saved. If you leave now, you will not see if this fails. Leave anyway?",
     "autoSaved": "Changes saved",
+    "reopening": "Your last changes to this chapter are still being saved. The editor opens after that.",
+    "saveSlow": "Saving takes longer than expected. Check your connection. You can wait or try again.",
     "questionWithoutText": "Question {{number}} has no text. Enter its text before you save.",
     "saveFailed": "Saving failed. Please try again."
   },

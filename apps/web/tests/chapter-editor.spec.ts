@@ -290,6 +290,54 @@ test.describe('Chapter editor', () => {
     });
   }
 
+  test('a save that never ends can be left, found again and retried', async ({
+    page,
+  }) => {
+    await page.clock.install();
+    await openExistingChapter(page);
+    const updates: { answer: string }[] = [];
+    await page.route('**/api/trpc/questions.updateQuestion*', async (route) => {
+      updates.push(route.request().postDataJSON());
+      // The first request never gets an answer.
+      if (updates.length > 1) {
+        await route.fulfill({ json: { result: { data: null } } });
+      }
+    });
+    const dialogs: string[] = [];
+    page.on('dialog', (dialog) => {
+      dialogs.push(dialog.message());
+      return dialog.accept();
+    });
+    const heading = page.getByRole('heading', { name: 'Edit Chapter' });
+    const answer = page.getByPlaceholder('Write your answer in Markdown...');
+    const message = page.getByText('Saving takes longer than expected.');
+
+    await answer.fill('Important');
+    await page.getByRole('button', { name: 'Save', exact: true }).click();
+    await expect(page.getByRole('button', { name: 'Saving...' })).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(heading).toBeVisible();
+    await expect.poll(() => updates.length).toBe(1);
+
+    await page.clock.fastForward(10_000);
+    await expect(message).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(heading).toHaveCount(0);
+    expect(dialogs).toEqual([
+      expect.stringContaining('Your changes are still being saved.'),
+    ]);
+
+    await page.getByRole('button', { name: 'Edit Chapter' }).click();
+    await expect(message).toBeVisible();
+    await expect(answer).toHaveValue('Important');
+    await page.getByRole('button', { name: 'Try again' }).click();
+    await expect(heading).toHaveCount(0);
+    expect(updates.map((update) => update.answer)).toEqual([
+      'Important',
+      'Important',
+    ]);
+  });
+
   test('Tab reaches the answer preview toggle in both modes', async ({
     page,
   }) => {

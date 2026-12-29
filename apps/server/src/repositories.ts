@@ -5,6 +5,7 @@ import {
   type ChapterRepository,
   type Lecture,
   type LectureRepository,
+  type New,
   type Question,
   type QuestionRepository,
 } from '@athena/domain';
@@ -62,8 +63,10 @@ export function createChapterRepository(db: Database): ChapterRepository {
         .prepare('SELECT * FROM chapters WHERE lectureId = ? ORDER BY "order"')
         .all(lectureId) as Chapter[];
     },
-    create: (chapter: Omit<Chapter, 'id'>): Chapter => {
-      const id = crypto.randomUUID();
+    create: ({
+      id = crypto.randomUUID(),
+      ...chapter
+    }: New<Chapter>): Chapter => {
       db.prepare(
         'INSERT INTO chapters (id, lectureId, association, "order") VALUES (?, ?, ?, ?)',
       ).run(id, chapter.lectureId, chapter.association, chapter.order);
@@ -107,8 +110,10 @@ export function createQuestionRepository(db: Database): QuestionRepository {
         )
         .get(chapterId) as Question | undefined;
     },
-    create: (question: Omit<Question, 'id'>): Question => {
-      const id = crypto.randomUUID();
+    create: ({
+      id = crypto.randomUUID(),
+      ...question
+    }: New<Question>): Question => {
       db.prepare(
         'INSERT INTO questions (id, chapterId, question, answer, "order", isAnnotated) VALUES (?, ?, ?, ?, ?, ?)',
       ).run(
