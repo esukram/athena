@@ -27,8 +27,6 @@ vi.mock('react-i18next', () => ({
     i18n: { language: 'en' },
   }),
 }));
-// The header only contributes the app chrome (search, theme context) here.
-vi.mock('../components/AppHeader', () => ({ AppHeader: () => null }));
 
 const lecture = { id: 'l1', title: 'Physics', description: '', order: 0 };
 const chapters = ['c1', 'c2'].map((id, order) => ({

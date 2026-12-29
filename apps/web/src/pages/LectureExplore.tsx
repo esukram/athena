@@ -7,7 +7,6 @@ import { useEffect, useState } from 'react';
 import type { Chapter, Question } from '@athena/api';
 import { cardTitle, isImportant } from '@athena/domain/explorer';
 
-import { AppHeader } from '../components/AppHeader';
 import { ChapterMenu } from '../components/ChapterMenu';
 import { ErrorState } from '../components/ErrorState';
 import { LoadingState } from '../components/LoadingState';
@@ -157,8 +156,7 @@ const Explorer = () => {
   const picture = lessonQuery.data?.picture ?? null;
 
   return (
-    <div className="flex min-h-dvh flex-col bg-background">
-      <AppHeader back={{ to: '/', label: t('lectureTrain.backToLectures') }} />
+    <>
       <main className="relative isolate flex flex-1 flex-col overflow-hidden">
         {/* Without a picture, the first letter stands large in its place. */}
         <div className="explorer-backdrop" aria-hidden>
@@ -288,7 +286,7 @@ const Explorer = () => {
           onClose={() => setIsPathOpen(false)}
         />
       )}
-    </div>
+    </>
   );
 };
 

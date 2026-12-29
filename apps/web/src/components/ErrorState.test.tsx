@@ -4,11 +4,6 @@ import { fireEvent, render, screen } from '@testing-library/react';
 
 import { ErrorState } from './ErrorState';
 
-// Mock AppHeader to avoid complex dependencies
-vi.mock('./AppHeader', () => ({
-  AppHeader: () => <header data-testid="app-header">Header</header>,
-}));
-
 describe('ErrorState', () => {
   it('renders the error message', () => {
     render(<ErrorState message="Something went wrong" />);
@@ -40,10 +35,5 @@ describe('ErrorState', () => {
 
     fireEvent.click(screen.getByText('Retry'));
     expect(onAction).toHaveBeenCalledTimes(1);
-  });
-
-  it('renders AppHeader', () => {
-    render(<ErrorState message="Error" />);
-    expect(screen.getByTestId('app-header')).toBeInTheDocument();
   });
 });

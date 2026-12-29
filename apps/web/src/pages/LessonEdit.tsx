@@ -15,7 +15,6 @@ import {
   sourceTextOf,
 } from '@athena/domain/explorer';
 
-import { AppHeader } from '../components/AppHeader';
 import { ErrorState } from '../components/ErrorState';
 import { LoadingState } from '../components/LoadingState';
 import { Button } from '../components/buttons/Button';
@@ -268,226 +267,221 @@ const LessonForm = ({
     'w-full rounded-lg border border-border bg-bg px-4 py-3 text-ink';
 
   return (
-    <div className="min-h-screen bg-background">
-      <AppHeader back={{ to: chapterUrl, label: t('lessonEdit.back') }} />
-      <main inert={isLocked} className="container mx-auto px-4 py-8 md:py-10">
-        <h1 className="text-3xl md:text-4xl">{t('lessonEdit.title')}</h1>
-        {isReview && toReview.length > 0 && (
-          <p className="mt-2 text-sm font-semibold text-accent-soft-ink">
-            {t('lessonEdit.toReview', { count: toReview.length })}
-          </p>
-        )}
-        <p className="mt-2 max-w-2xl text-ink-soft">
-          {t('lessonEdit.subtitle')}
+    <main inert={isLocked} className="container mx-auto px-4 py-8 md:py-10">
+      <h1 className="text-3xl md:text-4xl">{t('lessonEdit.title')}</h1>
+      {isReview && toReview.length > 0 && (
+        <p className="mt-2 text-sm font-semibold text-accent-soft-ink">
+          {t('lessonEdit.toReview', { count: toReview.length })}
         </p>
-        {lesson?.isStale && (
-          <p
-            role="status"
-            className="mt-5 max-w-2xl rounded-lg bg-accent-soft px-4 py-3 text-sm font-medium text-accent-soft-ink"
-          >
-            {t('lessonEdit.stale')}
-          </p>
-        )}
+      )}
+      <p className="mt-2 max-w-2xl text-ink-soft">{t('lessonEdit.subtitle')}</p>
+      {lesson?.isStale && (
+        <p
+          role="status"
+          className="mt-5 max-w-2xl rounded-lg bg-accent-soft px-4 py-3 text-sm font-medium text-accent-soft-ink"
+        >
+          {t('lessonEdit.stale')}
+        </p>
+      )}
 
-        <div className="mt-7 grid items-start gap-7 lg:grid-cols-[1fr_1.25fr]">
-          <section
-            aria-labelledby="lesson-cards"
-            className="rounded-xl bg-surface-2 p-5 max-lg:order-2 sm:p-6"
-          >
-            <h2 id="lesson-cards" className="mb-4 text-lg">
-              {t('lessonEdit.cards')}
-            </h2>
-            <div className="divide-y divide-border">
-              {questions.map((question) => (
-                <div key={question.id} className="py-4 first:pt-0 last:pb-0">
-                  <h3 className="mb-2 text-base">
-                    {cardTitle(question.question)}
-                  </h3>
-                  <div className="prose prose-sm dark:prose-invert max-w-none">
-                    <ReactMarkdown
-                      components={{
-                        // In a new tab, so that it never leaves this page.
-                        a: ({ href, children }) => (
-                          <a href={href} target="_blank" rel="noreferrer">
-                            {children}
-                          </a>
-                        ),
-                      }}
-                    >
-                      {question.answer}
-                    </ReactMarkdown>
-                  </div>
+      <div className="mt-7 grid items-start gap-7 lg:grid-cols-[1fr_1.25fr]">
+        <section
+          aria-labelledby="lesson-cards"
+          className="rounded-xl bg-surface-2 p-5 max-lg:order-2 sm:p-6"
+        >
+          <h2 id="lesson-cards" className="mb-4 text-lg">
+            {t('lessonEdit.cards')}
+          </h2>
+          <div className="divide-y divide-border">
+            {questions.map((question) => (
+              <div key={question.id} className="py-4 first:pt-0 last:pb-0">
+                <h3 className="mb-2 text-base">
+                  {cardTitle(question.question)}
+                </h3>
+                <div className="prose prose-sm dark:prose-invert max-w-none">
+                  <ReactMarkdown
+                    components={{
+                      // In a new tab, so that it never leaves this page.
+                      a: ({ href, children }) => (
+                        <a href={href} target="_blank" rel="noreferrer">
+                          {children}
+                        </a>
+                      ),
+                    }}
+                  >
+                    {question.answer}
+                  </ReactMarkdown>
                 </div>
-              ))}
-            </div>
-          </section>
-
-          <form
-            onSubmit={handleSubmit}
-            className="space-y-5 rounded-xl border border-border bg-surface p-5 sm:p-6 lg:sticky lg:top-below-app-header lg:max-h-[calc(100dvh-var(--spacing-below-app-header)-1rem)] lg:scroll-pt-28 lg:overflow-y-auto"
-          >
-            <DraftPanel
-              draft={draft}
-              pauseReason={pauseReason}
-              canRequest={questions.some((q) => q.answer.trim() !== '')}
-              isBusy={isBusy}
-              onRequest={() => {
-                startAction();
-                discardDraft.reset();
-                requestDraft.mutate({ chapterId });
-              }}
-              onDiscard={() => {
-                startAction();
-                requestDraft.reset();
-                discardDraft.mutate({ chapterId });
-              }}
-            />
-            {(requestDraft.isError || discardDraft.isError) && (
-              <p
-                ref={revealMessage}
-                role="alert"
-                className="text-sm font-medium text-error"
-              >
-                {t('lessonDraft.actionFailed')}
-              </p>
-            )}
-            {/* Accepting deletes the draft, so this stays visible (#441). */}
-            {hasNewStart && isDirty && draft?.state === 'ready' && (
-              <div
-                role="status"
-                className="flex flex-wrap items-center gap-3 rounded-lg bg-accent-soft px-4 py-3 text-sm font-medium text-accent-soft-ink lg:sticky lg:-top-6 lg:z-10"
-              >
-                <p>{t('lessonDraft.arrived')}</p>
-                <Button size="sm" onClick={startOver}>
-                  {t('lessonDraft.use')}
-                </Button>
               </div>
-            )}
-            <div>
-              <label
-                htmlFor="lesson-title"
-                className="mb-2 block text-sm font-semibold"
-              >
-                {t('lessonEdit.titleLabel')}
-              </label>
-              <input
-                id="lesson-title"
-                value={title}
-                maxLength={TITLE_MAX}
-                onChange={(e) => setTitle(e.target.value)}
-                placeholder={t('lessonEdit.titlePlaceholder')}
-                className={field}
-              />
-            </div>
-            <div>
-              <label
-                htmlFor="lesson-intro"
-                className="mb-2 block text-sm font-semibold"
-              >
-                {t('lessonEdit.introLabel')}
-              </label>
-              <textarea
-                id="lesson-intro"
-                value={intro}
-                rows={6}
-                maxLength={INTRO_MAX}
-                onChange={(e) => setIntro(e.target.value)}
-                placeholder={t('lessonEdit.introPlaceholder')}
-                aria-describedby="lesson-intro-hint"
-                className={`${field} resize-y leading-relaxed`}
-              />
-              <p id="lesson-intro-hint" className="mt-1 text-sm text-ink-soft">
-                {t('lessonEdit.introHint', { count: intro.length })}
-              </p>
-            </div>
+            ))}
+          </div>
+        </section>
 
-            {cardsChanged && (
-              <div
-                // The cards can also change without an action of the author.
-                // The page must not scroll away from what they do then.
-                ref={
-                  save.error?.data?.code === 'CONFLICT'
-                    ? revealMessage
-                    : undefined
-                }
-                role="alert"
-                className="rounded-lg bg-accent-soft px-4 py-3 text-sm font-medium text-accent-soft-ink"
-              >
-                <p>{t('lessonEdit.cardsChanged')}</p>
-                <Button
-                  size="sm"
-                  onClick={() => {
-                    setReviewedSource(sourceText);
-                    save.reset();
-                    remove.reset();
-                  }}
-                  className="mt-3"
-                >
-                  {t('lessonEdit.cardsReviewed')}
-                </Button>
-              </div>
-            )}
-            {(remove.isError || (save.isError && !cardsChanged)) && (
-              <p
-                ref={revealMessage}
-                role="alert"
-                className="text-sm font-medium text-error"
-              >
-                {t('lessonEdit.saveFailed')}
-              </p>
-            )}
-
-            <div className="flex flex-wrap gap-3">
-              <Button type="submit" size="lg" disabled={!canSave || isBusy}>
-                {t('lessonEdit.accept')}
-              </Button>
-              <Button variant="ghost" size="lg" onClick={goOn}>
-                {t(isReview ? 'lessonEdit.skip' : 'common.cancel')}
-              </Button>
-              {lesson && (
-                <Button
-                  variant="ghost-danger"
-                  size="lg"
-                  disabled={isBusy}
-                  onClick={() => {
-                    const question = isPictureDirty
-                      ? t('lessonEdit.confirmRemoveUnsaved')
-                      : t('lessonEdit.confirmRemove');
-                    if (confirm(question)) {
-                      startAction();
-                      save.reset();
-                      remove.mutate({ chapterId });
-                    }
-                  }}
-                  className="sm:ml-auto"
-                >
-                  {t('lessonEdit.remove')}
-                </Button>
-              )}
-            </div>
-          </form>
-        </div>
-
-        {isPartlySaved && (
-          <p
-            ref={revealMessage}
-            role="status"
-            className="mt-5 rounded-lg bg-success-soft px-4 py-3 text-sm font-medium"
-          >
-            {t('lessonEdit.savedPartly')}
-          </p>
-        )}
-        {lesson && (
-          <PictureSection
-            lectureId={lectureId}
-            chapterId={chapterId}
-            isDirty={isPictureDirty}
-            onStart={startAction}
-            onAccepted={() => (isDirty ? setIsPartlySaved(true) : leave())}
-            onDirtyChange={setIsPictureDirty}
+        <form
+          onSubmit={handleSubmit}
+          className="space-y-5 rounded-xl border border-border bg-surface p-5 sm:p-6 lg:sticky lg:top-below-app-header lg:max-h-[calc(100dvh-var(--spacing-below-app-header)-1rem)] lg:scroll-pt-28 lg:overflow-y-auto"
+        >
+          <DraftPanel
+            draft={draft}
+            pauseReason={pauseReason}
+            canRequest={questions.some((q) => q.answer.trim() !== '')}
+            isBusy={isBusy}
+            onRequest={() => {
+              startAction();
+              discardDraft.reset();
+              requestDraft.mutate({ chapterId });
+            }}
+            onDiscard={() => {
+              startAction();
+              requestDraft.reset();
+              discardDraft.mutate({ chapterId });
+            }}
           />
-        )}
-      </main>
-    </div>
+          {(requestDraft.isError || discardDraft.isError) && (
+            <p
+              ref={revealMessage}
+              role="alert"
+              className="text-sm font-medium text-error"
+            >
+              {t('lessonDraft.actionFailed')}
+            </p>
+          )}
+          {/* Accepting deletes the draft, so this stays visible (#441). */}
+          {hasNewStart && isDirty && draft?.state === 'ready' && (
+            <div
+              role="status"
+              className="flex flex-wrap items-center gap-3 rounded-lg bg-accent-soft px-4 py-3 text-sm font-medium text-accent-soft-ink lg:sticky lg:-top-6 lg:z-10"
+            >
+              <p>{t('lessonDraft.arrived')}</p>
+              <Button size="sm" onClick={startOver}>
+                {t('lessonDraft.use')}
+              </Button>
+            </div>
+          )}
+          <div>
+            <label
+              htmlFor="lesson-title"
+              className="mb-2 block text-sm font-semibold"
+            >
+              {t('lessonEdit.titleLabel')}
+            </label>
+            <input
+              id="lesson-title"
+              value={title}
+              maxLength={TITLE_MAX}
+              onChange={(e) => setTitle(e.target.value)}
+              placeholder={t('lessonEdit.titlePlaceholder')}
+              className={field}
+            />
+          </div>
+          <div>
+            <label
+              htmlFor="lesson-intro"
+              className="mb-2 block text-sm font-semibold"
+            >
+              {t('lessonEdit.introLabel')}
+            </label>
+            <textarea
+              id="lesson-intro"
+              value={intro}
+              rows={6}
+              maxLength={INTRO_MAX}
+              onChange={(e) => setIntro(e.target.value)}
+              placeholder={t('lessonEdit.introPlaceholder')}
+              aria-describedby="lesson-intro-hint"
+              className={`${field} resize-y leading-relaxed`}
+            />
+            <p id="lesson-intro-hint" className="mt-1 text-sm text-ink-soft">
+              {t('lessonEdit.introHint', { count: intro.length })}
+            </p>
+          </div>
+
+          {cardsChanged && (
+            <div
+              // The cards can also change without an action of the author.
+              // The page must not scroll away from what they do then.
+              ref={
+                save.error?.data?.code === 'CONFLICT'
+                  ? revealMessage
+                  : undefined
+              }
+              role="alert"
+              className="rounded-lg bg-accent-soft px-4 py-3 text-sm font-medium text-accent-soft-ink"
+            >
+              <p>{t('lessonEdit.cardsChanged')}</p>
+              <Button
+                size="sm"
+                onClick={() => {
+                  setReviewedSource(sourceText);
+                  save.reset();
+                  remove.reset();
+                }}
+                className="mt-3"
+              >
+                {t('lessonEdit.cardsReviewed')}
+              </Button>
+            </div>
+          )}
+          {(remove.isError || (save.isError && !cardsChanged)) && (
+            <p
+              ref={revealMessage}
+              role="alert"
+              className="text-sm font-medium text-error"
+            >
+              {t('lessonEdit.saveFailed')}
+            </p>
+          )}
+
+          <div className="flex flex-wrap gap-3">
+            <Button type="submit" size="lg" disabled={!canSave || isBusy}>
+              {t('lessonEdit.accept')}
+            </Button>
+            <Button variant="ghost" size="lg" onClick={goOn}>
+              {t(isReview ? 'lessonEdit.skip' : 'common.cancel')}
+            </Button>
+            {lesson && (
+              <Button
+                variant="ghost-danger"
+                size="lg"
+                disabled={isBusy}
+                onClick={() => {
+                  const question = isPictureDirty
+                    ? t('lessonEdit.confirmRemoveUnsaved')
+                    : t('lessonEdit.confirmRemove');
+                  if (confirm(question)) {
+                    startAction();
+                    save.reset();
+                    remove.mutate({ chapterId });
+                  }
+                }}
+                className="sm:ml-auto"
+              >
+                {t('lessonEdit.remove')}
+              </Button>
+            )}
+          </div>
+        </form>
+      </div>
+
+      {isPartlySaved && (
+        <p
+          ref={revealMessage}
+          role="status"
+          className="mt-5 rounded-lg bg-success-soft px-4 py-3 text-sm font-medium"
+        >
+          {t('lessonEdit.savedPartly')}
+        </p>
+      )}
+      {lesson && (
+        <PictureSection
+          lectureId={lectureId}
+          chapterId={chapterId}
+          isDirty={isPictureDirty}
+          onStart={startAction}
+          onAccepted={() => (isDirty ? setIsPartlySaved(true) : leave())}
+          onDirtyChange={setIsPictureDirty}
+        />
+      )}
+    </main>
   );
 };

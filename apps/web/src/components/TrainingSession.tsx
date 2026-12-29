@@ -32,7 +32,6 @@ import { highlightText } from '../utils/highlightText';
 import { scrollBelowHeader } from '../utils/scrollBelowHeader';
 import { trpc } from '../utils/trpc';
 import { Accordion } from './Accordion';
-import { AppHeader } from './AppHeader';
 import { ChapterSidebar } from './ChapterSidebar';
 import { ErrorState } from './ErrorState';
 import { FlashCard } from './FlashCard';
@@ -291,285 +290,276 @@ const TrainingSessionContent = ({
     : 'gap-2';
 
   return (
-    <div className="min-h-screen bg-background">
-      <AppHeader back={{ to: '/', label: t('lectureTrain.backToLectures') }} />
+    <main className="container mx-auto px-4 py-4 md:pb-12 lg:pt-8">
+      <div className="mb-4 lg:mb-8">
+        <Accordion
+          title={lecture.title}
+          description={lecture.description ?? undefined}
+          onHeaderClick={releaseFocus}
+        />
+      </div>
 
-      <main className="container mx-auto px-4 py-4 md:pb-12 lg:pt-8">
-        <div className="mb-4 lg:mb-8">
-          <Accordion
-            title={lecture.title}
-            description={lecture.description ?? undefined}
-            onHeaderClick={releaseFocus}
-          />
+      {sortedChapters.length === 0 && session.status !== 'empty' ? (
+        notice
+      ) : sortedChapters.length === 0 ? (
+        <div className="bg-surface border border-border rounded-xl shadow-sm p-8 text-center">
+          <p className="text-on-surface-variant mb-4">
+            {t('lectureTrain.noChaptersYet')}
+          </p>
+          <button
+            onClick={() => navigate(`/edit/${lectureId}`)}
+            className="px-4 py-2 bg-primary-600 hover:bg-primary-700 text-on-primary rounded-lg transition-colors"
+          >
+            {t('lectureTrain.addChapters')}
+          </button>
         </div>
+      ) : (
+        <div className="grid gap-4 lg:gap-8 lg:grid-cols-[280px_1fr]">
+          <ChapterSidebar
+            title={t('lectureEdit.chapters')}
+            chapters={sortedChapters}
+            filteredChapters={filteredChapters}
+            selectedIndex={selectedChapterIndex}
+            onSelect={(chapter, event) => {
+              session.selectChapter(chapter);
+              releaseFocus(event);
+            }}
+            isSearchOpen={isSearchOpen}
+            onSearchToggle={(event) => {
+              setIsSearchOpen(!isSearchOpen);
+              // When it opens, its text field takes the focus.
+              if (isSearchOpen) releaseFocus(event);
+            }}
+            searchQuery={searchQuery}
+            onSearchChange={setSearchQuery}
+            getDisplayText={(chapter) => {
+              const displayText =
+                firstQuestionText(chapter.id) || t('common.untitled');
+              return highlightText(displayText, searchQuery);
+            }}
+            highlightedChapterIds={session.annotatedChapterIds}
+            searchInputRef={searchInputRef}
+            chapterButtonsRef={chapterButtonsRef}
+            pinnedEntry={
+              (isReview || session.annotatedCount !== 0) && (
+                <ReviewEntry
+                  ref={reviewButtonRef}
+                  count={session.annotatedCount}
+                  isActive={isReview}
+                  onSelect={(event) => {
+                    session.startReview();
+                    releaseFocus(event);
+                  }}
+                />
+              )
+            }
+          />
 
-        {sortedChapters.length === 0 && session.status !== 'empty' ? (
-          notice
-        ) : sortedChapters.length === 0 ? (
-          <div className="bg-surface border border-border rounded-xl shadow-sm p-8 text-center">
-            <p className="text-on-surface-variant mb-4">
-              {t('lectureTrain.noChaptersYet')}
-            </p>
-            <button
-              onClick={() => navigate(`/edit/${lectureId}`)}
-              className="px-4 py-2 bg-primary-600 hover:bg-primary-700 text-on-primary rounded-lg transition-colors"
-            >
-              {t('lectureTrain.addChapters')}
-            </button>
-          </div>
-        ) : (
-          <div className="grid gap-4 lg:gap-8 lg:grid-cols-[280px_1fr]">
-            <ChapterSidebar
-              title={t('lectureEdit.chapters')}
-              chapters={sortedChapters}
-              filteredChapters={filteredChapters}
-              selectedIndex={selectedChapterIndex}
-              onSelect={(chapter, event) => {
-                session.selectChapter(chapter);
-                releaseFocus(event);
-              }}
-              isSearchOpen={isSearchOpen}
-              onSearchToggle={(event) => {
-                setIsSearchOpen(!isSearchOpen);
-                // When it opens, its text field takes the focus.
-                if (isSearchOpen) releaseFocus(event);
-              }}
-              searchQuery={searchQuery}
-              onSearchChange={setSearchQuery}
-              getDisplayText={(chapter) => {
-                const displayText =
-                  firstQuestionText(chapter.id) || t('common.untitled');
-                return highlightText(displayText, searchQuery);
-              }}
-              highlightedChapterIds={session.annotatedChapterIds}
-              searchInputRef={searchInputRef}
-              chapterButtonsRef={chapterButtonsRef}
-              pinnedEntry={
-                (isReview || session.annotatedCount !== 0) && (
-                  <ReviewEntry
-                    ref={reviewButtonRef}
-                    count={session.annotatedCount}
-                    isActive={isReview}
-                    onSelect={(event) => {
-                      session.startReview();
-                      releaseFocus(event);
-                    }}
-                  />
-                )
-              }
-            />
-
-            <div
-              ref={paneRef}
-              tabIndex={-1}
-              onKeyDown={handlePaneKeyDown}
-              // For all buttons in here, also if the click ends outside the one
-              // it began on: the turning card covers the buttons around it for
-              // a moment. Capture, as the card stops some clicks.
-              onClickCapture={releaseFocus}
-              className="min-w-0 outline-none"
-            >
-              {session.savesWhenOnline && (
-                <p
-                  role="status"
-                  className="mb-3 text-sm font-medium text-error"
-                >
-                  {t('lectureTrain.savesWhenOnline')}
-                </p>
-              )}
-              {notice ??
-                (() => {
-                  const question = session.question;
-                  if (!question) return null;
-                  return (
-                    <div>
-                      <div className="flex items-center justify-between gap-4 mb-3">
-                        <div className="text-sm font-medium text-ink-soft">
-                          {mode === 'randomized' && !isReview
-                            ? t('lectureTrain.questionProgressRandomized', {
-                                current: selectedQuestionIndex + 1,
-                                total: currentChapterQuestions.length,
-                                chapterIndex: selectedChapterIndex + 1,
-                                chapterTotal: sortedChapters.length,
-                              })
-                            : t('lectureTrain.questionProgress', {
-                                current: selectedQuestionIndex + 1,
-                                total: currentChapterQuestions.length,
-                              })}
-                          {isReview && currentChapter && (
-                            // A card's text often only makes sense with the
-                            // Chapter it comes from.
-                            <button
-                              type="button"
-                              onClick={session.goToOrigin}
-                              className="line-clamp-2 text-left text-accent hover:underline"
-                            >
-                              {t('lectureTrain.reviewOrigin', {
-                                number:
-                                  sortedChapters.indexOf(currentChapter) + 1,
-                                title:
-                                  firstQuestionText(currentChapter.id) ||
-                                  t('common.untitled'),
-                              })}
-                            </button>
-                          )}
-                        </div>
-                        <ShuffleToggle
-                          checked={mode === 'randomized'}
-                          onChange={(checked, event) =>
-                            stepOnClick(event, () =>
-                              session.setRandomized(checked),
-                            )
-                          }
-                        />
+          <div
+            ref={paneRef}
+            tabIndex={-1}
+            onKeyDown={handlePaneKeyDown}
+            // For all buttons in here, also if the click ends outside the one
+            // it began on: the turning card covers the buttons around it for
+            // a moment. Capture, as the card stops some clicks.
+            onClickCapture={releaseFocus}
+            className="min-w-0 outline-none"
+          >
+            {session.savesWhenOnline && (
+              <p role="status" className="mb-3 text-sm font-medium text-error">
+                {t('lectureTrain.savesWhenOnline')}
+              </p>
+            )}
+            {notice ??
+              (() => {
+                const question = session.question;
+                if (!question) return null;
+                return (
+                  <div>
+                    <div className="flex items-center justify-between gap-4 mb-3">
+                      <div className="text-sm font-medium text-ink-soft">
+                        {mode === 'randomized' && !isReview
+                          ? t('lectureTrain.questionProgressRandomized', {
+                              current: selectedQuestionIndex + 1,
+                              total: currentChapterQuestions.length,
+                              chapterIndex: selectedChapterIndex + 1,
+                              chapterTotal: sortedChapters.length,
+                            })
+                          : t('lectureTrain.questionProgress', {
+                              current: selectedQuestionIndex + 1,
+                              total: currentChapterQuestions.length,
+                            })}
+                        {isReview && currentChapter && (
+                          // A card's text often only makes sense with the
+                          // Chapter it comes from.
+                          <button
+                            type="button"
+                            onClick={session.goToOrigin}
+                            className="line-clamp-2 text-left text-accent hover:underline"
+                          >
+                            {t('lectureTrain.reviewOrigin', {
+                              number:
+                                sortedChapters.indexOf(currentChapter) + 1,
+                              title:
+                                firstQuestionText(currentChapter.id) ||
+                                t('common.untitled'),
+                            })}
+                          </button>
+                        )}
                       </div>
-
-                      {!!progress.total && (
-                        <ProgressBar
-                          current={progress.position}
-                          total={progress.total}
-                        />
-                      )}
-
-                      <div className="mt-5">
-                        <FlashCard
-                          question={question.question}
-                          answer={question.answer || null}
-                          association={currentChapter?.association}
-                          flipped={flipped}
-                          onFlip={handleFlipClick}
-                          flipping={flipping}
-                          annotateButton={
-                            <button
-                              onClick={handleAnnotateClick}
-                              // Held down, Enter would click again and again.
-                              onKeyDown={(event) => {
-                                if (event.repeat) event.preventDefault();
-                              }}
-                              className={`p-1 rounded-full transition-all hover:scale-110 ${
-                                question.isAnnotated
-                                  ? ''
-                                  : 'opacity-50 hover:opacity-100'
-                              }`}
-                              title={
-                                question.isAnnotated
-                                  ? t('lectureTrain.annotated')
-                                  : t('lectureTrain.annotate')
-                              }
-                            >
-                              <span
-                                className={`text-xl ${
-                                  question.isAnnotated ? '' : 'grayscale'
-                                }`}
-                              >
-                                🦉
-                              </span>
-                            </button>
-                          }
-                          voice={
-                            <SpeechPlayButton
-                              // Remounting stops the previous question's audio.
-                              key={question.id}
-                              text={question.question}
-                              language={
-                                (
-                                  i18n.resolvedLanguage ?? i18n.language
-                                ).startsWith('de')
-                                  ? 'de'
-                                  : 'en'
-                              }
-                            />
-                          }
-                        />
-                      </div>
-
-                      {/* The keys keep React from reusing a focused rating
-                          button as "Previous" or "Next" of the next card. */}
-                      {!flipped ? (
-                        <div
-                          key="navigation"
-                          className="flex items-center justify-between gap-3 mt-6"
-                        >
-                          <button
-                            type="button"
-                            className="nav-round"
-                            disabled={isFirstQuestion}
-                            onClick={(event) =>
-                              stepOnClick(event, handlePrevQuestion)
-                            }
-                            aria-label={t('common.previous')}
-                          >
-                            <ChevronLeft size={20} />
-                          </button>
-                          <Button
-                            variant="secondary"
-                            size="lg"
-                            className="flex-1 max-w-[320px] inline-flex items-center justify-center gap-2"
-                            onClick={handleFlipClick}
-                          >
-                            <RotateCw size={18} />
-                            {t('lectureTrain.flipCard')}
-                          </Button>
-                          <button
-                            type="button"
-                            className="nav-round"
-                            disabled={isLastQuestion}
-                            onClick={(event) =>
-                              stepOnClick(event, handleNextQuestion)
-                            }
-                            aria-label={t('common.next')}
-                          >
-                            <ChevronRight size={20} />
-                          </button>
-                        </div>
-                      ) : (
-                        <div
-                          key="rating"
-                          className="flex gap-3 mt-6 justify-center"
-                        >
-                          <button
-                            type="button"
-                            className={`flex-1 max-w-[220px] py-3.5 rounded-lg font-semibold inline-flex items-center justify-center ${rateLayout} bg-surface border border-border text-ink-soft hover:border-accent hover:text-ink transition-colors`}
-                            onClick={(event) =>
-                              stepOnClick(event, session.reviewAgain)
-                            }
-                          >
-                            <RotateCw size={18} />
-                            {t('lectureTrain.reviewAgain')}
-                          </button>
-                          <button
-                            type="button"
-                            className={`flex-1 max-w-[220px] py-3.5 rounded-lg font-semibold inline-flex items-center justify-center ${rateLayout} bg-success text-accent-ink transition-colors hover:opacity-90 active:translate-y-px`}
-                            onClick={(event) =>
-                              stepOnClick(event, session.gotIt)
-                            }
-                          >
-                            <Check size={18} />
-                            {t('lectureTrain.gotIt')}
-                          </button>
-                          {isReview && (
-                            <button
-                              type="button"
-                              title={t('lectureTrain.masteredHint')}
-                              className={`flex-1 max-w-[220px] py-3.5 rounded-lg font-semibold inline-flex items-center justify-center ${rateLayout} bg-accent text-accent-ink transition-colors hover:bg-accent-press active:translate-y-px`}
-                              onClick={(event) =>
-                                stepOnClick(event, session.mastered)
-                              }
-                            >
-                              <CheckCheck size={18} />
-                              {t('lectureTrain.mastered')}
-                            </button>
-                          )}
-                        </div>
-                      )}
+                      <ShuffleToggle
+                        checked={mode === 'randomized'}
+                        onChange={(checked, event) =>
+                          stepOnClick(event, () =>
+                            session.setRandomized(checked),
+                          )
+                        }
+                      />
                     </div>
-                  );
-                })()}
-            </div>
+
+                    {!!progress.total && (
+                      <ProgressBar
+                        current={progress.position}
+                        total={progress.total}
+                      />
+                    )}
+
+                    <div className="mt-5">
+                      <FlashCard
+                        question={question.question}
+                        answer={question.answer || null}
+                        association={currentChapter?.association}
+                        flipped={flipped}
+                        onFlip={handleFlipClick}
+                        flipping={flipping}
+                        annotateButton={
+                          <button
+                            onClick={handleAnnotateClick}
+                            // Held down, Enter would click again and again.
+                            onKeyDown={(event) => {
+                              if (event.repeat) event.preventDefault();
+                            }}
+                            className={`p-1 rounded-full transition-all hover:scale-110 ${
+                              question.isAnnotated
+                                ? ''
+                                : 'opacity-50 hover:opacity-100'
+                            }`}
+                            title={
+                              question.isAnnotated
+                                ? t('lectureTrain.annotated')
+                                : t('lectureTrain.annotate')
+                            }
+                          >
+                            <span
+                              className={`text-xl ${
+                                question.isAnnotated ? '' : 'grayscale'
+                              }`}
+                            >
+                              🦉
+                            </span>
+                          </button>
+                        }
+                        voice={
+                          <SpeechPlayButton
+                            // Remounting stops the previous question's audio.
+                            key={question.id}
+                            text={question.question}
+                            language={
+                              (
+                                i18n.resolvedLanguage ?? i18n.language
+                              ).startsWith('de')
+                                ? 'de'
+                                : 'en'
+                            }
+                          />
+                        }
+                      />
+                    </div>
+
+                    {/* The keys keep React from reusing a focused rating
+                          button as "Previous" or "Next" of the next card. */}
+                    {!flipped ? (
+                      <div
+                        key="navigation"
+                        className="flex items-center justify-between gap-3 mt-6"
+                      >
+                        <button
+                          type="button"
+                          className="nav-round"
+                          disabled={isFirstQuestion}
+                          onClick={(event) =>
+                            stepOnClick(event, handlePrevQuestion)
+                          }
+                          aria-label={t('common.previous')}
+                        >
+                          <ChevronLeft size={20} />
+                        </button>
+                        <Button
+                          variant="secondary"
+                          size="lg"
+                          className="flex-1 max-w-[320px] inline-flex items-center justify-center gap-2"
+                          onClick={handleFlipClick}
+                        >
+                          <RotateCw size={18} />
+                          {t('lectureTrain.flipCard')}
+                        </Button>
+                        <button
+                          type="button"
+                          className="nav-round"
+                          disabled={isLastQuestion}
+                          onClick={(event) =>
+                            stepOnClick(event, handleNextQuestion)
+                          }
+                          aria-label={t('common.next')}
+                        >
+                          <ChevronRight size={20} />
+                        </button>
+                      </div>
+                    ) : (
+                      <div
+                        key="rating"
+                        className="flex gap-3 mt-6 justify-center"
+                      >
+                        <button
+                          type="button"
+                          className={`flex-1 max-w-[220px] py-3.5 rounded-lg font-semibold inline-flex items-center justify-center ${rateLayout} bg-surface border border-border text-ink-soft hover:border-accent hover:text-ink transition-colors`}
+                          onClick={(event) =>
+                            stepOnClick(event, session.reviewAgain)
+                          }
+                        >
+                          <RotateCw size={18} />
+                          {t('lectureTrain.reviewAgain')}
+                        </button>
+                        <button
+                          type="button"
+                          className={`flex-1 max-w-[220px] py-3.5 rounded-lg font-semibold inline-flex items-center justify-center ${rateLayout} bg-success text-accent-ink transition-colors hover:opacity-90 active:translate-y-px`}
+                          onClick={(event) => stepOnClick(event, session.gotIt)}
+                        >
+                          <Check size={18} />
+                          {t('lectureTrain.gotIt')}
+                        </button>
+                        {isReview && (
+                          <button
+                            type="button"
+                            title={t('lectureTrain.masteredHint')}
+                            className={`flex-1 max-w-[220px] py-3.5 rounded-lg font-semibold inline-flex items-center justify-center ${rateLayout} bg-accent text-accent-ink transition-colors hover:bg-accent-press active:translate-y-px`}
+                            onClick={(event) =>
+                              stepOnClick(event, session.mastered)
+                            }
+                          >
+                            <CheckCheck size={18} />
+                            {t('lectureTrain.mastered')}
+                          </button>
+                        )}
+                      </div>
+                    )}
+                  </div>
+                );
+              })()}
           </div>
-        )}
-      </main>
-    </div>
+        </div>
+      )}
+    </main>
   );
 };
 

@@ -46,11 +46,6 @@ const lectures = [
   },
 ];
 
-// PageLayout only contributes the app chrome (header, theme context) here.
-vi.mock('../components/PageLayout', () => ({
-  PageLayout: ({ children }: { children: React.ReactNode }) => <>{children}</>,
-}));
-
 vi.mock('react-i18next', () => ({
   useTranslation: () => ({
     t: (key: string, values?: Record<string, string | number>) => {

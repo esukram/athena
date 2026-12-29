@@ -25,6 +25,7 @@ const chapter = (id: string, association: string) => ({
  */
 const renderWithResults = async () => {
   let isRepeated = false;
+  const results = [chapter('c1', 'First'), chapter('c2', 'Second')];
   const { Wrapper } = createTrpcTestWrapper({
     lectures: { getLectures: () => [] },
     chapters: {
@@ -34,9 +35,7 @@ const renderWithResults = async () => {
           isRepeated = true;
           return [];
         }
-        return query === 'b'
-          ? [chapter('c1', 'First'), chapter('c2', 'Second')]
-          : new Promise(() => {});
+        return query === 'b' ? results : new Promise(() => {});
       },
     },
   });
@@ -57,7 +56,7 @@ const renderWithResults = async () => {
   });
   await userEvent.type(search, 'b');
   await screen.findByRole('button', { name: /First/ });
-  return { search, pathname: () => router.state.location.pathname };
+  return { search, results, pathname: () => router.state.location.pathname };
 };
 
 beforeEach(() => {
@@ -111,6 +110,22 @@ it('says that a search failed, not that it found nothing', async () => {
 
   await screen.findByText('globalSearch.searchFailed');
   expect(screen.queryByText('globalSearch.noResults')).toBeNull();
+});
+
+it('asks for changes when the list is opened again', async () => {
+  const { search, results, pathname } = await renderWithResults();
+  await userEvent.keyboard('{ArrowDown}');
+  await userEvent.click(screen.getByRole('textbox', { name: 'other field' }));
+  results.unshift(chapter('c0', 'New'));
+
+  await userEvent.click(search);
+  await screen.findByRole('button', { name: /New/ });
+
+  // The highlight does not move on to another result.
+  await userEvent.keyboard('{Enter}');
+  expect(pathname()).toBe('/');
+  await userEvent.keyboard('{ArrowDown}{Enter}');
+  expect(pathname()).toBe('/learn/l1/c0');
 });
 
 describe('with the focus outside the search field', () => {
