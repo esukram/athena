@@ -8,7 +8,7 @@ import {
   useState,
 } from 'react';
 
-import { useIsMutating } from '@tanstack/react-query';
+import { useMutationState } from '@tanstack/react-query';
 import { getMutationKey } from '@trpc/react-query';
 
 import type { Chapter, Question } from '@athena/api';
@@ -118,33 +118,49 @@ export function useTrainingSession({
   const updateQuestion = trpc.questions.updateQuestion.useMutation({
     // One write after the other: two ratings of one card must not overtake.
     scope: { id: 'annotate-question' },
-    // Invalidate by the Chapter the server reports for the updated Question.
-    // `onSuccess` sees the latest render, so the current Questions may already
-    // belong to the Chapter the learner moved on to ("Review again").
-    onSuccess: (updated) => {
-      void utils.questions.getQuestions.invalidate(
-        updated ? { chapterId: updated.chapterId } : undefined,
-      );
-    },
+    // The callbacks see the latest render, so the learner may have moved on to
+    // another Lecture or Chapter ("Review again"). Hence the Lecture is kept from
+    // the click, and the Chapter is the one the server reports.
+    onMutate: () => lectureInput,
     onError: () => setSaveFailed(true),
-    // Cancelled first: an initial load that is still running would otherwise
-    // be reused, although it may have been answered before the write. The
-    // refetch is not awaited, it would hold back the next write; it has begun
-    // when this write counts as settled, so the list never looks current.
-    onSettled: async () => {
-      await utils.questions.getAnnotatedQuestionsByLecture.cancel(lectureInput);
-      void utils.questions.getAnnotatedQuestionsByLecture.invalidate(
-        lectureInput,
-      );
+    // The answer goes into both lists: until they are reloaded, they would show
+    // the old flag. Also reloaded after a failure, as only the answer may be lost.
+    // Cancelled first: an initial load that is still running would otherwise be
+    // reused, although it may have been answered before the write. The refetches
+    // are not awaited, they would hold back the next write; they have begun when
+    // this write counts as settled, so the lists never look current.
+    onSettled: async (updated, _error, _input, savedIn = lectureInput) => {
+      const { getQuestions, getAnnotatedQuestionsByLecture } = utils.questions;
+      const chapterInput = updated && { chapterId: updated.chapterId };
+      await Promise.all([
+        getQuestions.cancel(chapterInput),
+        getAnnotatedQuestionsByLecture.cancel(savedIn),
+      ]);
+      if (updated) {
+        getQuestions.setData({ chapterId: updated.chapterId }, (old) =>
+          old?.map((q) => (q.id === updated.id ? updated : q)),
+        );
+        getAnnotatedQuestionsByLecture.setData(savedIn, (old) => {
+          const others = old?.filter((q) => q.id !== updated.id);
+          return updated.isAnnotated ? others?.concat(updated) : others;
+        });
+      }
+      void getQuestions.invalidate(chapterInput);
+      void getAnnotatedQuestionsByLecture.invalidate(savedIn);
     },
   });
 
   // From the shared cache: a write outlives the page it was made on, for
-  // example when the learner switches to randomized order.
-  const isSaving =
-    useIsMutating({
+  // example when the learner switches to randomized order. Oldest first.
+  const saving = useMutationState({
+    filters: {
       mutationKey: getMutationKey(trpc.questions.updateQuestion),
-    }) > 0;
+      status: 'pending',
+    },
+    select: (mutation) =>
+      mutation.state.variables as Pick<Question, 'id'> & Partial<Question>,
+  });
+  const isSaving = saving.length > 0;
 
   const isReview = chapterId === REVIEW_CHAPTER;
   // The entry that opens the Review names the round, later ones carry it on.
@@ -207,7 +223,18 @@ export function useTrainingSession({
       : questionId
         ? questions.findIndex((q) => q.id === questionId)
         : 0;
-  const question: Question | undefined = questions[questionIndex];
+  const savedQuestion: Question | undefined = questions[questionIndex];
+  // A flag that is being saved counts already, so that the next click undoes it.
+  // If the write fails, the saved flag shows again.
+  const savingFlag = [...saving]
+    .reverse()
+    .find(
+      (q) => q.id === savedQuestion?.id && q.isAnnotated !== undefined,
+    )?.isAnnotated;
+  const question = savedQuestion && {
+    ...savedQuestion,
+    isAnnotated: savingFlag ?? savedQuestion.isAnnotated,
+  };
   // In the Review, the Chapter a card comes from.
   const chapter = isReview
     ? chapters.find((c) => c.id === question?.chapterId)
@@ -337,9 +364,13 @@ export function useTrainingSession({
   // URL becomes canonical before anything is ordered.
   useEffect(() => {
     if (needsSeed) {
-      goTo(chapterId, questionId, { replace: true, toSeed: newSeed() });
+      goTo(chapterId, questionId, {
+        replace: true,
+        toSeed: newSeed(),
+        state: { afterTraining },
+      });
     }
-  }, [needsSeed, goTo, chapterId, questionId]);
+  }, [needsSeed, goTo, chapterId, questionId, afterTraining]);
 
   // A URL without a Chapter is only an entrance and gets replaced by where the
   // session starts. Decided once: flagging a card later must not move anyone.
@@ -464,7 +495,7 @@ export function useTrainingSession({
   /** Switches the order. That is not a new start, so it skips the Review. */
   const setRandomized = (randomized: boolean) => {
     const path = `/${randomized ? 'train-random' : 'train'}/${lectureId}${isReview ? `/${REVIEW_CHAPTER}` : ''}`;
-    const state: TrainingLocationState = { skipReview: true };
+    const state: TrainingLocationState = { skipReview: true, afterTraining };
     leaveFor(path, () => navigate(path, { state }));
   };
 
@@ -539,7 +570,9 @@ export function useTrainingSession({
       gotIt();
       return;
     }
-    const others = questions.filter((q) => q !== question).map((q) => q.id);
+    const others = questions
+      .map((q) => q.id)
+      .filter((id) => id !== question.id);
     const following = questions[questionIndex + 1];
     stepTo(REVIEW_CHAPTER, (following ?? question).id, {
       replace: !following,
