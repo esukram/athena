@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 
-import { expect, test } from '@playwright/test';
+import { type Locator, expect, test } from '@playwright/test';
 
 // Space activates a focused button. If Next, Previous, the owl or the read-aloud
 // button kept the focus after a click, Space would activate it again instead of
@@ -88,6 +88,43 @@ test.describe('Lecture Train - card focus', () => {
     await expect(page.getByTitle('Question highlighted')).toBeVisible();
     await page.keyboard.press('Space');
     await expect(page.getByText('A1')).toBeVisible();
+  });
+
+  test('a double click counts as one step', async ({ page }) => {
+    const count = (n: number) => page.getByText(`Question ${n} of 3`);
+    const flip = page.getByRole('button', { name: 'Flip card' });
+    // The second click comes when the page has already changed. It hits whatever
+    // is at the same place by then.
+    const doubleClick = async (button: Locator, changed: Locator) => {
+      // Not in the middle: "Flip card" has the gap between the ratings there.
+      await button.hover({ position: { x: 30, y: 20 } });
+      await page.mouse.down();
+      await page.mouse.up();
+      await expect(changed).toBeVisible();
+      await page.mouse.down({ clickCount: 2 });
+      await page.mouse.up({ clickCount: 2 });
+      // Space does nothing while the card is flipping.
+      await expect(page.locator('.flipping')).toHaveCount(0);
+    };
+
+    // Space only flips the card if the second click left no button focused.
+    await doubleClick(page.getByRole('button', { name: 'Next' }), count(2));
+    await page.keyboard.press('Space');
+    await expect(page.getByText('A2')).toBeVisible();
+
+    // "Flip card" takes the place of the rating buttons...
+    const gotIt = page.getByRole('button', { name: 'Got it' });
+    await doubleClick(gotIt, count(3));
+    await expect(page.getByText('A3')).toBeHidden();
+
+    await doubleClick(page.getByRole('button', { name: 'Previous' }), count(2));
+
+    // ...and the other way round.
+    await doubleClick(flip, gotIt);
+    await expect(page.getByText('A2')).toBeVisible();
+    await page.keyboard.press('Space');
+    await expect(flip).toBeVisible();
+    await expect(count(2)).toBeVisible();
   });
 
   test('the controls keep the focus when used with the keyboard', async ({

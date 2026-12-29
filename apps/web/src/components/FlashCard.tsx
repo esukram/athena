@@ -8,7 +8,7 @@ export interface FlashCardProps {
   answer: string | null;
   association?: string | null;
   flipped: boolean;
-  onFlip: () => void;
+  onFlip: (event: React.MouseEvent) => void;
   flipping: boolean;
   voice?: ReactNode;
   annotateButton?: ReactNode;
