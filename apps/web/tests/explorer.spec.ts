@@ -526,12 +526,22 @@ test('a failed action on the lesson form shows its message in a low window', asy
   });
   await page.route(
     /explorer\.(requestDraft|saveLesson)/,
-    (route) =>
-      route.fulfill({
+    async (route) => {
+      // The locked page loses the focus with the next frame, so an answer
+      // before that would not show whether it comes back.
+      await expect(page.locator(':focus')).toHaveCount(0);
+      await route.fulfill({
         status: 500,
         json: { error: { message: '', code: -32603, data: {} } },
-      }),
+      });
+    },
     { times: 2 },
+  );
+  await page.route('**/api/trpc/explorer.deleteLesson**', (route) =>
+    route.fulfill({
+      status: 500,
+      json: { error: { message: '', code: -32603, data: {} } },
+    }),
   );
   await page.setViewportSize({ width: 1364, height: 500 });
   await page.goto(`/#/explore/${lectureId}/c1/edit`);
@@ -544,15 +554,64 @@ test('a failed action on the lesson form shows its message in a low window', asy
     ratio: 1,
   });
 
+  const error = page.getByText('Saving failed.');
   await title.press('Enter');
-  await expect(page.getByText('Saving failed.')).toBeInViewport({ ratio: 1 });
+  await expect(error).toBeInViewport({ ratio: 1 });
+  // The author can go on typing, and the message stays in view.
+  await expect(title).toBeFocused();
+  await expect(error).toBeInViewport({ ratio: 1 });
 
   // Someone changes a card in another tab.
   cards[1].answer = 'Vier Faktoren';
-  await title.press('Enter');
-  await expect(page.getByText('The cards changed while')).toBeInViewport({
-    ratio: 1,
+  await page.keyboard.press('Enter');
+  const notice = page.getByText('The cards changed while');
+  await expect(notice).toBeInViewport({ ratio: 1 });
+  await expect(error).toHaveCount(0);
+
+  page.once('dialog', (dialog) => dialog.accept());
+  await page.getByRole('button', { name: 'Remove intro' }).click();
+  await expect(error).toBeInViewport({ ratio: 1 });
+  await expect(notice).toBeVisible();
+});
+
+test('a failed picture action shows its message in a low window', async ({
+  page,
+}) => {
+  const { picture, setLesson } = await mockApi(page, 'ready');
+  picture.current = {
+    id: 'p1',
+    alt: 'Eine Vene',
+    labels: [{ x: 40, y: 50, name: 'Thrombus', text: '' }],
+  };
+  setLesson({
+    title: 'Thrombose',
+    intro: 'Mein Text',
+    isStale: false,
+    picture: picture.current,
   });
+  await page.route(/explorer\.(save|remove)Picture/, (route) =>
+    route.fulfill({
+      status: 500,
+      json: { error: { message: '', code: -32603, data: {} } },
+    }),
+  );
+  await page.setViewportSize({ width: 1364, height: 500 });
+  await page.goto(`/#/explore/${lectureId}/c1/edit`);
+  await page.getByLabel('Description').fill('Eine Arterie');
+  const save = page.getByRole('button', { name: 'Save', exact: true });
+  const remove = page.getByRole('button', { name: 'Remove picture' });
+  const error = page.getByText('Saving failed.');
+  page.on('dialog', (dialog) => dialog.accept());
+
+  // Again, and with another action, because the message is still there.
+  for (const button of [save, save, remove]) {
+    await button.evaluate((el) => el.scrollIntoView({ block: 'end' }));
+    await expect(error).not.toBeInViewport();
+    await button.click();
+    await expect(error).toBeInViewport({ ratio: 1 });
+    // Waits for the end of the smooth scroll, which would undo the next one.
+    await error.click({ trial: true });
+  }
 });
 
 test('what is saved while other changes are left is confirmed in view', async ({
@@ -578,7 +637,7 @@ test('what is saved while other changes are left is confirmed in view', async ({
   const message = page.getByText('Saved. There are more changes');
 
   await alt.fill('Eine Arterie');
-  // Twice, because the message of the first time is still there.
+  // Twice, because the message must appear anew.
   for (const text of ['Ein neuer Text.', 'Noch ein Text.']) {
     await page.evaluate(() => window.scrollTo(0, 400));
     await expect(message).not.toBeInViewport();
@@ -592,6 +651,44 @@ test('what is saved while other changes are left is confirmed in view', async ({
   await page.getByRole('button', { name: 'Save', exact: true }).click();
   await expect(message).toBeInViewport({ ratio: 1 });
   await expect(intro).toHaveValue('Ein letzter Text.');
+
+  // The message goes away when a new save starts, also if that fails.
+  await page.route('**/api/trpc/explorer.saveLesson**', (route) =>
+    route.fulfill({
+      status: 500,
+      json: { error: { message: '', code: -32603, data: {} } },
+    }),
+  );
+  await alt.fill('Eine Arterie');
+  await page.getByRole('button', { name: 'Accept', exact: true }).click();
+  await expect(page.getByText('Saving failed.')).toBeVisible();
+  await expect(message).toHaveCount(0);
+});
+
+test('the message about a partial save goes away when nothing is unsaved', async ({
+  page,
+}) => {
+  const { picture, setLesson } = await mockApi(page, 'ready');
+  picture.current = { id: 'p1', alt: 'Eine Vene', labels: [] };
+  setLesson({
+    title: 'Thrombose',
+    intro: 'Mein Text',
+    isStale: false,
+    picture: picture.current,
+  });
+  await page.goto(`/#/explore/${lectureId}/c1/edit`);
+  const alt = page.getByLabel('Description');
+  const message = page.getByText('Saved. There are more changes');
+  await alt.fill('Eine Arterie');
+  await page.getByLabel('Intro', { exact: true }).fill('Ein neuer Text.');
+  await page.getByRole('button', { name: 'Accept', exact: true }).click();
+  await expect(message).toBeVisible();
+
+  await alt.fill('Eine Vene');
+  await expect(message).toHaveCount(0);
+  // The next change has nothing to do with that save.
+  await alt.fill('Eine Kapillare');
+  await expect(message).toHaveCount(0);
 });
 
 test('nothing typed into the editor is lost without a question', async ({
