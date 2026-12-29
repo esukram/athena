@@ -563,16 +563,18 @@ export function useChapterEditor({
       );
       const timeout = new AbortController();
       const { signal } = timeout;
-      const timeoutTimer = setTimeout(() => {
-        timeout.abort();
-        // Otherwise, the next opening would wait for the same request.
-        void utils.chapters.getChapters.cancel({ lectureId });
-      }, SLOW_AFTER_MS);
+      const timeoutTimer = setTimeout(() => timeout.abort(), SLOW_AFTER_MS);
+      // Otherwise, the next opening would wait for the same request.
+      const cancelTimer = setTimeout(
+        () => void utils.chapters.getChapters.cancel({ lectureId }),
+        SLOW_AFTER_MS,
+      );
       // Reload the Tag too: the caller's Chapter may predate that write.
       // If that fails or never ends, the supplied Tag is good enough.
       const chaptersLoaded = utils.chapters.getChapters
         .fetch({ lectureId }, { networkMode: 'always' })
-        .catch(() => [chapter]);
+        .catch(() => [chapter])
+        .finally(() => clearTimeout(cancelTimer));
       let loaded: Question[];
       let chapters: Chapter[];
       try {
