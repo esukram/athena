@@ -28,6 +28,8 @@ describe('layoutAnswer', () => {
 
   it('keeps a paragraph without a label apart from the facts around it', () => {
     const answer = [
+      '**Merke** gut!',
+      '',
       '**Definition:** Entzündung durch Keime',
       '',
       'Frauen sind anfälliger:',
@@ -41,6 +43,7 @@ describe('layoutAnswer', () => {
     ].join('\n');
 
     expect(layoutAnswer(answer)).toEqual([
+      { kind: 'text', text: '**Merke** gut!\n' },
       {
         kind: 'facts',
         facts: [{ label: 'Definition', text: 'Entzündung durch Keime\n' }],
@@ -69,7 +72,22 @@ describe('layoutAnswer', () => {
       'an indented paragraph that continues a list',
       '**Ursache:** Pilze\n\n**Therapie:**\n- Salbe\n\n  Immer gut abtrocknen.',
     ],
-    ['text before the first label', 'Wichtig!\n**A-Teil:** x\n**B-Teil:** y'],
+    [
+      'a second paragraph below a label on its own line',
+      '**Symptome:**\nTyp 1:\n- a\n\nTyp 2:\n- b\n\n**Therapie:** c',
+    ],
+    [
+      'a link that is defined below a paragraph',
+      '**Quelle:** [Leitlinie]\n\n**Stand:** 2024\n\nMehr online.\n\n[Leitlinie]: https://example.com',
+    ],
+    [
+      'a label inside a code block',
+      '**A-Teil:** x\n\nBeispiel:\n\n```\n**B-Teil:** y\n```',
+    ],
+    [
+      'text directly above the first label',
+      'Wichtig!\n**A-Teil:** x\n**B-Teil:** y',
+    ],
     [
       'bold words inside a sentence',
       '**Abduktion** und\n**Adduktion** sind Bewegungen',

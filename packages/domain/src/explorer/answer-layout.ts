@@ -12,8 +12,12 @@ export type AnswerSection =
 const LABEL = /^\*\*([^*:]{2,40})(?::\*\*|\*\*:)(.*)$/;
 
 // Standing alone, a text can turn into other Markdown: "> 140 mm Hg" into a
-// quote without its sign, "[Na+]: 140" into nothing. So only plain beginnings.
-const PLAIN_START = /^(?!\d{1,9}[.)])[\p{L}\p{N}("„]/u;
+// quote without its sign, "[Na+]: 140" into nothing. So only plain beginnings,
+// also in bold or italics.
+const PLAIN_START = /^[*_]{0,3}(?!\d{1,9}[.)])[\p{L}\p{N}("„]/u;
+
+// Code blocks and link definitions can reach beyond their own section.
+const CODE_FENCE_OR_LINK = /^\s*(?:```|~~~|\[[^\]]+\]:)/;
 
 /**
  * Lays out an answer without changing a word of it. Answers written as
@@ -29,6 +33,7 @@ export function layoutAnswer(answer: string): AnswerSection[] {
   let afterBlank = false;
 
   for (const line of answer.split('\n')) {
+    if (CODE_FENCE_OR_LINK.test(line)) return plain;
     const isBlank = !line.trim();
     const [, label, rest] = LABEL.exec(line) ?? [];
     const section = sections.at(-1);
@@ -39,22 +44,20 @@ export function layoutAnswer(answer: string): AnswerSection[] {
       const fact = { label: label.trim(), text };
       labels.push(fact.label);
       if (section?.kind === 'facts') section.facts.push(fact);
+      // Directly below a paragraph, the label is a part of it.
+      else if (section && !afterBlank) return plain;
       else sections.push({ kind: 'facts', facts: [fact] });
-    } else if (!last) {
-      if (!isBlank) return plain;
+    } else if (isBlank) {
+      if (last) last.text += `\n${line}`;
     } else if (
-      section?.kind === 'facts' &&
-      afterBlank &&
-      !isBlank &&
-      last.text.trim()
+      !last ||
+      (section?.kind === 'facts' && afterBlank && last.text.trim())
     ) {
-      // After a blank line, a filled fact is complete. A paragraph can stand
-      // alone, but a list may belong to the fact or to the whole answer.
-      if (!PLAIN_START.test(line)) return plain;
+      // A paragraph can stand alone, but a list may belong to the fact above or
+      // to the whole answer. So may anything below a label on its own line.
+      if (last?.text.startsWith('\n') || !PLAIN_START.test(line)) return plain;
       sections.push({ kind: 'text', text: line });
     } else {
-      // Directly below its label this is text; alone, a link definition.
-      if (last.text === '' && line.trimStart().startsWith('[')) return plain;
       last.text += `\n${line}`;
     }
     afterBlank = isBlank;
