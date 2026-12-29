@@ -3,7 +3,11 @@ import ReactMarkdown from 'react-markdown';
 
 import { useMemo } from 'react';
 
-import { type Fact, layoutAnswer } from '@athena/domain/explorer';
+import {
+  type AnswerSection,
+  type Fact,
+  layoutAnswer,
+} from '@athena/domain/explorer';
 
 const Text = ({ children }: { children: string }) => (
   <div className="prose dark:prose-invert max-w-none prose-p:my-2 prose-ul:my-2 prose-li:my-1">
@@ -29,6 +33,13 @@ const Facts = ({ facts }: { facts: Fact[] }) => (
   </dl>
 );
 
+const SECTION_STYLES: Record<AnswerSection['kind'], string> = {
+  facts: 'border-border-soft not-first:border-t',
+  text: 'border-border-soft py-3 not-first:border-t',
+  // No line above it, because the list may belong to the fact there.
+  list: 'pb-3',
+};
+
 /** One Question's stored answer: with lists of facts if it is written so. */
 export const ExplorerAnswer = ({ answer }: { answer: string }) => {
   const { t } = useTranslation();
@@ -42,19 +53,21 @@ export const ExplorerAnswer = ({ answer }: { answer: string }) => {
     );
   }
   return (
-    <div className="mt-5 divide-y divide-border-soft rounded-xl border border-border bg-surface px-5 sm:px-6">
-      {sections.map((section, index) =>
-        section.kind === 'facts' ? (
+    <div className="mt-5 rounded-xl border border-border bg-surface px-5 sm:px-6">
+      {sections.map((section, index) => (
+        <div
           // Sections never reorder, and only their index is sure to be unique.
           // eslint-disable-next-line @eslint-react/no-array-index-key
-          <Facts key={index} facts={section.facts} />
-        ) : (
-          // eslint-disable-next-line @eslint-react/no-array-index-key
-          <div key={index} className="py-3">
+          key={index}
+          className={SECTION_STYLES[section.kind]}
+        >
+          {section.kind === 'facts' ? (
+            <Facts facts={section.facts} />
+          ) : (
             <Text>{section.text}</Text>
-          </div>
-        ),
-      )}
+          )}
+        </div>
+      ))}
     </div>
   );
 };

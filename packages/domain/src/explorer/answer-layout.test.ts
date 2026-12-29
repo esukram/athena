@@ -63,10 +63,76 @@ describe('layoutAnswer', () => {
     ]);
   });
 
+  it('keeps a list apart from the filled fact above it', () => {
+    const answer = [
+      '**Ursache:** Allergien',
+      '',
+      '- **Akut:** wenige Tage',
+      '',
+      '- **Chronisch:** ab sechs Wochen',
+      '',
+      '**Therapie:** Kortison',
+    ].join('\n');
+
+    expect(layoutAnswer(answer)).toEqual([
+      { kind: 'facts', facts: [{ label: 'Ursache', text: 'Allergien\n' }] },
+      {
+        kind: 'list',
+        text: '- **Akut:** wenige Tage\n\n- **Chronisch:** ab sechs Wochen\n',
+      },
+      { kind: 'facts', facts: [{ label: 'Therapie', text: 'Kortison' }] },
+    ]);
+  });
+
+  it('splits lists only where Markdown does', () => {
+    const answer = [
+      '**Symptome:**',
+      '',
+      '- akut: Fieber',
+      '  1. hoch',
+      '',
+      '- chronisch: Müdigkeit',
+      '',
+      '1. Abstrich',
+      '',
+      '**Therapie:** Ruhe',
+    ].join('\n');
+
+    expect(layoutAnswer(answer)).toEqual([
+      {
+        kind: 'facts',
+        facts: [
+          {
+            label: 'Symptome',
+            text: '\n\n- akut: Fieber\n  1. hoch\n\n- chronisch: Müdigkeit\n',
+          },
+        ],
+      },
+      { kind: 'list', text: '1. Abstrich\n' },
+      { kind: 'facts', facts: [{ label: 'Therapie', text: 'Ruhe' }] },
+    ]);
+  });
+
   it.each([
     [
-      'a list after the last fact may belong to the whole answer',
-      '**Symptome:** Fleck\n\n**Therapie:** Exzision\n\n- **A**symmetrie\n- **B**egrenzung',
+      'a list before the first label',
+      '- Polypen\n\n**Symptome:** Blut\n**Therapie:** OP',
+    ],
+    [
+      'an indented item that may continue a list',
+      '**Symptome:**\n  - Fieber\n\n  1. Abstrich\n\n**Therapie:** Ruhe',
+    ],
+    [
+      'an item that may continue an indented list',
+      '**Symptome:**\n  - Fieber\n\n- Husten\n\n**Therapie:** Ruhe',
+    ],
+    [
+      'a paragraph below a list that follows a fact',
+      '**Symptome:**\nTyp 1:\n\n- a\n\nTyp 2:\n\n- b\n\n**Therapie:** c',
+    ],
+    [
+      'a line across the page that looks like a list item',
+      '**Ursache:** a\n\n* * *\n\n**Therapie:** b',
     ],
     [
       'an indented paragraph that continues a list',
