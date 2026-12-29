@@ -38,10 +38,10 @@ export interface TrainingSessionParams {
 const LAST_QUESTION = '__last__';
 
 /** The Review in place of a Chapter id: every Annotated Question, only those. */
-export const REVIEW_CHAPTER = 'review';
+const REVIEW_CHAPTER = 'review';
 
 /** What the training pages keep in a history entry. */
-export interface TrainingLocationState {
+interface TrainingLocationState {
   /** The entry opened the app, so there is nothing in-app to go back to. */
   firstEntry?: boolean;
   /** Start at the first Chapter although Questions are Annotated. */
@@ -351,27 +351,37 @@ export function useTrainingSession({
     if (start) goTo(start, undefined, { replace: true });
   }, [start, goTo]);
 
-  // The card stays until the navigation has rendered, so the second click of a
-  // double click still reaches it: it must neither add another history entry
-  // nor save the flag again. Reset instead of comparing keys, because Back
-  // returns to an entry with the same key. Back can also overtake the step:
-  // then the key never changes, and only `popstate` tells.
+  // Where the learner is on the way to. The page stays until the navigation has
+  // rendered, so the second click of a double click still reaches it: it must
+  // neither add another history entry nor save the flag again. Reset instead of
+  // comparing keys, because Back returns to an entry with the same key. Back can
+  // also overtake the navigation: then the key never changes, and only
+  // `popstate` tells.
   // A layout effect, so that no click on the new card finds the guard still set.
-  const isSteppingRef = useRef(false);
+  const pendingRef = useRef<string | null>(null);
   useLayoutEffect(() => {
     const release = () => {
-      isSteppingRef.current = false;
+      pendingRef.current = null;
     };
     release();
     window.addEventListener('popstate', release);
     return () => window.removeEventListener('popstate', release);
   }, [location.key]);
 
+  /** Navigates, unless the learner is already on the way to that target. */
+  const leaveFor = (target: string, leave: () => void) => {
+    if (pendingRef.current === target) return;
+    pendingRef.current = target;
+    leave();
+  };
+
+  /** `goTo` from anywhere on the page: the last of several targets wins. */
+  const jumpTo = (...args: Parameters<typeof goTo>) =>
+    leaveFor(`${args[0]}/${args[1] ?? ''}`, () => goTo(...args));
+
   /** `goTo` for leaving the current card, at most once until that rendered. */
-  const stepTo: typeof goTo = (...args) => {
-    if (isSteppingRef.current) return;
-    isSteppingRef.current = true;
-    return goTo(...args);
+  const stepTo: typeof jumpTo = (...args) => {
+    if (pendingRef.current === null) jumpTo(...args);
   };
 
   /** To a Question where the learner is: in the Chapter or in the round. */
@@ -411,18 +421,33 @@ export function useTrainingSession({
     }
   };
 
-  const selectChapter = (target: Chapter) => goTo(target.id);
+  /** Opens the Chapter at its start; if it is there, without a new entry. */
+  const selectChapter = (target: Chapter) =>
+    jumpTo(target.id, undefined, {
+      replace:
+        pendingRef.current === null &&
+        target.id === chapterId &&
+        questionIndex === 0 &&
+        status !== 'finished',
+    });
 
   /** Opens the Review with a new round of what is flagged by now. */
   const startReview = () =>
-    goTo(REVIEW_CHAPTER, undefined, {
-      replace: isReview && !questionId,
+    jumpTo(REVIEW_CHAPTER, undefined, {
+      replace: pendingRef.current === null && isReview && !questionId,
       state: { afterTraining: afterTraining || status === 'finished' },
     });
 
   /** From a card of the Review to the same card in its Chapter. */
   const goToOrigin = () => {
-    if (chapter && question) goTo(chapter.id, question.id);
+    if (chapter && question) stepTo(chapter.id, question.id);
+  };
+
+  /** Switches the order. That is not a new start, so it skips the Review. */
+  const setRandomized = (randomized: boolean) => {
+    const path = `/${randomized ? 'train-random' : 'train'}/${lectureId}${isReview ? `/${REVIEW_CHAPTER}` : ''}`;
+    const state: TrainingLocationState = { skipReview: true };
+    leaveFor(path, () => navigate(path, { state }));
   };
 
   // Resolve the placeholder once the Chapter's Questions are known. The
@@ -484,7 +509,7 @@ export function useTrainingSession({
    * comes up again at the end of the round; as the last card, right away.
    */
   const reviewAgain = () => {
-    if (!question || isSteppingRef.current) return;
+    if (!question || pendingRef.current !== null) return;
     updateQuestion.mutate({ id: question.id, isAnnotated: true });
     if (!isReview) {
       gotIt();
@@ -500,7 +525,7 @@ export function useTrainingSession({
 
   /** Take the current Question out of the Review, then move on. */
   const mastered = () => {
-    if (!question || isSteppingRef.current) return;
+    if (!question || pendingRef.current !== null) return;
     updateQuestion.mutate({ id: question.id, isAnnotated: false });
     gotIt();
   };
@@ -536,6 +561,7 @@ export function useTrainingSession({
     isReview,
     startReview,
     goToOrigin,
+    setRandomized,
     progress: isReview
       ? { position: cursor.selectedQuestionIndex + 1, total: questions.length }
       : {
