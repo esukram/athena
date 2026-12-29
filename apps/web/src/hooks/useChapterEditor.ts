@@ -150,16 +150,23 @@ const newSession = (
   view: null,
 });
 
-/** Keys of the persisted Questions that are no longer in the draft. */
+/**
+ * Keys of the persisted Questions that are no longer in the draft. None before
+ * a new Chapter is confirmed: deleting its Questions could leave it empty.
+ */
 const removedKeys = (s: Session, draft: ChapterDraft) =>
-  [...s.persisted.keys()].filter(
-    (key) => !draft.questions.some((q) => q.key === key),
-  );
+  s.isChapterCreated
+    ? [...s.persisted.keys()].filter(
+        (key) => !draft.questions.some((q) => q.key === key),
+      )
+    : [];
 
 /** Key of the first Question without text that `save` must not skip. */
 const findMissingTextKey = (s: Session, draft: ChapterDraft) =>
   draft.questions.find(
-    (q) => !hasText(q) && (s.persisted.has(q.key) || !isBlank(q)),
+    (q) =>
+      !hasText(q) &&
+      ((s.isChapterCreated && s.persisted.has(q.key)) || !isBlank(q)),
   )?.key;
 
 /** Ignores removed Questions; `removedKeys` finds them. */
@@ -319,23 +326,28 @@ export function useChapterEditor({
     const { chapterId } = s;
     const writeOrder = { writer: s.writer.id, attempt: s.writer.attempt };
     let created = false;
-    // Without Questions, only what an earlier attempt may have stored is deleted.
-    if (!s.isChapterCreated && questions.length > 0) {
+    if (!s.isChapterCreated) {
       for (const { id, ...content } of questions) {
         s.persisted.set(id, { ...content, unconfirmed: 'create' });
       }
       s.persistedTag = null;
-      const stored = await utils.client.chapters.createChapter.mutate(
-        {
-          id: chapterId,
-          lectureId,
-          order: s.order,
-          association: draft.tag,
-          questions,
-          writeOrder,
-        },
-        { signal },
-      );
+      const stored = await utils.client.chapters.createChapter
+        .mutate(
+          {
+            id: chapterId,
+            lectureId,
+            order: s.order,
+            association: draft.tag,
+            questions,
+            writeOrder,
+          },
+          { signal },
+        )
+        .catch((error: unknown) => {
+          // Only the answer may be lost: then the Chapter is in the list.
+          void refresh(chapterId);
+          throw error;
+        });
       s.isChapterCreated = true;
       // Not the draft: an earlier attempt may have created the Chapter.
       s.persistedTag = stored.association;

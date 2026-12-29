@@ -290,7 +290,13 @@ describe('useChapterEditor', () => {
     });
 
     it('creates the Chapter with its Question in one request, also after a failure (#503)', async () => {
-      const { edit, result, backend } = renderEditor();
+      const { edit, result, backend, queryClient } = renderEditor();
+      const chaptersKey = getQueryKey(
+        trpc.chapters.getChapters,
+        { lectureId: 'l1' },
+        'query',
+      );
+      queryClient.setQueryData(chaptersKey, []);
       backend.chapters.createChapter.mockImplementationOnce(() => {
         throw new Error('offline');
       });
@@ -298,6 +304,8 @@ describe('useChapterEditor', () => {
 
       await act(() => edit().save());
       expect(edit()).toMatchObject({ saveFailed: true, isDirty: true });
+      // The server may have stored it, and only the answer was lost.
+      expect(queryClient.getQueryState(chaptersKey)?.isInvalidated).toBe(true);
 
       await act(() => edit().save());
       expect(result.current.edit).toBeNull();
@@ -896,7 +904,7 @@ describe('useChapterEditor', () => {
       ]);
     });
 
-    it('keeps in mind that the server may hold a Question it never confirmed', async () => {
+    it('finds out on a retry that the server holds a Question it never confirmed', async () => {
       const { edit, result, backend } = renderEditor();
       const store = backend.chapters.createChapter.getMockImplementation()!;
       backend.chapters.createChapter.mockImplementationOnce((input) => {
@@ -910,38 +918,55 @@ describe('useChapterEditor', () => {
       const [first, second] = edit().draft.questions;
       act(() => edit().updateQuestion(second.key, { question: 'Second' }));
       act(() => edit().updateQuestion(first.key, { question: '' }));
+      await act(() => edit().save());
       expect(edit().missingTextKey).toBe(first.key);
+
       act(() => edit().deleteQuestion(first.key));
       await act(() => edit().save());
-
       expect(result.current.edit).toBeNull();
       expect(backend.questions.deleteQuestion).toHaveBeenCalledExactlyOnceWith(
         expect.objectContaining({ id: first.key }),
       );
     });
 
-    it('creates no Chapter without a Question after its only one was removed', async () => {
+    it('cannot save an unconfirmed Chapter without a Question', async () => {
       const { edit, result, backend } = renderEditor();
       backend.chapters.createChapter.mockImplementationOnce(never);
       act(() => result.current.openNew(0, 'First'));
-      act(() => edit().setTag('Tag'));
       act(() => void edit().addQuestion());
       await waitUntilSlow();
 
-      const { key } = edit().draft.questions[0];
-      act(() => edit().deleteQuestion(key));
-      act(() => edit().setTag(''));
-      expect(edit()).toMatchObject({ isDirty: true, canSave: true });
-      await act(() => edit().save());
+      act(() => edit().deleteQuestion(edit().draft.questions[0].key));
+      expect(edit()).toMatchObject({ isDirty: true, canSave: false });
+    });
 
+    it('retries a Question of an existing Chapter that the server has stored', async () => {
+      const { edit, result, backend } = renderEditor();
+      const store = backend.questions.createQuestion.getMockImplementation()!;
+      act(() => result.current.openExisting(existingChapter));
+      await waitFor(() => expect(result.current.edit).not.toBeNull());
+      let key!: string;
+      act(() => {
+        key = edit().addQuestion()!;
+      });
+      act(() => edit().updateQuestion(key, { question: 'Three' }));
+      let stored!: Question | Promise<Question>;
+      backend.questions.createQuestion
+        .mockImplementationOnce((input) => {
+          stored = store(input);
+          return never();
+        })
+        .mockImplementationOnce(() => stored);
+      act(() => void edit().save());
+      await waitUntilSlow();
+
+      act(() => edit().updateQuestion(key, { answer: 'Newer' }));
+      await act(() => edit().save());
       expect(result.current.edit).toBeNull();
-      expect(backend.chapters.createChapter).toHaveBeenCalledTimes(1);
-      expect(backend.questions.deleteQuestion).toHaveBeenCalledExactlyOnceWith(
-        expect.objectContaining({ id: key }),
-      );
-      // The first request may have stored the Tag as well.
-      expect(backend.chapters.updateChapter).toHaveBeenCalledExactlyOnceWith(
-        expect.objectContaining({ association: '' }),
+      expect(backend.questions.createQuestion).toHaveBeenCalledTimes(2);
+      // The server kept the text of the first attempt.
+      expect(backend.questions.updateQuestion).toHaveBeenCalledExactlyOnceWith(
+        expect.objectContaining({ id: key, answer: 'Newer' }),
       );
     });
 
