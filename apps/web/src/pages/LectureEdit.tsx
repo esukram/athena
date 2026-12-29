@@ -321,7 +321,7 @@ const LectureEditor = () => {
           </Accordion>
         </div>
 
-        <div className="grid gap-8">
+        <div>
           {/* Chapters Section */}
           <Card className="space-y-6">
             <h3 className="text-xl font-semibold text-on-surface">
@@ -329,7 +329,7 @@ const LectureEditor = () => {
             </h3>
 
             {/* Add Chapter Form */}
-            <form onSubmit={handleAddChapter} className="flex gap-3">
+            <form onSubmit={handleAddChapter} className="flex flex-wrap gap-3">
               <input
                 ref={newChapterInputRef}
                 type="text"
@@ -426,9 +426,9 @@ const LectureEditor = () => {
                       <div
                         key={chapter.id}
                         data-chapter-id={chapter.id}
-                        className="p-3 sm:p-4 bg-bg-tint rounded-lg border border-border grid grid-cols-[1fr_auto_auto] items-center gap-2 sm:gap-4"
+                        className="p-3 sm:p-4 bg-bg-tint rounded-lg border border-border grid grid-cols-[1fr_auto] sm:grid-cols-[1fr_auto_auto] items-center gap-2 sm:gap-4"
                       >
-                        <div className="min-w-0">
+                        <div className="min-w-0 max-sm:col-span-2">
                           <div className="flex items-center gap-2 sm:gap-3">
                             {/* Position dropdown */}
                             <select

@@ -975,6 +975,30 @@ test.describe('Chapter editor', () => {
     await expect(page.getByPlaceholder('New chapter question')).toBeFocused();
   });
 
+  test('the chapters and the editor fit on a narrow phone', async ({
+    browser,
+  }) => {
+    // On a phone, a page that is too wide also makes the editor too wide.
+    const page = await browser.newPage({
+      viewport: { width: 320, height: 800 },
+      isMobile: true,
+      // The labels are longer than in English.
+      locale: 'de-DE',
+    });
+    await mockApi(page, ['c1']);
+    await page.goto(`/#/edit/${lectureId}`);
+    const edit = page.getByRole('button', { name: 'Kapitel bearbeiten' });
+    await expect(edit).toBeVisible();
+    const pageWidth = () =>
+      page.evaluate(() => document.documentElement.scrollWidth);
+    expect(await pageWidth()).toBe(320);
+
+    await edit.click();
+    const editor = (await page.getByRole('dialog').boundingBox())!;
+    expect(editor.x + editor.width).toBeLessThanOrEqual(320);
+    await page.close();
+  });
+
   test('the delete button is large enough for touch and leaves room for the chevron', async ({
     page,
   }) => {
