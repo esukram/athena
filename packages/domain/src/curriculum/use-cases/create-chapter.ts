@@ -1,9 +1,11 @@
 import { nextOrder } from '../chapter-ordering.js';
-import type { ChapterRepository, New } from '../ports.js';
+import { LectureNotFoundError } from '../errors.js';
+import type { ChapterRepository, LectureRepository, New } from '../ports.js';
 import type { Chapter, Question } from '../types.js';
 import type { QuestionUseCaseDeps } from './question-use-cases.js';
 
 export interface CreateChapterDeps extends QuestionUseCaseDeps {
+  lectureRepository: LectureRepository;
   chapterRepository: ChapterRepository;
 }
 
@@ -11,9 +13,12 @@ export interface CreateChapterDeps extends QuestionUseCaseDeps {
  * Creates a Chapter with its first Questions, all or nothing, as the last one of
  * its Lecture. A repeated id is a retry whose first request did arrive: it
  * returns the Chapter and its Questions as stored and changes nothing.
+ *
+ * @throws {LectureNotFoundError} if the Lecture does not exist.
  */
 export function createChapter(
   {
+    lectureRepository,
     chapterRepository,
     questionRepository,
     contentListener,
@@ -33,6 +38,9 @@ export function createChapter(
         ...existing,
         questions: questionRepository.getByChapterId(existing.id),
       };
+    }
+    if (!lectureRepository.getById(chapter.lectureId)) {
+      throw new LectureNotFoundError(chapter.lectureId);
     }
     const order = nextOrder(
       chapterRepository.getByLectureId(chapter.lectureId),

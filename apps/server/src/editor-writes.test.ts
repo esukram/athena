@@ -195,6 +195,17 @@ describe('a chapter deleted in another tab (#589)', () => {
   });
 });
 
+describe('a lecture deleted in another tab (#602)', () => {
+  it('is reported as missing when one of its chapters is created', async () => {
+    const { chapterId: id } = await createCards();
+    await api.lectures.deleteLecture({ id: lectureId });
+
+    await expect(
+      api.chapters.createChapter({ id, lectureId }),
+    ).rejects.toMatchObject({ code: 'NOT_FOUND' });
+  });
+});
+
 describe('a retried create', () => {
   it('returns what is stored, without a copy or a change', async () => {
     const { chapterId, question } = await createCards();

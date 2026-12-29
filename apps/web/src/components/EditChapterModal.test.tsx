@@ -30,7 +30,7 @@ const fakeEdit = (overrides: Partial<ChapterEdit>): ChapterEdit => ({
   canSave: true,
   missingTextKey: undefined,
   newer: { questions: new Map() },
-  isChapterDeleted: false,
+  deleted: null,
   isSaving: false,
   isSlow: false,
   isAutoSaving: false,

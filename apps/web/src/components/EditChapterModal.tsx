@@ -40,6 +40,11 @@ const conflictTexts = {
   },
 } as const;
 
+const deletedTexts = {
+  chapter: 'editChapterModal.chapterDeletedElsewhereBlocked',
+  lecture: 'editChapterModal.lectureDeletedElsewhere',
+} as const;
+
 interface EditChapterModalProps {
   edit: ChapterEdit;
   existingAssociations?: string[];
@@ -71,7 +76,7 @@ export const EditChapterModal = ({
     canSave,
     missingTextKey,
     newer,
-    isChapterDeleted,
+    deleted,
     isDirty,
     isSaving,
     isAutoSaving,
@@ -249,8 +254,8 @@ export const EditChapterModal = ({
   const numberOf = (key: string) =>
     questions.findIndex((q) => q.key === key) + 1;
   const [newerQuestion] = newer.questions;
-  const blockedMessage = isChapterDeleted
-    ? t('editChapterModal.chapterDeletedElsewhereBlocked')
+  const blockedMessage = deleted
+    ? t(deletedTexts[deleted])
     : missingTextKey
       ? t('editChapterModal.questionWithoutText', {
           number: numberOf(missingTextKey),
@@ -366,7 +371,7 @@ export const EditChapterModal = ({
       )}
 
       <div className="p-6 space-y-4 overflow-y-auto flex-1">
-        {isChapterDeleted && (
+        {deleted === 'chapter' && (
           <div className="rounded-lg overflow-hidden">
             <NewerText
               message={t('editChapterModal.chapterDeletedElsewhere')}

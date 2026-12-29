@@ -183,6 +183,7 @@
     "keepChapter": "Kapitel behalten",
     "discardChapter": "Kapitel verwerfen",
     "chapterDeletedElsewhereBlocked": "Dieses Kapitel wurde in einem anderen Tab oder auf einem anderen Gerät gelöscht. Wählen Sie vor dem Speichern, ob es bleiben soll.",
+    "lectureDeletedElsewhere": "Dieses Fach wurde in einem anderen Tab oder auf einem anderen Gerät gelöscht. Das Kapitel kann nicht mehr gespeichert werden. Kopieren Sie Ihren Text, wenn Sie ihn noch brauchen.",
     "changedSinceSave": "Ihre letzten Änderungen sind noch nicht gespeichert, weil Sie sie während des Speicherns gemacht haben. Speichern Sie noch einmal."
   },
   "unsavedChapter": {

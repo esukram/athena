@@ -675,6 +675,40 @@ test.describe('Chapter editor', () => {
     await expect(heading).toHaveCount(0);
   });
 
+  test('a lecture deleted in another tab is reported, without a retry', async ({
+    page,
+  }) => {
+    await mockApi(page, []);
+    let requests = 0;
+    await page.route('**/api/trpc/chapters.createChapter*', (route) => {
+      requests++;
+      return route.fulfill({
+        status: 404,
+        json: {
+          error: {
+            message: `Lecture not found: ${lectureId}`,
+            code: -32004,
+            data: { code: 'NOT_FOUND', httpStatus: 404 },
+          },
+        },
+      });
+    });
+    const save = page.getByRole('button', { name: 'Save', exact: true });
+
+    await page.goto(`/#/edit/${lectureId}`);
+    await page.getByPlaceholder('New chapter question').fill('Typed');
+    await page.getByRole('button', { name: 'Add' }).click();
+    await save.click();
+    await expect(
+      page.getByText('This lecture was deleted in another tab'),
+    ).toBeVisible();
+    await expect(page.getByText('Saving failed.')).toHaveCount(0);
+    await expect(save).toBeDisabled();
+    await page.keyboard.press('Control+Enter');
+    await expect(page.getByPlaceholder('Enter question')).toHaveValue('Typed');
+    expect(requests).toBe(1);
+  });
+
   test('learn: a chapter deleted in another tab is kept after a failed try', async ({
     page,
   }) => {
