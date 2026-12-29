@@ -136,10 +136,11 @@ function renderSession(
   url: InitialEntry,
   {
     backend = createBackend(),
-    mode = 'regular',
+    mode,
     client = createTrpcTestWrapper(backend),
   }: {
     backend?: ReturnType<typeof createBackend>;
+    /** By default that of the current path. */
     mode?: TrainingMode;
     /** Pass one to several renders to share the cache between them. */
     client?: ReturnType<typeof createTrpcTestWrapper>;
@@ -168,14 +169,18 @@ function renderSession(
   const rendered = renderHook(
     () => {
       const params = useParams();
+      const location = useLocation();
       const session = useTrainingSession({
         lectureId: params.id!,
-        mode,
+        mode:
+          mode ??
+          (location.pathname.startsWith('/train-random/')
+            ? 'randomized'
+            : 'regular'),
         chapterId: params.chapterId,
         questionId: params.questionId,
       });
       statuses.push(session.status);
-      const location = useLocation();
       return {
         session,
         path: location.pathname,
@@ -772,6 +777,35 @@ describe('useTrainingSession', () => {
       expect(result.current.session.question?.id).toBe('q1a');
     });
 
+    it.each([
+      { from: '/train/l1/review', randomized: true },
+      { from: '/train-random/l1/review?seed=7', randomized: false },
+    ])(
+      'still finishes the session after the order was switched in that Review ($from)',
+      async ({ from, randomized }) => {
+        const { result } = renderSession('/train/l1', {
+          backend: createBackend(['q1a']),
+        });
+        await waitForQuestion(result, 'q1a');
+        act(() =>
+          result.current.navigate(from, { state: { afterTraining: true } }),
+        );
+        await waitFor(() =>
+          expect(result.current.session.status).toBe('ready'),
+        );
+
+        act(() => result.current.session.setRandomized(randomized));
+        await waitFor(() =>
+          expect(result.current.path).toBe(
+            `/${randomized ? 'train-random' : 'train'}/l1/review`,
+          ),
+        );
+        await waitForQuestion(result, 'q1a');
+        act(() => result.current.session.gotIt());
+        expect(result.current.session.status).toBe('finished');
+      },
+    );
+
     it('suggests the Review if the flags are unknown, but not while one is saved', async () => {
       const backend = createBackend(['q3b']);
       const { result } = renderSession('/train/l1/c3/q3b', { backend });
@@ -862,8 +896,11 @@ describe('useTrainingSession', () => {
       act(() => result.current.session.toggleAnnotated());
 
       await waitFor(() =>
-        expect(result.current.session.question?.isAnnotated).toBe(true),
+        expect(result.current.session.annotatedChapterIds).toEqual(
+          new Set(['c1']),
+        ),
       );
+      expect(result.current.session.question?.isAnnotated).toBe(true);
       expect(backend.questions.updateQuestion).toHaveBeenCalledWith({
         id: 'q1b',
         isAnnotated: true,
@@ -871,16 +908,77 @@ describe('useTrainingSession', () => {
       expect(
         backend.questions.getQuestions.mock.calls.slice(questionLoads),
       ).toEqual([[{ chapterId: 'c1' }]]);
-      expect(result.current.session.annotatedChapterIds).toEqual(
-        new Set(['c1']),
-      );
 
       act(() => result.current.session.toggleAnnotated());
 
       await waitFor(() =>
+        expect(result.current.session.annotatedChapterIds).toEqual(new Set()),
+      );
+      expect(result.current.session.question?.isAnnotated).toBe(false);
+    });
+
+    it.each(['c1/q1a', 'review/q1a'])(
+      'undoes a flag that is still being saved (%s)',
+      async (at) => {
+        const backend = createBackend(['q1a']);
+        const { result } = renderSession(`/train/l1/${at}`, { backend });
+        await waitForQuestion(result, 'q1a');
+        const { updateQuestion, getQuestions, getAnnotatedQuestionsByLecture } =
+          backend.questions;
+        const save = updateQuestion.getMockImplementation()!;
+        const isFlagged = () => result.current.session.question?.isAnnotated;
+        await waitFor(() => expect(isFlagged()).toBe(true));
+
+        const saves = [deferred<void>(), deferred<void>()];
+        for (const { promise } of saves) {
+          updateQuestion.mockImplementationOnce((input) =>
+            promise.then(() => save(input)),
+          );
+        }
+        // Until the refetches arrive, only the answer to the write is known.
+        const reload = deferred<Question[]>();
+        getQuestions.mockReturnValue(reload.promise);
+        getAnnotatedQuestionsByLecture.mockReturnValue(reload.promise);
+
+        act(() => result.current.session.toggleAnnotated());
+        await waitFor(() => expect(isFlagged()).toBe(false));
+        act(() => result.current.session.toggleAnnotated());
+        await waitFor(() => expect(isFlagged()).toBe(true));
+
+        // The answer to the first write does not bring its flag back.
+        saves[0].resolve();
+        await waitFor(() => expect(updateQuestion).toHaveBeenCalledTimes(2));
+        expect(isFlagged()).toBe(true);
+        saves[1].resolve();
+        await waitFor(() =>
+          expect(result.current.session.annotatedCount).toBe(1),
+        );
+        await act(() => new Promise((resolve) => setTimeout(resolve, 20)));
+        expect(isFlagged()).toBe(true);
+        expect(updateQuestion.mock.calls.map(([input]) => input)).toEqual([
+          { id: 'q1a', isAnnotated: false },
+          { id: 'q1a', isAnnotated: true },
+        ]);
+      },
+    );
+
+    it('shows the saved flag again if a change could not be saved', async () => {
+      const backend = createBackend();
+      const { result } = renderSession('/train/l1/c1/q1a', { backend });
+      await waitForQuestion(result, 'q1a');
+      const saved = deferred<Question>();
+      backend.questions.updateQuestion.mockReturnValueOnce(saved.promise);
+
+      act(() => result.current.session.toggleAnnotated());
+      await waitFor(() =>
+        expect(result.current.session.question?.isAnnotated).toBe(true),
+      );
+
+      saved.reject(new Error('offline'));
+      await waitFor(() =>
         expect(result.current.session.question?.isAnnotated).toBe(false),
       );
-      expect(result.current.session.annotatedChapterIds).toEqual(new Set());
+      expect(result.current.session.saveFailed).toBe(true);
     });
 
     it('"Review again" flags the Question and moves on', async () => {

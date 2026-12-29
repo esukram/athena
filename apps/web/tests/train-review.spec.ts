@@ -202,7 +202,11 @@ test('the review collects the flagged cards until they are known', async ({
   await expect(page.getByText('Text q4', { exact: true })).toBeVisible();
   await expect(page.getByText('Question 1 of 1')).toBeVisible();
 
-  // That review ends the training again, instead of starting it over.
+  // That review ends the training again, instead of starting it over, also after
+  // the order was switched.
+  await page.getByRole('button', { name: 'Shuffle' }).click();
+  await expect(page).toHaveURL(/\/train-random\/[^/]+\/review\?seed=\d+$/);
+  await expect(page.getByText('Question 1 of 1')).toBeVisible();
   await flip.click();
   await page.getByRole('button', { name: 'Mastered' }).click();
   await expect(finished).toBeVisible();

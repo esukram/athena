@@ -92,6 +92,27 @@ test.describe('Lecture Train - card focus', () => {
     await expect(page.getByText('A1')).toBeVisible();
   });
 
+  test('a second click on the owl undoes the first one while it is being saved', async ({
+    page,
+  }) => {
+    let save = () => {};
+    const saved = new Promise<void>((resolve) => (save = resolve));
+    await page.route('**/api/trpc/questions.updateQuestion*', async (route) => {
+      await saved;
+      await route.fallback();
+    });
+    const flagged = page.getByTitle('Question highlighted');
+    const notFlagged = page.getByTitle('Question not highlighted');
+
+    await notFlagged.click();
+    await flagged.click();
+    await expect(notFlagged).toBeVisible();
+
+    save();
+    await expect.poll(() => flagUpdates).toEqual([true, false]);
+    await expect(notFlagged).toBeVisible();
+  });
+
   test('a double click counts as one step', async ({ page }) => {
     const count = (n: number) => page.getByText(`Question ${n} of 3`);
     const flip = page.getByRole('button', { name: 'Flip card' });
