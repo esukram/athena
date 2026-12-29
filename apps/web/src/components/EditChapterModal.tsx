@@ -341,7 +341,6 @@ export const EditChapterModal = ({
                             </label>
                             <button
                               type="button"
-                              tabIndex={-1}
                               onClick={() => togglePreview(eq.key)}
                               className="text-sm text-primary-600 hover:text-primary-700"
                             >
