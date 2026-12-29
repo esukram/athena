@@ -17,7 +17,8 @@ export const EditChapterModal = ({
 }: EditChapterModalProps) => {
   const { t } = useTranslation();
   const id = useId();
-  const { draft, canSave, clearedKey, isDirty, isSaving, saveFailed } = edit;
+  const { draft, canSave, missingTextKey, isDirty, isSaving, saveFailed } =
+    edit;
   const association = draft.tag;
   const questions = draft.questions;
   const onAssociationChange = edit.setTag;
@@ -419,12 +420,13 @@ export const EditChapterModal = ({
             aria-live="polite"
             className="mr-auto text-sm text-error empty:absolute"
           >
-            {clearedKey &&
+            {missingTextKey &&
               t('editChapterModal.questionWithoutText', {
-                number: questions.findIndex((q) => q.key === clearedKey) + 1,
+                number:
+                  questions.findIndex((q) => q.key === missingTextKey) + 1,
               })}
           </p>
-          {saveFailed && !clearedKey && (
+          {saveFailed && !missingTextKey && (
             <p role="alert" className="mr-auto text-sm text-error">
               {t('editChapterModal.saveFailed')}
             </p>

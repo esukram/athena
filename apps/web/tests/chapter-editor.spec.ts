@@ -259,6 +259,61 @@ test.describe('Chapter editor', () => {
     ).not.toBeVisible();
   });
 
+  test('Cancel asks before it discards the answer of a question without text', async ({
+    page,
+  }) => {
+    await openExistingChapter(page);
+    const heading = page.getByRole('heading', { name: 'Edit Chapter' });
+    const cancel = page.getByRole('button', { name: 'Cancel' });
+    const dialogs: string[] = [];
+    page.on('dialog', (dialog) => {
+      dialogs.push(dialog.message());
+      return dialog.dismiss();
+    });
+
+    await page.getByRole('button', { name: 'Add Question' }).click();
+    await cancel.click();
+    await expect(heading).not.toBeVisible();
+    expect(dialogs).toEqual([]);
+
+    await page.getByRole('button', { name: 'Edit Chapter' }).click();
+    await page.getByRole('button', { name: 'Add Question' }).click();
+    await page
+      .getByPlaceholder('Write your answer in Markdown...')
+      .fill('Only an answer');
+    await expect(page.getByText('Question 3 has no text.')).toBeVisible();
+    await expect(
+      page.getByRole('button', { name: 'Save', exact: true }),
+    ).toBeDisabled();
+    await cancel.click();
+    expect(dialogs).toEqual(['You have unsaved changes. Discard them?']);
+    await expect(heading).toBeVisible();
+  });
+
+  test('Cancel and Escape ask before they discard a new chapter', async ({
+    page,
+  }) => {
+    await openExistingChapter(page);
+    const heading = page.getByRole('heading', { name: 'Edit Chapter' });
+    const cancel = page.getByRole('button', { name: 'Cancel' });
+    await cancel.click();
+    await page.getByPlaceholder('New chapter question').fill('New chapter');
+    await page.getByRole('button', { name: 'Add', exact: true }).click();
+
+    page.once('dialog', (dialog) => dialog.dismiss());
+    await cancel.click();
+    await expect(page.getByPlaceholder('Enter question')).toHaveValue(
+      'New chapter',
+    );
+
+    const asked = page.waitForEvent('dialog');
+    await Promise.all([
+      asked.then((dialog) => dialog.accept()),
+      page.keyboard.press('Escape'),
+    ]);
+    await expect(heading).not.toBeVisible();
+  });
+
   test('the delete button is large enough for touch and leaves room for the chevron', async ({
     page,
   }) => {

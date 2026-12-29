@@ -255,7 +255,7 @@ describe('useChapterEditor', () => {
       expect(edit()).toMatchObject({
         isSaving: false,
         saveFailed: false,
-        clearedKey: first.key,
+        missingTextKey: first.key,
       });
       expect(backend.questions.createQuestion).toHaveBeenCalledTimes(1);
     });
@@ -293,7 +293,7 @@ describe('useChapterEditor', () => {
       act(() => result.current.openNew(0, 'First'));
 
       await act(() => edit().save());
-      expect(edit().saveFailed).toBe(true);
+      expect(edit()).toMatchObject({ saveFailed: true, isDirty: true });
       expect(backend.questions.createQuestion).not.toHaveBeenCalled();
 
       await act(() => edit().save());
@@ -372,13 +372,9 @@ describe('useChapterEditor', () => {
       });
     });
 
-    it('is dirty once edited, and clean again after an auto-save', async () => {
+    it('is dirty until an auto-save', async () => {
       const { edit, result, onAutoSaved } = renderEditor();
       act(() => result.current.openNew(0, 'First'));
-      expect(edit().isDirty).toBe(false);
-
-      const first = edit().draft.questions[0].key;
-      act(() => edit().updateQuestion(first, { answer: 'Answer' }));
       expect(edit().isDirty).toBe(true);
 
       act(() => void edit().addQuestion());
@@ -450,12 +446,15 @@ describe('useChapterEditor', () => {
       await waitFor(() => expect(result.current.edit).not.toBeNull());
       const second = edit().draft.questions[1].key;
       act(() => void edit().addQuestion());
-      expect(edit()).toMatchObject({ canSave: true, clearedKey: undefined });
+      expect(edit()).toMatchObject({
+        canSave: true,
+        missingTextKey: undefined,
+      });
 
       act(() =>
         edit().updateQuestion(second, { question: ' ', answer: 'New' }),
       );
-      expect(edit()).toMatchObject({ canSave: false, clearedKey: second });
+      expect(edit()).toMatchObject({ canSave: false, missingTextKey: second });
       await act(() => edit().save());
       expect(result.current.edit).not.toBeNull();
       expect(backend.questions.updateQuestion).not.toHaveBeenCalled();
@@ -470,6 +469,68 @@ describe('useChapterEditor', () => {
         order: 1,
       });
       expect(backend.questions.createQuestion).not.toHaveBeenCalled();
+    });
+
+    it('keeps the answer of a new Question without text', async () => {
+      const { edit, result, backend, onAutoSaved } = renderEditor();
+      act(() => result.current.openExisting(existingChapter));
+      await waitFor(() => expect(result.current.edit).not.toBeNull());
+      const first = edit().draft.questions[0].key;
+
+      act(() => void edit().addQuestion());
+      const added = edit().draft.questions[2].key;
+      expect(edit()).toMatchObject({ isDirty: false, canSave: true });
+      act(() => edit().updateQuestion(added, { answer: 'Answer' }));
+
+      // An auto-save skips the Question, but must not count it as saved.
+      act(() => edit().updateQuestion(first, { question: 'One!' }));
+      act(() => void edit().addQuestion());
+      await waitFor(() =>
+        expect(backend.questions.updateQuestion).toHaveBeenCalled(),
+      );
+      await settle();
+      expect(onAutoSaved).not.toHaveBeenCalled();
+      expect(edit()).toMatchObject({
+        isDirty: true,
+        canSave: false,
+        missingTextKey: added,
+      });
+      await act(() => edit().save());
+      expect(result.current.edit).not.toBeNull();
+
+      act(() => edit().updateQuestion(added, { question: 'New' }));
+      await act(() => edit().save());
+      expect(result.current.edit).toBeNull();
+      expect(backend.questions.createQuestion).toHaveBeenCalledExactlyOnceWith({
+        chapterId: 'c1',
+        question: 'New',
+        answer: 'Answer',
+        order: 2,
+      });
+    });
+
+    it('stays dirty when an edit is undone while its auto-save is in flight', async () => {
+      const { edit, result, backend, onAutoSaved } = renderEditor();
+      const updated = deferred<void>();
+      const persist = backend.questions.updateQuestion.getMockImplementation()!;
+      backend.questions.updateQuestion.mockImplementationOnce((input) =>
+        updated.promise.then(() => persist(input)),
+      );
+      act(() => result.current.openExisting(existingChapter));
+      await waitFor(() => expect(result.current.edit).not.toBeNull());
+      const first = edit().draft.questions[0].key;
+      act(() => edit().updateQuestion(first, { answer: 'Changed' }));
+      act(() => void edit().addQuestion());
+      await waitFor(() =>
+        expect(backend.questions.updateQuestion).toHaveBeenCalled(),
+      );
+
+      act(() => edit().updateQuestion(first, { answer: 'A1' }));
+      expect(edit().isDirty).toBe(true);
+
+      updated.resolve();
+      await waitFor(() => expect(onAutoSaved).toHaveBeenCalled());
+      expect(edit().isDirty).toBe(true);
     });
 
     it('drops the cached question counts after a write', async () => {
@@ -661,7 +722,7 @@ describe('useChapterEditor', () => {
 
       expect(onAutoSaved).not.toHaveBeenCalled();
       expect(questionTexts()).toEqual(['Another']);
-      expect(edit().isDirty).toBe(false);
+      expect(edit().isDirty).toBe(true);
     });
   });
 });
