@@ -101,6 +101,7 @@ const TrainingSessionContent = ({
     firstQuestionText,
     cardKey,
     isReview,
+    status,
   } = session;
 
   const filteredChapters = useMemo(
@@ -206,6 +207,8 @@ const TrainingSessionContent = ({
       if (hasModifierKey(event)) return;
 
       if (event.code === 'Space') {
+        // Without a card, Space scrolls the page as usual.
+        if (status !== 'ready') return;
         // Don't hijack Space when a button/link is focused — the browser needs
         // it to activate the focused control (Space-to-click). Only flip when
         // focus is on a non-interactive element.
@@ -218,7 +221,8 @@ const TrainingSessionContent = ({
           return;
         }
         event.preventDefault();
-        flip();
+        // The browser repeats the event while the key is held.
+        if (!event.repeat) flip();
         return;
       }
 
@@ -239,6 +243,7 @@ const TrainingSessionContent = ({
     handleNextQuestion,
     handlePrevQuestion,
     flip,
+    status,
     moveFocusFromSidebarToPane,
   ]);
 
@@ -293,6 +298,7 @@ const TrainingSessionContent = ({
           <Accordion
             title={lecture.title}
             description={lecture.description ?? undefined}
+            onHeaderClick={releaseFocus}
           />
         </div>
 
@@ -322,7 +328,11 @@ const TrainingSessionContent = ({
                 releaseFocus(event);
               }}
               isSearchOpen={isSearchOpen}
-              onSearchToggle={() => setIsSearchOpen(!isSearchOpen)}
+              onSearchToggle={(event) => {
+                setIsSearchOpen(!isSearchOpen);
+                // When it opens, its text field takes the focus.
+                if (isSearchOpen) releaseFocus(event);
+              }}
               searchQuery={searchQuery}
               onSearchChange={setSearchQuery}
               getDisplayText={(chapter) => {
@@ -453,8 +463,13 @@ const TrainingSessionContent = ({
                         />
                       </div>
 
+                      {/* The keys keep React from reusing a focused rating
+                          button as "Previous" or "Next" of the next card. */}
                       {!flipped ? (
-                        <div className="flex items-center justify-between gap-3 mt-6">
+                        <div
+                          key="navigation"
+                          className="flex items-center justify-between gap-3 mt-6"
+                        >
                           <button
                             type="button"
                             className="nav-round"
@@ -488,7 +503,10 @@ const TrainingSessionContent = ({
                           </button>
                         </div>
                       ) : (
-                        <div className="flex gap-3 mt-6 justify-center">
+                        <div
+                          key="rating"
+                          className="flex gap-3 mt-6 justify-center"
+                        >
                           <button
                             type="button"
                             className={`flex-1 max-w-[220px] py-3.5 rounded-lg font-semibold inline-flex items-center justify-center ${rateLayout} bg-surface border border-border text-ink-soft hover:border-accent hover:text-ink transition-colors`}

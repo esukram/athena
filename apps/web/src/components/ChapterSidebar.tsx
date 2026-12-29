@@ -23,7 +23,7 @@ interface ChapterSidebarProps<T extends ChapterItem> {
   /** Whether search input is open */
   isSearchOpen: boolean;
   /** Handler to toggle search open/closed */
-  onSearchToggle: () => void;
+  onSearchToggle: (event: React.MouseEvent) => void;
   /** Current search query */
   searchQuery: string;
   /** Handler for search query changes */
@@ -68,8 +68,8 @@ export function ChapterSidebar<T extends ChapterItem>({
           {title}
         </h3>
         <button
-          onClick={() => {
-            onSearchToggle();
+          onClick={(event) => {
+            onSearchToggle(event);
             if (isSearchOpen) {
               onSearchChange('');
             }
