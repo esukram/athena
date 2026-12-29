@@ -313,7 +313,7 @@ describe('EditChapterModal', () => {
 
     const expand = screen.getByRole('button', { name: /Second/ });
     expect(expand.nextElementSibling).toHaveAccessibleName(
-      'editChapterModal.deleteQuestion',
+      'editChapterModal.deleteQuestionNumber',
     );
     expect(expand).toHaveAttribute('aria-expanded', 'false');
     expand.focus();

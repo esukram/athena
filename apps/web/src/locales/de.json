@@ -150,6 +150,7 @@
     "noContentYet": "Noch kein Inhalt",
     "newQuestion": "Neue Frage",
     "deleteQuestion": "Frage löschen",
+    "deleteQuestionNumber": "Frage {{number}} löschen",
     "answerPlaceholder": "Schreiben Sie Ihre Antwort in Markdown...",
     "confirmDiscardChanges": "Sie haben ungespeicherte Änderungen. Verwerfen?",
     "confirmLeaveWhileSaving": "Ihre Änderungen werden noch gespeichert. Wenn Sie jetzt gehen, sehen Sie nicht, ob das fehlschlägt. Trotzdem verlassen?",

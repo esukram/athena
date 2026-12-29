@@ -113,10 +113,19 @@ test.describe('Move Chapter', () => {
     // Wait for the page to load
     await expect(page.getByText('Test Question')).toBeVisible();
 
+    const move = page.getByRole('button', {
+      name: 'Move Chapter',
+      exact: true,
+    });
+    const dialog = page.getByRole('dialog', { name: 'Move Chapter' });
+    await move.click();
+    await expect(dialog).toBeFocused();
+    await page.keyboard.press('Escape');
+    await expect(dialog).toHaveCount(0);
+    await expect(move).toBeFocused();
+
     // Click the Move button
-    await page
-      .getByRole('button', { name: 'Move Chapter', exact: true })
-      .click();
+    await move.click();
 
     // The move modal should appear - wait for modal heading
     await expect(

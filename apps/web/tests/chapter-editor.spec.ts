@@ -151,8 +151,9 @@ test.describe('Chapter editor', () => {
     // 3. Click Add Question - this triggers auto-save for the new chapter
     await page.getByRole('button', { name: 'Add Question' }).click();
 
-    // Wait for auto-save to complete (Saved toast appears)
-    await expect(page.getByRole('status')).toBeVisible();
+    // Wait for auto-save to complete (Saved toast appears). In the dialog,
+    // because everything outside of it is inert.
+    await expect(page.getByRole('dialog').getByRole('status')).toBeVisible();
 
     // Fill the second question
     await page
@@ -628,6 +629,46 @@ test.describe('Chapter editor', () => {
     await expect(message).toHaveCount(0);
   });
 
+  test('the open editor keeps the focus and gives it back', async ({
+    page,
+  }) => {
+    await openExistingChapter(page);
+    const editor = page.getByRole('dialog', { name: 'Edit Chapter' });
+    const edit = page.getByRole('button', { name: 'Edit Chapter' });
+    await expect(editor).toBeFocused();
+
+    // Between the last and the first control, the browser itself has the focus.
+    const isBehind = () =>
+      page.evaluate(
+        () =>
+          document.activeElement !== document.body &&
+          !document.activeElement?.closest('dialog'),
+      );
+    const save = page.getByRole('button', { name: 'Save', exact: true });
+    await save.focus();
+    for (const key of ['Tab', 'Shift+Tab']) {
+      for (let i = 0; i < 15; i++) {
+        await page.keyboard.press(key);
+        expect(await isBehind()).toBe(false);
+      }
+    }
+
+    // A second Escape must not close it without the question either.
+    await page.getByPlaceholder('Enter question').fill('Not saved');
+    let questions = 0;
+    page.on('dialog', (dialog) =>
+      ++questions < 3 ? dialog.dismiss() : dialog.accept(),
+    );
+    for (const asked of [1, 2]) {
+      await page.keyboard.press('Escape');
+      await expect.poll(() => questions).toBe(asked);
+      await expect(editor).toBeVisible();
+    }
+    await page.keyboard.press('Escape');
+    await expect(editor).toHaveCount(0);
+    await expect(edit).toBeFocused();
+  });
+
   test('Tab reaches the answer preview toggle in both modes', async ({
     page,
   }) => {
@@ -667,6 +708,7 @@ test.describe('Chapter editor', () => {
     await question.fill('');
     await expect(message).toBeVisible();
     await expect(save).toBeDisabled();
+    await expect(save).toHaveCSS('opacity', '0.5');
 
     // A new blank question gets no message.
     await question.fill('Changed');
@@ -742,7 +784,9 @@ test.describe('Chapter editor', () => {
 
     const deleteButtons = page.getByRole('button', { name: 'Delete question' });
     await expect(deleteButtons).toHaveCount(2);
-    const deleteButton = deleteButtons.first();
+    const deleteButton = page.getByRole('button', {
+      name: 'Delete question 1',
+    });
     const header = deleteButton.locator('..');
     const button = (await deleteButton.boundingBox())!;
     expect(button.width).toBeGreaterThanOrEqual(44);
