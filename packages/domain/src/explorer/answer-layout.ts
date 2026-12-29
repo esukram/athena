@@ -19,7 +19,8 @@ const LABEL = /^\*\*([^*:]{2,40})(?::\*\*|\*\*:)(.*)$/;
 // also in bold or italics.
 const PLAIN_START = /^[*_]{0,3}(?!\d{1,9}[.)])[\p{L}\p{N}("„]/u;
 
-const LIST_ITEM = /^\s*(?:[-*+]|\d{1,9}[.)])\s/m;
+// "* * *" is a line across the page, not a list item.
+const LIST_ITEM = /^\s*(?!(?:[-*][ \t]*){3,}$)(?:[-*+]|\d{1,9}[.)])\s/m;
 
 /** The sign of the last list item that is not indented: "-", "." and so on. */
 const lastMarker = (text: string) =>
@@ -67,11 +68,12 @@ export function layoutAnswer(answer: string): AnswerSection[] {
     ) {
       if (last && LIST_ITEM.test(line)) {
         const marker = lastMarker(line);
+        const markerAbove = lastMarker(last.text);
         const hasList = LIST_ITEM.test(last.text);
-        // An indented item can be a part of the item above or start a new list.
-        if (hasList && !marker) return plain;
+        // With indented items it is not certain where one list ends.
+        if (hasList && !(marker && markerAbove)) return plain;
         // Blank lines do not end a list, but an item with another marker does.
-        if (hasList && marker === lastMarker(last.text)) {
+        if (hasList && marker === markerAbove) {
           last.text += `\n${line}`;
         } else {
           sections.push({ kind: 'list', text: line });
@@ -83,6 +85,13 @@ export function layoutAnswer(answer: string): AnswerSection[] {
           return plain;
         sections.push({ kind: 'text', text: line });
       }
+    } else if (
+      section?.kind === 'list' &&
+      afterBlank &&
+      !LIST_ITEM.test(line)
+    ) {
+      // It may belong to the list, to the fact above or to the whole answer.
+      return plain;
     } else {
       last.text += `\n${line}`;
     }

@@ -123,6 +123,18 @@ describe('layoutAnswer', () => {
       '**Symptome:**\n  - Fieber\n\n  1. Abstrich\n\n**Therapie:** Ruhe',
     ],
     [
+      'an item that may continue an indented list',
+      '**Symptome:**\n  - Fieber\n\n- Husten\n\n**Therapie:** Ruhe',
+    ],
+    [
+      'a paragraph below a list that follows a fact',
+      '**Symptome:**\nTyp 1:\n\n- a\n\nTyp 2:\n\n- b\n\n**Therapie:** c',
+    ],
+    [
+      'a line across the page that looks like a list item',
+      '**Ursache:** a\n\n* * *\n\n**Therapie:** b',
+    ],
+    [
       'an indented paragraph that continues a list',
       '**Ursache:** Pilze\n\n**Therapie:**\n- Salbe\n\n  Immer gut abtrocknen.',
     ],
