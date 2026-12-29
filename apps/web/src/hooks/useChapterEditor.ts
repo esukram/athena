@@ -453,6 +453,8 @@ export function useChapterEditor({
         loaded = await utils.client.questions.getQuestions.query({
           chapterId: chapter.id,
         });
+        // A later opening may have saved newer ones since.
+        if (sessionRef.current !== s) return;
         // The page behind the editor must not show older ones.
         utils.questions.getQuestions.setData({ chapterId: chapter.id }, loaded);
       } catch {

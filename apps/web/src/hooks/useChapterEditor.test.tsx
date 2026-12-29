@@ -741,7 +741,7 @@ describe('useChapterEditor', () => {
       backend.questions.getQuestions.mockImplementationOnce(
         () => c1Loaded.promise,
       );
-      const { result, questionTexts } = renderEditor(backend);
+      const { result, questionTexts, queryClient } = renderEditor(backend);
 
       act(() => result.current.openExisting(existingChapter));
       await waitFor(() =>
@@ -761,6 +761,13 @@ describe('useChapterEditor', () => {
       c1Loaded.resolve([]);
       await settle();
       expect(questionTexts()).toEqual(['Three']);
+      // Its answer may be older than what the page has loaded since.
+      const c1Key = getQueryKey(
+        trpc.questions.getQuestions,
+        { chapterId: 'c1' },
+        'query',
+      );
+      expect(queryClient.getQueryData(c1Key)).toBeUndefined();
     });
 
     it('lets a write in flight finish after close without reopening the editor', async () => {
