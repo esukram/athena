@@ -4,9 +4,12 @@ export interface Fact {
   text: string;
 }
 
-/** A list of facts, or Markdown that belongs to no label. */
+/**
+ * A list of facts, or Markdown that belongs to no label. A `list` may belong to
+ * the fact above it or to the whole answer, so nothing should separate the two.
+ */
 export type AnswerSection =
-  { kind: 'facts'; facts: Fact[] } | { kind: 'text'; text: string };
+  { kind: 'facts'; facts: Fact[] } | { kind: 'text' | 'list'; text: string };
 
 // The colon is required: "**Abduktion** und ..." is a sentence, not a label.
 const LABEL = /^\*\*([^*:]{2,40})(?::\*\*|\*\*:)(.*)$/;
@@ -16,14 +19,16 @@ const LABEL = /^\*\*([^*:]{2,40})(?::\*\*|\*\*:)(.*)$/;
 // also in bold or italics.
 const PLAIN_START = /^[*_]{0,3}(?!\d{1,9}[.)])[\p{L}\p{N}("„]/u;
 
+const LIST_ITEM = /^\s*(?:[-*+]|\d{1,9}[.)])\s/m;
+
 // Code blocks and link definitions can reach beyond their own section.
 const CODE_FENCE_OR_LINK = /^\s*(?:```|~~~)|\]:/;
 
 /**
  * Lays out an answer without changing a word of it. Answers written as
- * "**Label:** text" lines become lists of facts; a paragraph without a label
- * stands on its own between them. This is exam content, so whenever it is not
- * certain which label a line belongs to, the answer stays the Markdown the
+ * "**Label:** text" lines become lists of facts; a paragraph or list without a
+ * label stands on its own between them. This is exam content, so whenever it is
+ * not certain which label a line belongs to, the answer stays the Markdown the
  * author wrote.
  */
 export function layoutAnswer(answer: string): AnswerSection[] {
@@ -53,10 +58,17 @@ export function layoutAnswer(answer: string): AnswerSection[] {
       !last ||
       (section?.kind === 'facts' && afterBlank && last.text.trim())
     ) {
-      // A paragraph can stand alone, but a list may belong to the fact above or
-      // to the whole answer. So may anything below a label on its own line.
-      if (last?.text.startsWith('\n') || !PLAIN_START.test(line)) return plain;
-      sections.push({ kind: 'text', text: line });
+      if (last && LIST_ITEM.test(line)) {
+        // Blank lines between its items do not end a list.
+        if (LIST_ITEM.test(last.text)) last.text += `\n${line}`;
+        else sections.push({ kind: 'list', text: line });
+      } else {
+        // A paragraph can stand alone, but below a label on its own line it may
+        // still belong to that label.
+        if (last?.text.startsWith('\n') || !PLAIN_START.test(line))
+          return plain;
+        sections.push({ kind: 'text', text: line });
+      }
     } else {
       last.text += `\n${line}`;
     }

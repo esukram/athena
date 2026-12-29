@@ -63,10 +63,49 @@ describe('layoutAnswer', () => {
     ]);
   });
 
+  it('keeps a list apart from the filled fact above it', () => {
+    const answer = [
+      '**Ursache:** Allergien',
+      '',
+      '- **Akut:** wenige Tage',
+      '',
+      '- **Chronisch:** ab sechs Wochen',
+      '',
+      '**Therapie:** Kortison',
+    ].join('\n');
+
+    expect(layoutAnswer(answer)).toEqual([
+      { kind: 'facts', facts: [{ label: 'Ursache', text: 'Allergien\n' }] },
+      {
+        kind: 'list',
+        text: '- **Akut:** wenige Tage\n\n- **Chronisch:** ab sechs Wochen\n',
+      },
+      { kind: 'facts', facts: [{ label: 'Therapie', text: 'Kortison' }] },
+    ]);
+  });
+
+  it('does not split a list with blank lines between its items', () => {
+    const answer =
+      '**Symptome:**\n\n- akut: Fieber\n\n- chronisch: Müdigkeit\n\n**Therapie:** Ruhe';
+
+    expect(layoutAnswer(answer)).toEqual([
+      {
+        kind: 'facts',
+        facts: [
+          {
+            label: 'Symptome',
+            text: '\n\n- akut: Fieber\n\n- chronisch: Müdigkeit\n',
+          },
+          { label: 'Therapie', text: 'Ruhe' },
+        ],
+      },
+    ]);
+  });
+
   it.each([
     [
-      'a list after the last fact may belong to the whole answer',
-      '**Symptome:** Fleck\n\n**Therapie:** Exzision\n\n- **A**symmetrie\n- **B**egrenzung',
+      'a list before the first label',
+      '- Polypen\n\n**Symptome:** Blut\n**Therapie:** OP',
     ],
     [
       'an indented paragraph that continues a list',

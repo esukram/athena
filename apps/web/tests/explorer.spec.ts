@@ -18,7 +18,7 @@ const questions = [
     chapterId: 'c1',
     question: '! Thrombose',
     answer:
-      '**Definition:** Blutgerinnsel\n\nMeist in den Beinen.\n\n**Ursache:** Stase',
+      '**Definition:** Blutgerinnsel\n\nMeist in den Beinen.\n\n**Ursache:** Stase\n\n- langes Sitzen',
     order: 0,
     isAnnotated: false,
   },
@@ -195,6 +195,7 @@ test('leads through a chapter: discover, read, recall', async ({ page }) => {
   await expect(page.getByRole('term').first()).toHaveText('Definition');
   await expect(page.getByRole('definition').nth(1)).toHaveText('Stase');
   await expect(page.getByText('Meist in den Beinen.')).toBeVisible();
+  await expect(page.getByText('langes Sitzen')).toBeVisible();
   await page.getByRole('button', { name: 'Next question' }).click();
   await expect(page.getByText('Drei Faktoren')).toBeVisible();
 
