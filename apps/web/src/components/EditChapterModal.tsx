@@ -1,4 +1,4 @@
-import { ChevronDown, ChevronUp, Plus, Trash2 } from 'lucide-react';
+import { ChevronDown, ChevronUp, Loader2, Plus, Trash2 } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import ReactMarkdown from 'react-markdown';
 import { type BlockerFunction, matchPath } from 'react-router-dom';
@@ -34,20 +34,32 @@ export const EditChapterModal = ({
 }: EditChapterModalProps) => {
   const { t } = useTranslation();
   const id = useId();
-  const { draft, canSave, missingTextKey, isDirty, isSaving, saveFailed } =
-    edit;
+  const {
+    draft,
+    canSave,
+    missingTextKey,
+    isDirty,
+    isSaving,
+    isSlow,
+    saveFailed,
+  } = edit;
+  // A slow save may never end, so the user can leave or try again.
+  const isBlocked = isSaving && !isSlow;
   const association = draft.tag;
   const questions = draft.questions;
   const onAssociationChange = edit.setTag;
   const { close } = edit;
 
-  useConfirmLeave(
-    // Undoing an edit during its save looks clean, but the save still runs.
-    isDirty || isSaving,
-    // A running save goes on without the editor, but nobody sees it fail.
-    isSaving
+  // Undoing an edit during its save looks clean, but the save still runs.
+  const hasToConfirm = isDirty || isSaving;
+  // A running save goes on without the editor, but nobody sees it fail.
+  const leaveQuestion =
+    isSaving || isSlow
       ? t('editChapterModal.confirmLeaveWhileSaving')
-      : t('editChapterModal.confirmDiscardChanges'),
+      : t('editChapterModal.confirmDiscardChanges');
+  useConfirmLeave(
+    hasToConfirm,
+    leaveQuestion,
     // Some pages stay mounted for another Chapter, and the editor with them.
     { isLeaving: isLeavingEditor, onLeave: close },
   );
@@ -176,12 +188,10 @@ export const EditChapterModal = ({
 
   const handleCancel = useCallback(() => {
     // A started save cannot be undone, and its failure must stay visible.
-    if (isSaving) return;
-    if (isDirty && !confirm(t('editChapterModal.confirmDiscardChanges'))) {
-      return;
-    }
+    if (isBlocked) return;
+    if (hasToConfirm && !confirm(leaveQuestion)) return;
     close();
-  }, [isSaving, isDirty, close, t]);
+  }, [isBlocked, hasToConfirm, leaveQuestion, close]);
 
   const handleAnswerKeyDown = (
     e: React.KeyboardEvent<HTMLTextAreaElement>,
@@ -219,7 +229,7 @@ export const EditChapterModal = ({
           handleCancel();
         }
       } else if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) {
-        if (canSave && !isSaving) {
+        if (canSave && !isBlocked) {
           e.preventDefault();
           handleSave();
         }
@@ -232,7 +242,7 @@ export const EditChapterModal = ({
     isListVisible,
     closeSuggestions,
     canSave,
-    isSaving,
+    isBlocked,
     handleCancel,
     handleSave,
   ]);
@@ -481,10 +491,19 @@ export const EditChapterModal = ({
               {t('editChapterModal.saveFailed')}
             </p>
           )}
+          {isSlow && (
+            <p
+              role="alert"
+              className="mr-auto flex items-center gap-2 text-sm text-on-surface"
+            >
+              <Loader2 size={16} className="shrink-0 animate-spin" />
+              {t('editChapterModal.saveSlow')}
+            </p>
+          )}
           <button
             onClick={handleCancel}
             // Not `disabled`: that would drop the focus, also after a failed save.
-            aria-disabled={isSaving}
+            aria-disabled={isBlocked}
             title={`${t('common.cancel')} (Esc)`}
             className="min-w-[7rem] px-4 py-2 rounded-lg bg-surface border border-border text-on-surface hover:bg-bg-tint aria-disabled:opacity-50 transition-colors"
           >
@@ -492,11 +511,16 @@ export const EditChapterModal = ({
           </button>
           <button
             onClick={handleSave}
-            disabled={isSaving || !canSave}
+            disabled={isBlocked || !canSave}
             title={`${t('common.save')} (Ctrl+Enter)`}
-            className="min-w-[7rem] px-4 py-2 bg-primary-600 hover:bg-primary-700 disabled:bg-primary-400 text-on-primary font-medium rounded-lg transition-colors"
+            className="min-w-[7rem] px-4 py-2 inline-flex items-center justify-center gap-2 bg-primary-600 hover:bg-primary-700 disabled:bg-primary-400 text-on-primary font-medium rounded-lg transition-colors"
           >
-            {isSaving ? t('common.saving') : t('common.save')}
+            {isBlocked && <Loader2 size={16} className="animate-spin" />}
+            {isBlocked
+              ? t('common.saving')
+              : isSlow
+                ? t('common.retry')
+                : t('common.save')}
           </button>
         </div>
       </div>

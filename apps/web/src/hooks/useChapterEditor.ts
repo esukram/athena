@@ -2,13 +2,15 @@ import { useRef, useState } from 'react';
 
 import type { Chapter } from '@athena/api';
 
-import { newClientKey } from '../utils/clientKey';
+import { newId } from '../utils/clientKey';
 import { trpc } from '../utils/trpc';
 
+/** After this time, the editor says that a write takes long, and offers a retry. */
+export const SLOW_AFTER_MS = 10_000;
+
 /**
- * A Question in the Chapter editor. `key` is its identity for the whole
- * editing session and survives the Question being persisted; the persisted
- * id stays inside the editor.
+ * A Question in the Chapter editor. `key` is also its persisted id. A new
+ * Question gets it here, so that a retry cannot create the Question twice.
  */
 export interface DraftQuestion {
   key: string;
@@ -24,6 +26,14 @@ export interface ChapterDraft {
 
 type QuestionContent = Omit<DraftQuestion, 'key'>;
 
+interface PersistedQuestion extends QuestionContent {
+  /**
+   * The last write that was sent and has not succeeded. The server may or may
+   * not have applied it, so the Question counts as changed.
+   */
+  unconfirmed?: 'create' | 'update';
+}
+
 interface EditorView {
   draft: ChapterDraft;
   /** Closing the editor now would lose something that is not persisted. */
@@ -33,25 +43,67 @@ interface EditorView {
   /** The first Question that needs a text; it blocks `save`. */
   missingTextKey: string | undefined;
   isSaving: boolean;
+  /** A write runs for so long that it may never end. */
+  isSlow: boolean;
   saveFailed: boolean;
+}
+
+/** Tells the server which writes to a Chapter are older than others. */
+interface Writer {
+  id: string;
+  /**
+   * Goes up after a write without an answer. The server then refuses that write
+   * if it still arrives after newer ones.
+   */
+  attempt: number;
 }
 
 /** One opening of the editor, and what it knows the server holds. */
 interface Session {
-  /** Null until a new Chapter is created. */
-  chapterId: string | null;
+  writer: Writer;
+  chapterId: string;
+  /** False until the server has confirmed that it stored a new Chapter. */
+  isChapterCreated: boolean;
   order: number;
-  persistedTag: string;
-  /** Persisted Questions, by draft key. */
-  persisted: Map<string, QuestionContent & { id: string }>;
+  /** Null while it is not known which Tag the server holds. */
+  persistedTag: string | null;
+  /** Questions that the server holds, or may hold, by draft key. */
+  persisted: Map<string, PersistedQuestion>;
+  /** Writes run one at a time. Resolves when the last one has ended. */
+  queue: Promise<void>;
+  /** Ends the running write and those waiting for it. */
+  abort: AbortController;
+  isSlow: boolean;
+  /** Set by a later opening that waits for the writes of this one. */
+  onSlow?: () => void;
   /** The server may already hold more than `persisted` knows. */
   isAutoSaving: boolean;
   /** Null while the Chapter's Questions load. */
   view: EditorView | null;
+  /** Renders the view. Not set once the editor is closed or replaced. */
+  render?: (view: EditorView | null) => void;
 }
 
+/**
+ * Sessions with unfinished writes, by Chapter id. They outlive the editor and
+ * its page: the Chapter can be opened again from another one.
+ */
+const writingSessions = new Map<string, Session>();
+
+/**
+ * One writer for all openings of a Chapter: a write without an answer can still
+ * arrive when the Chapter is edited again.
+ */
+const writers = new Map<string, Writer>();
+
+const writerOf = (chapterId: string): Writer => {
+  const writer = writers.get(chapterId) ?? { id: newId(), attempt: 0 };
+  writers.set(chapterId, writer);
+  return writer;
+};
+
 const blankQuestion = (order: number, question = ''): DraftQuestion => ({
-  key: newClientKey(),
+  key: newId(),
   question,
   answer: '',
   order,
@@ -62,7 +114,8 @@ const hasText = (q: QuestionContent) => q.question.trim() !== '';
 /** A Question that was never persisted can be dropped if it is blank. */
 const isBlank = (q: QuestionContent) => !hasText(q) && q.answer.trim() === '';
 
-const isChanged = (saved: QuestionContent, q: QuestionContent) =>
+const isChanged = (saved: PersistedQuestion, q: QuestionContent) =>
+  saved.unconfirmed !== undefined ||
   saved.question.trim() !== q.question.trim() ||
   saved.answer !== q.answer ||
   saved.order !== q.order;
@@ -71,14 +124,17 @@ const canSave = ({ draft, hasRemoved, missingTextKey }: EditorView) =>
   !missingTextKey && (hasRemoved || draft.questions.some(hasText));
 
 const newSession = (
-  chapterId: string | null,
-  order: number,
-  persistedTag: string,
+  chapter: Pick<
+    Session,
+    'chapterId' | 'isChapterCreated' | 'order' | 'persistedTag'
+  >,
 ): Session => ({
-  chapterId,
-  order,
-  persistedTag,
+  ...chapter,
+  writer: writerOf(chapter.chapterId),
   persisted: new Map(),
+  queue: Promise.resolve(),
+  abort: new AbortController(),
+  isSlow: false,
   isAutoSaving: false,
   view: null,
 });
@@ -105,8 +161,8 @@ const differsFromPersisted = (s: Session, draft: ChapterDraft) =>
 
 /**
  * The Chapter editing lifecycle: opening a new or existing Chapter, the
- * draft, auto-save and manual save as one serialized write path, and which
- * draft Question maps to which persisted id.
+ * draft, auto-save and manual save as one serialized write path, and what to
+ * do about a write that never ends.
  *
  * Auto-save runs when a Question is added; manual save writes, deletes the
  * Questions removed from the draft, and closes.
@@ -122,9 +178,7 @@ export function useChapterEditor({
 }) {
   const utils = trpc.useUtils();
   const sessionRef = useRef<Session | null>(null);
-  // Keep the queue across openings, including writes finishing after close.
-  const queueRef = useRef<Promise<unknown>>(Promise.resolve());
-  const [view, setView] = useState<EditorView | null>(null);
+  const [view, setView] = useState<EditorView | 'reopening' | null>(null);
 
   // A closed (or replaced) session keeps writing, but no longer renders.
   const commit = (
@@ -138,21 +192,58 @@ export function useChapterEditor({
         hasRemoved || s.isAutoSaving || differsFromPersisted(s, next.draft),
       hasRemoved,
       missingTextKey: findMissingTextKey(s, next.draft),
+      isSlow: s.isSlow,
     };
-    if (sessionRef.current === s) setView(s.view);
+    s.render?.(s.view);
+  };
+
+  const end = (s: Session | null) => {
+    s?.render?.(null);
+    if (s) s.render = undefined;
   };
 
   const begin = (s: Session) => {
+    end(sessionRef.current);
     sessionRef.current = s;
-    setView(null);
+    s.render = setView;
   };
 
   const show = (s: Session, draft: ChapterDraft) =>
     commit(s, { draft, isSaving: false, saveFailed: false });
 
-  const enqueue = <T>(job: () => Promise<T>): Promise<T> => {
-    const run = queueRef.current.then(job);
-    queueRef.current = run.catch(() => {});
+  const showSlow = (s: Session) => {
+    s.isSlow = true;
+    if (s.view) commit(s, s.view);
+    s.onSlow?.();
+  };
+
+  const enqueue = <T>(
+    s: Session,
+    job: (signal: AbortSignal) => Promise<T>,
+  ): Promise<T> => {
+    const { signal } = s.abort;
+    const run = s.queue.then(async () => {
+      signal.throwIfAborted();
+      const timer = setTimeout(() => showSlow(s), SLOW_AFTER_MS);
+      try {
+        return await job(signal);
+      } catch (error) {
+        s.writer.attempt++;
+        throw error;
+      } finally {
+        clearTimeout(timer);
+        s.isSlow = false;
+      }
+    });
+    const ended = run.then(
+      () => {},
+      () => {},
+    );
+    s.queue = ended;
+    writingSessions.set(s.chapterId, s);
+    void ended.then(() => {
+      if (s.queue === ended) writingSessions.delete(s.chapterId);
+    });
     return run;
   };
 
@@ -187,6 +278,7 @@ export function useChapterEditor({
    */
   const write = async (
     s: Session,
+    signal: AbortSignal,
     { deleteRemoved }: { deleteRemoved: boolean },
   ): Promise<boolean> => {
     if (!s.view) return false;
@@ -195,24 +287,56 @@ export function useChapterEditor({
     const removed = deleteRemoved ? removedKeys(s, draft) : [];
     if (questions.length === 0 && removed.length === 0) return false;
 
+    const { chapterId } = s;
+    const writeOrder = { writer: s.writer.id, attempt: s.writer.attempt };
     let created = false;
-    if (s.chapterId === null) {
-      const chapter = await utils.client.chapters.createChapter.mutate({
-        lectureId,
-        order: s.order,
-        association: draft.tag,
-      });
-      s.chapterId = chapter.id;
-      s.persistedTag = draft.tag;
+    if (!s.isChapterCreated) {
+      const stored = await utils.client.chapters.createChapter.mutate(
+        {
+          id: chapterId,
+          lectureId,
+          order: s.order,
+          association: draft.tag,
+          writeOrder,
+        },
+        { signal },
+      );
+      s.isChapterCreated = true;
+      // Not `draft.tag`: an earlier attempt may have created the Chapter.
+      s.persistedTag = stored.association;
       created = true;
     }
-    const chapterId = s.chapterId;
+
+    const update = async (id: string, content: QuestionContent) => {
+      s.persisted.set(id, { ...content, unconfirmed: 'update' });
+      await utils.client.questions.updateQuestion.mutate(
+        { id, ...content, writeOrder },
+        { signal },
+      );
+      s.persisted.set(id, content);
+    };
+    const create = async (id: string, content: QuestionContent) => {
+      s.persisted.set(id, { ...content, unconfirmed: 'create' });
+      const { question, answer, order } =
+        await utils.client.questions.createQuestion.mutate(
+          { id, chapterId, ...content, writeOrder },
+          { signal },
+        );
+      const stored = { question, answer, order };
+      s.persisted.set(id, stored);
+      // An earlier attempt has created it, with the text of that time.
+      if (isChanged(stored, content)) await update(id, content);
+    };
 
     const writes: Promise<unknown>[] = [];
     if (draft.tag !== s.persistedTag) {
+      s.persistedTag = null;
       writes.push(
         utils.client.chapters.updateChapter
-          .mutate({ id: chapterId, association: draft.tag })
+          .mutate(
+            { id: chapterId, association: draft.tag, writeOrder },
+            { signal },
+          )
           .then(() => {
             s.persistedTag = draft.tag;
           }),
@@ -225,18 +349,10 @@ export function useChapterEditor({
         order: q.order,
       };
       const saved = s.persisted.get(q.key);
-      if (!saved) {
-        writes.push(
-          utils.client.questions.createQuestion
-            .mutate({ chapterId, ...content })
-            .then(({ id }) => s.persisted.set(q.key, { id, ...content })),
-        );
+      if (!saved || saved.unconfirmed === 'create') {
+        writes.push(create(q.key, content));
       } else if (isChanged(saved, content)) {
-        writes.push(
-          utils.client.questions.updateQuestion
-            .mutate({ id: saved.id, ...content })
-            .then(() => s.persisted.set(q.key, { id: saved.id, ...content })),
-        );
+        writes.push(update(q.key, content));
       }
     }
 
@@ -245,10 +361,12 @@ export function useChapterEditor({
     // A delete cannot be undone: a save that fails must not have done it.
     if (results.every((r) => r.status === 'fulfilled')) {
       results = await Promise.allSettled(
-        removed.map(async (key) => {
-          const { id } = s.persisted.get(key)!;
-          await utils.client.questions.deleteQuestion.mutate({ id });
-          s.persisted.delete(key);
+        removed.map(async (id) => {
+          await utils.client.questions.deleteQuestion.mutate(
+            { id, writeOrder },
+            { signal },
+          );
+          s.persisted.delete(id);
         }),
       );
     }
@@ -260,17 +378,40 @@ export function useChapterEditor({
   };
 
   const openNew = (order: number, firstQuestion: string) => {
-    const s = newSession(null, order, '');
+    const s = newSession({
+      chapterId: newId(),
+      isChapterCreated: false,
+      order,
+      persistedTag: '',
+    });
     begin(s);
     show(s, { tag: '', questions: [blankQuestion(0, firstQuestion)] });
   };
 
   const openExisting = (chapter: Chapter) => {
-    const s = newSession(chapter.id, chapter.order, chapter.association);
+    const s = newSession({
+      chapterId: chapter.id,
+      isChapterCreated: true,
+      order: chapter.order,
+      persistedTag: chapter.association,
+    });
     begin(s);
+    const previous = writingSessions.get(chapter.id);
+    if (previous) {
+      setView('reopening');
+      // Do not wait for something that may never end: go on with the unsaved
+      // draft, which has the message and a way to retry.
+      previous.onSlow = () => {
+        if (sessionRef.current !== s || !previous.view) return;
+        begin(previous);
+        commit(previous, previous.view);
+      };
+      if (previous.isSlow) return previous.onSlow();
+    }
     void (async () => {
       // A reopened Chapter must observe writes from its previous opening.
-      await queueRef.current;
+      await previous?.queue;
+      if (sessionRef.current !== s) return;
       // Reload the Tag too: the caller's Chapter may predate that write.
       // Keep the existing load-failure fallback (the supplied Tag / blank Question).
       const [chapters, loaded] = await Promise.all([
@@ -283,9 +424,8 @@ export function useChapterEditor({
         chapters.find((c) => c.id === chapter.id)?.association ??
         chapter.association;
       const questions = loaded.map(({ id, question, answer, order }) => {
-        const draft = { ...blankQuestion(order, question), answer };
-        s.persisted.set(draft.key, { id, question, answer, order });
-        return draft;
+        s.persisted.set(id, { question, answer, order });
+        return { key: id, question, answer, order };
       });
       show(s, {
         tag: s.persistedTag,
@@ -295,8 +435,8 @@ export function useChapterEditor({
   };
 
   const close = () => {
+    end(sessionRef.current);
     sessionRef.current = null;
-    setView(null);
   };
 
   const editDraft = (change: (draft: ChapterDraft) => ChapterDraft) => {
@@ -331,10 +471,10 @@ export function useChapterEditor({
       ...s.view,
       draft: { ...draft, questions: [...draft.questions, added] },
     });
-    enqueue(async () => {
+    enqueue(s, async (signal) => {
       s.isAutoSaving = true;
       try {
-        return await write(s, { deleteRemoved: false });
+        return await write(s, signal, { deleteRemoved: false });
       } finally {
         s.isAutoSaving = false;
       }
@@ -343,7 +483,7 @@ export function useChapterEditor({
         if (!written || !s.view) return;
         commit(s, s.view);
         // Not everything is saved while a Question still needs a text.
-        if (sessionRef.current === s && !s.view.missingTextKey) onAutoSaved?.();
+        if (s.render && !s.view.missingTextKey) onAutoSaved?.();
       },
       // ponytail: a failed auto-save stays silent, as before; the next save
       // retries whatever is still missing. Some Questions may be persisted now.
@@ -363,22 +503,32 @@ export function useChapterEditor({
 
   /**
    * Writes the draft after any pending writes, then closes. Stays open on
-   * failure, and if a Question still needs a text.
+   * failure, and if a Question still needs a text. If a write is slow, this
+   * gives up on it and all that wait for it, and writes the draft now.
    */
   const save = async () => {
     const s = sessionRef.current;
-    if (!s?.view || s.view.isSaving || !canSave(s.view)) return;
+    if (!s?.view || !canSave(s.view)) return;
+    if (s.isSlow) {
+      s.abort.abort();
+      s.abort = new AbortController();
+      s.isSlow = false;
+    } else if (s.view.isSaving) return;
+    const { signal } = s.abort;
     commit(s, { ...s.view, isSaving: true, saveFailed: false });
     try {
-      const isBlocked = await enqueue(async () => {
+      const isBlocked = await enqueue(s, async () => {
         // An auto-save may have persisted a Question after its text was cleared.
         if (s.view && findMissingTextKey(s, s.view.draft)) return true;
-        await write(s, { deleteRemoved: true });
+        await write(s, signal, { deleteRemoved: true });
         return false;
       });
+      // A retry has taken over.
+      if (signal.aborted) return;
       if (isBlocked) commit(s, { ...s.view, isSaving: false });
-      else if (sessionRef.current === s) close();
+      else end(s);
     } catch {
+      if (signal.aborted) return;
       if (s.view) commit(s, { ...s.view, isSaving: false, saveFailed: true });
     }
   };
@@ -386,21 +536,27 @@ export function useChapterEditor({
   return {
     openNew,
     openExisting,
+    /** `openExisting` waits for the writes of the Chapter's last opening. */
+    isReopening: view === 'reopening',
     /** The open editor, or null when closed or still loading. */
-    edit: view && {
-      draft: view.draft,
-      isDirty: view.isDirty,
-      canSave: canSave(view),
-      missingTextKey: view.missingTextKey,
-      isSaving: view.isSaving,
-      saveFailed: view.saveFailed,
-      setTag,
-      updateQuestion,
-      addQuestion,
-      deleteQuestion,
-      save,
-      close,
-    },
+    edit:
+      view !== null && view !== 'reopening'
+        ? {
+            draft: view.draft,
+            isDirty: view.isDirty,
+            canSave: canSave(view),
+            missingTextKey: view.missingTextKey,
+            isSaving: view.isSaving,
+            isSlow: view.isSlow,
+            saveFailed: view.saveFailed,
+            setTag,
+            updateQuestion,
+            addQuestion,
+            deleteQuestion,
+            save,
+            close,
+          }
+        : null,
   };
 }
 

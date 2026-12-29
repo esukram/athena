@@ -3,6 +3,7 @@ export type {
   ChapterContentListener,
   ChapterRepository,
   LectureRepository,
+  New,
   QuestionRepository,
 } from './ports.js';
 export type {

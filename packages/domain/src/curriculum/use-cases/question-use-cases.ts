@@ -1,5 +1,9 @@
 import type { UnitOfWork } from '../../shared/unit-of-work.js';
-import type { ChapterContentListener, QuestionRepository } from '../ports.js';
+import type {
+  ChapterContentListener,
+  New,
+  QuestionRepository,
+} from '../ports.js';
 import type { Question } from '../types.js';
 
 export interface QuestionUseCaseDeps {
@@ -8,11 +12,17 @@ export interface QuestionUseCaseDeps {
   unitOfWork: UnitOfWork;
 }
 
+/**
+ * Creates a Question. A repeated id is a retry whose first request did arrive:
+ * it returns the Question as stored and changes nothing.
+ */
 export function createQuestion(
   { questionRepository, contentListener, unitOfWork }: QuestionUseCaseDeps,
-  question: Omit<Question, 'id'>,
+  question: New<Question>,
 ): Question {
   return unitOfWork.run(() => {
+    const existing = question.id && questionRepository.getById(question.id);
+    if (existing) return existing;
     const created = questionRepository.create(question);
     contentListener.contentChanged(created.chapterId);
     return created;

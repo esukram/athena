@@ -1,5 +1,8 @@
 import type { Chapter, Lecture, Question } from './types.js';
 
+/** What a repository needs to create a `T`. Without an id, it makes one. */
+export type New<T extends { id: string }> = Omit<T, 'id'> & { id?: string };
+
 /**
  * Repository ports for the curriculum context — aggregate persistence only.
  * Denormalised/cross-aggregate reads (overviews, search, counts) live in the
@@ -25,7 +28,7 @@ export interface LectureRepository {
 export interface ChapterRepository {
   getById: (id: string) => Chapter | undefined;
   getByLectureId: (lectureId: string) => Chapter[];
-  create: (chapter: Omit<Chapter, 'id'>) => Chapter;
+  create: (chapter: New<Chapter>) => Chapter;
   update: (
     id: string,
     chapter: Partial<Omit<Chapter, 'id'>>,
@@ -37,7 +40,7 @@ export interface QuestionRepository {
   getById: (id: string) => Question | undefined;
   getByChapterId: (chapterId: string) => Question[];
   getFirstByChapterId: (chapterId: string) => Question | undefined;
-  create: (question: Omit<Question, 'id'>) => Question;
+  create: (question: New<Question>) => Question;
   update: (
     id: string,
     question: Partial<Omit<Question, 'id'>>,

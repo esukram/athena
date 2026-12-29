@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { createQuestion, deleteQuestion, updateQuestion } from '@athena/domain';
 
 import { publicProcedure, router } from '../trpc.js';
+import { orderedWriteProcedure } from '../write-order.js';
 
 export const questionsRouter = router({
   getQuestions: publicProcedure
@@ -25,19 +26,20 @@ export const questionsRouter = router({
     .query(({ ctx, input }) => {
       return ctx.questionStatsQuery.getAnnotatedByLectureId(input.lectureId);
     }),
-  createQuestion: publicProcedure
+  createQuestion: orderedWriteProcedure
     .input(
       z.object({
+        id: z.uuid().optional(),
         chapterId: z.string(),
         question: z.string().min(1),
         answer: z.string().default(''),
         order: z.number().int().min(0),
       }),
     )
-    .mutation(({ ctx, input }) => {
-      return createQuestion(ctx, { ...input, isAnnotated: false });
+    .mutation(({ ctx, input: { writeOrder, ...question } }) => {
+      return createQuestion(ctx, { ...question, isAnnotated: false });
     }),
-  updateQuestion: publicProcedure
+  updateQuestion: orderedWriteProcedure
     .input(
       z.object({
         id: z.string(),
@@ -47,10 +49,10 @@ export const questionsRouter = router({
         isAnnotated: z.boolean().optional(),
       }),
     )
-    .mutation(({ ctx, input }) => {
-      return updateQuestion(ctx, input);
+    .mutation(({ ctx, input: { writeOrder, ...changes } }) => {
+      return updateQuestion(ctx, changes);
     }),
-  deleteQuestion: publicProcedure
+  deleteQuestion: orderedWriteProcedure
     .input(z.object({ id: z.string() }))
     .mutation(({ ctx, input }) => {
       return deleteQuestion(ctx, input);
