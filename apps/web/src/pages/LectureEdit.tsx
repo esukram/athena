@@ -43,6 +43,7 @@ const LectureEditor = () => {
   const [showSavedToast, setShowSavedToast] = useState(false);
   const [showReorderErrorToast, setShowReorderErrorToast] = useState(false);
   const [showMoveErrorToast, setShowMoveErrorToast] = useState(false);
+  const [showDeleteErrorToast, setShowDeleteErrorToast] = useState(false);
   const chapterEditor = useChapterEditor({
     lectureId: id!,
     onAutoSaved: () => setShowSavedToast(true),
@@ -118,13 +119,7 @@ const LectureEditor = () => {
     },
   });
 
-  const deleteChapter = trpc.chapters.deleteChapter.useMutation({
-    onSuccess: () => {
-      utils.chapters.getChapters.invalidate({ lectureId: id! });
-    },
-  });
-
-  // The row of a moved Chapter disappears, and the focus with it.
+  // The row of a moved or deleted Chapter disappears, and the focus with it.
   const moveFocusOutOfRow = (chapterId: string) => {
     const row =
       document.activeElement?.closest<HTMLElement>('[data-chapter-id]');
@@ -135,6 +130,15 @@ const LectureEditor = () => {
       newChapterInputRef.current;
     target?.focus();
   };
+
+  const deleteChapter = trpc.chapters.deleteChapter.useMutation({
+    onMutate: () => setShowDeleteErrorToast(false),
+    onError: () => setShowDeleteErrorToast(true),
+    onSuccess: (_, { id: chapterId }) => {
+      moveFocusOutOfRow(chapterId);
+      utils.chapters.getChapters.invalidate({ lectureId: id! });
+    },
+  });
 
   const moveChapter = trpc.chapters.moveChapter.useMutation({
     onMutate: () => setShowMoveErrorToast(false),
@@ -180,6 +184,7 @@ const LectureEditor = () => {
   };
 
   const handleDeleteChapter = (chapterId: string) => {
+    if (deleteChapter.isPending) return;
     if (confirm(t('lectureEdit.confirmDeleteChapter'))) {
       deleteChapter.mutate({ id: chapterId });
     }
@@ -364,37 +369,19 @@ const LectureEditor = () => {
                     const isLast = index === sortedChapters.length - 1;
                     const totalChapters = sortedChapters.length;
 
-                    const handleMoveUp = () => {
-                      if (!isFirst) {
-                        const targetChapter = sortedChapters[index - 1];
-                        reorderChapter.mutate({
-                          chapterId: chapter.id,
-                          lectureId: id!,
-                          newOrder: targetChapter.order,
-                        });
-                      }
-                    };
-
-                    const handleMoveDown = () => {
-                      if (!isLast) {
-                        const targetChapter = sortedChapters[index + 1];
-                        reorderChapter.mutate({
-                          chapterId: chapter.id,
-                          lectureId: id!,
-                          newOrder: targetChapter.order,
-                        });
-                      }
-                    };
-
                     const handleReorderTo = (targetIndex: number) => {
-                      if (targetIndex !== index) {
-                        const targetChapter = sortedChapters[targetIndex];
-                        reorderChapter.mutate({
-                          chapterId: chapter.id,
-                          lectureId: id!,
-                          newOrder: targetChapter.order,
-                        });
-                      }
+                      const targetChapter = sortedChapters[targetIndex];
+                      if (
+                        reorderChapter.isPending ||
+                        !targetChapter ||
+                        targetIndex === index
+                      )
+                        return;
+                      reorderChapter.mutate({
+                        chapterId: chapter.id,
+                        lectureId: id!,
+                        newOrder: targetChapter.order,
+                      });
                     };
 
                     const getPositionLabel = (order: number) => {
@@ -415,8 +402,8 @@ const LectureEditor = () => {
                               onChange={(e) =>
                                 handleReorderTo(Number(e.target.value))
                               }
-                              disabled={reorderChapter.isPending}
-                              className="shrink-0 w-12 sm:w-14 px-1.5 sm:px-2 py-1 sm:py-1.5 text-sm bg-surface border border-border rounded-lg focus:ring-2 focus:ring-primary-500 focus:border-primary-500 outline-none transition-colors disabled:opacity-50"
+                              aria-disabled={reorderChapter.isPending}
+                              className="shrink-0 w-12 sm:w-14 px-1.5 sm:px-2 py-1 sm:py-1.5 text-sm bg-surface border border-border rounded-lg focus:ring-2 focus:ring-primary-500 focus:border-primary-500 outline-none transition-colors aria-disabled:opacity-50"
                               aria-label="Chapter position"
                             >
                               {Array.from({ length: totalChapters }, (_, i) => (
@@ -451,25 +438,27 @@ const LectureEditor = () => {
                           />
                           <IconButtonDelete
                             onClick={() => handleDeleteChapter(chapter.id)}
-                            disabled={deleteChapter.isPending}
+                            aria-disabled={deleteChapter.isPending}
                             aria-label={t('lectureEdit.deleteChapter')}
                           />
                         </div>
 
-                        {/* Reorder controls - Centered vertically */}
+                        {/* Reorder controls - Centered vertically.
+                            Not `disabled`: that would drop the focus, also
+                            when the Chapter arrives at the end of the list. */}
                         <div className="flex flex-col gap-0.5 shrink-0">
                           <button
-                            onClick={handleMoveUp}
-                            disabled={isFirst || reorderChapter.isPending}
-                            className="p-1 text-ink-faint hover:text-primary-600 hover:bg-primary-50 rounded disabled:opacity-30 disabled:cursor-not-allowed transition-colors"
+                            onClick={() => handleReorderTo(index - 1)}
+                            aria-disabled={isFirst || reorderChapter.isPending}
+                            className="p-1 text-ink-faint hover:text-primary-600 hover:bg-primary-50 rounded aria-disabled:opacity-30 aria-disabled:cursor-not-allowed transition-colors"
                             aria-label={t('lectureEdit.moveUp')}
                           >
                             <ChevronUp size={16} />
                           </button>
                           <button
-                            onClick={handleMoveDown}
-                            disabled={isLast || reorderChapter.isPending}
-                            className="p-1 text-ink-faint hover:text-primary-600 hover:bg-primary-50 rounded disabled:opacity-30 disabled:cursor-not-allowed transition-colors"
+                            onClick={() => handleReorderTo(index + 1)}
+                            aria-disabled={isLast || reorderChapter.isPending}
+                            className="p-1 text-ink-faint hover:text-primary-600 hover:bg-primary-50 rounded aria-disabled:opacity-30 aria-disabled:cursor-not-allowed transition-colors"
                             aria-label={t('lectureEdit.moveDown')}
                           >
                             <ChevronDown size={16} />
@@ -524,6 +513,12 @@ const LectureEditor = () => {
           variant="error"
           visible={showMoveErrorToast}
           onDismiss={() => setShowMoveErrorToast(false)}
+        />
+        <Toast
+          message={t('lectureEdit.deleteFailed')}
+          variant="error"
+          visible={showDeleteErrorToast}
+          onDismiss={() => setShowDeleteErrorToast(false)}
         />
         <ChapterOpeningToasts editor={chapterEditor} />
       </main>

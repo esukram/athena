@@ -47,6 +47,7 @@ export const Button = ({
           font-semibold rounded-lg transition-all duration-200
           active:translate-y-px
           disabled:opacity-50 disabled:cursor-not-allowed
+          aria-disabled:opacity-50 aria-disabled:cursor-not-allowed
           ${className}
         `.trim()}
       {...props}

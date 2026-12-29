@@ -95,7 +95,7 @@ test.describe('Reorder Chapters', () => {
     await page.route('**/api/trpc/chapters.reorderChapter*', async (route) => {
       const request = route.request();
       const postData = request.postDataJSON();
-      const input = postData?.['0']?.json;
+      const input = postData?.['0']?.json ?? postData;
 
       if (input) {
         const { chapterId, newOrder } = input;
@@ -224,6 +224,79 @@ test.describe('Reorder Chapters', () => {
 
     // Dropdown should still be visible after selection (UI doesn't break)
     await expect(firstDropdown).toBeVisible();
+  });
+
+  test('the focus stays on the button of a chapter that moves', async ({
+    page,
+  }) => {
+    await page.goto('/#/edit/lecture-1');
+    const down = page
+      .locator('[data-chapter-id="chapter-1"]')
+      .getByRole('button', { name: 'Move down' });
+    const position = page
+      .locator('[data-chapter-id="chapter-1"]')
+      .getByRole('combobox', { name: 'Chapter position' });
+
+    await down.focus();
+    await page.keyboard.press('Enter');
+    await expect(position).toHaveValue('1');
+    await expect(down).toBeFocused();
+
+    // At the end of the list, the button has nothing left to do.
+    await page.keyboard.press('Enter');
+    await expect(position).toHaveValue('2');
+    await expect(down).toBeDisabled();
+    await expect(down).toBeFocused();
+  });
+
+  test('the focus stays on the position list of a chapter that moves', async ({
+    page,
+  }) => {
+    await page.goto('/#/edit/lecture-1');
+    const position = page
+      .locator('[data-chapter-id="chapter-1"]')
+      .getByRole('combobox', { name: 'Chapter position' });
+
+    await position.focus();
+    await position.selectOption({ value: '2' });
+    await expect(position).toHaveValue('2');
+    await expect(position).toBeFocused();
+  });
+
+  test('Enter tries a failed reorder again, but not while it runs', async ({
+    page,
+  }) => {
+    let requests = 0;
+    let endReorder = () => {};
+    const held = new Promise<void>((resolve) => (endReorder = resolve));
+    await page.route('**/api/trpc/chapters.reorderChapter*', async (route) => {
+      requests += 1;
+      if (requests > 1) return route.fallback();
+      await held;
+      await route.fulfill({
+        status: 500,
+        json: { error: { message: 'failed' } },
+      });
+    });
+    await page.goto('/#/edit/lecture-1');
+    const row = page.locator('[data-chapter-id="chapter-1"]');
+    const down = row.getByRole('button', { name: 'Move down' });
+
+    await down.focus();
+    await page.keyboard.press('Enter');
+    await expect(down).toBeDisabled();
+    await page.keyboard.press('Enter');
+    endReorder();
+    await expect(page.getByRole('alert')).toHaveText(
+      'Reordering chapter failed',
+    );
+    expect(requests).toBe(1);
+
+    await expect(down).toBeFocused();
+    await page.keyboard.press('Enter');
+    await expect(
+      row.getByRole('combobox', { name: 'Chapter position' }),
+    ).toHaveValue('1');
   });
 
   test('dropdown shows numerical labels for all positions', async ({

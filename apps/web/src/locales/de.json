@@ -82,7 +82,8 @@
     "moveChapterTooltip": "Kapitel verschieben",
     "deleteChapter": "Kapitel löschen",
     "reorderFailed": "Kapitel-Neuordnung fehlgeschlagen",
-    "moveFailed": "Verschieben des Kapitels fehlgeschlagen"
+    "moveFailed": "Verschieben des Kapitels fehlgeschlagen",
+    "deleteFailed": "Löschen des Kapitels fehlgeschlagen"
   },
   "lectureTrain": {
     "backToLectures": "Zurück zu den Fächern",
