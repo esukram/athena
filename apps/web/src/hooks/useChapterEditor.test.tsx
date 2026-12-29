@@ -792,6 +792,32 @@ describe('useChapterEditor', () => {
       expect(onAutoSaved).not.toHaveBeenCalled();
     });
 
+    it('stays if it is the same as in a failed attempt to create the Chapter', async () => {
+      const { edit, result, backend } = renderEditor();
+      backend.chapters.createChapter.mockImplementationOnce(() => {
+        throw new Error('offline');
+      });
+      act(() => result.current.openNew('First'));
+      await act(() => edit().save());
+      const [{ key: id }] = edit().draft.questions;
+      const change = async (text: string) => {
+        act(() => edit().setTag(text));
+        act(() => edit().updateQuestion(id, { answer: text }));
+        act(() => void edit().addQuestion());
+        await settle();
+      };
+      await change('Stored');
+
+      const [{ id: chapterId }] = backend.chapters.createChapter.mock
+        .calls[0] as [{ id: string }];
+      backend.chapters.updateChapter({ id: chapterId, association: '' });
+      backend.questions.updateQuestion({ id, answer: '' });
+      await change('Mine');
+
+      expect(edit().newer.tag).toBe('');
+      expect(edit().newer.questions.get(id)).toMatchObject({ answer: '' });
+    });
+
     it('is not confused with an own write whose answer got lost', async () => {
       const { edit, result, backend } = renderEditor();
       act(() => result.current.openExisting(existingChapter));

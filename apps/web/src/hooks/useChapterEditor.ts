@@ -487,13 +487,17 @@ export function useChapterEditor({
       notifyUnsaved();
       // Not the draft: an earlier attempt may have created the Chapter.
       s.persistedTag = stored.association;
+      // Of all attempts, only the one that was stored counts from now on.
+      s.knownTags = s.knownTags.filter((tag) => tag === stored.association);
       // Another tab may have added Questions since; `save` must not delete them.
       s.persisted = new Map(
         stored.questions.flatMap(({ id, question, answer, order }) => {
           const sent = s.persisted.get(id);
-          return sent
-            ? [[id, { question, answer, order, known: sent.known }]]
-            : [];
+          if (!sent) return [];
+          const known = sent.known.filter(
+            (text) => text.question === question && text.answer === answer,
+          );
+          return [[id, { question, answer, order, known }]];
         }),
       );
       created = true;

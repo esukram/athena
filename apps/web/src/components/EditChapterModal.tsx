@@ -366,9 +366,11 @@ export const EditChapterModal = ({
             )}
           </div>
           {newer.tag !== undefined && (
-            <NewerText onResolve={handleResolveTag}>
-              {newer.tag || t('editChapterModal.noContentYet')}
-            </NewerText>
+            <div className="rounded-lg overflow-hidden">
+              <NewerText onResolve={handleResolveTag}>
+                {newer.tag || t('editChapterModal.noContentYet')}
+              </NewerText>
+            </div>
           )}
 
           {/* Questions Section */}
