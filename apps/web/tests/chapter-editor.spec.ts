@@ -220,6 +220,8 @@ test.describe('Chapter editor', () => {
 
     for (const key of ['Enter', 'Space']) {
       await question.press('Tab');
+      await expect(answer).toBeFocused();
+      await page.keyboard.press('Tab');
       await expect(preview).toBeFocused();
       await page.keyboard.press(key);
       await expect(
