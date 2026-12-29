@@ -167,7 +167,12 @@
     "keepMine": "Meinen Text behalten",
     "takeNewer": "Neueren Text übernehmen",
     "newerQuestion": "Frage {{number}} wurde in einem anderen Tab oder auf einem anderen Gerät geändert. Wählen Sie vor dem Speichern, welcher Text bleiben soll.",
-    "newerAssociation": "Die Zuordnung wurde in einem anderen Tab oder auf einem anderen Gerät geändert. Wählen Sie vor dem Speichern, welche bleiben soll."
+    "newerAssociation": "Die Zuordnung wurde in einem anderen Tab oder auf einem anderen Gerät geändert. Wählen Sie vor dem Speichern, welche bleiben soll.",
+    "deletedElsewhere": "Diese Frage wurde in einem anderen Tab oder auf einem anderen Gerät gelöscht.",
+    "keepQuestion": "Frage behalten",
+    "changedButDeleted": "Sie haben diese Frage gelöscht, aber sie wurde in einem anderen Tab oder auf einem anderen Gerät geändert:",
+    "deletedElsewhereQuestion": "Frage {{number}} wurde in einem anderen Tab oder auf einem anderen Gerät gelöscht. Wählen Sie vor dem Speichern, ob sie bleiben soll.",
+    "changedButDeletedQuestion": "Sie haben Frage {{number}} gelöscht, aber sie wurde in einem anderen Tab oder auf einem anderen Gerät geändert. Wählen Sie vor dem Speichern, ob sie bleiben soll."
   },
   "unsavedChapter": {
     "message": "Das neue Kapitel „{{title}}“ wurde nicht gespeichert.",

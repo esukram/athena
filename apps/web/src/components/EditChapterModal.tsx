@@ -19,6 +19,28 @@ import { isImeKey } from '../utils/isImeKey';
 import { Modal } from './Modal';
 import { NewerText } from './NewerText';
 
+/** `keepMine` and `takeNewer` name the choices of `resolveQuestion`. */
+const conflictTexts = {
+  changed: {
+    message: 'editChapterModal.newerText',
+    keepMine: 'editChapterModal.keepMine',
+    takeNewer: 'editChapterModal.takeNewer',
+    blocked: 'editChapterModal.newerQuestion',
+  },
+  deleted: {
+    message: 'editChapterModal.deletedElsewhere',
+    keepMine: 'editChapterModal.keepQuestion',
+    takeNewer: 'editChapterModal.deleteQuestion',
+    blocked: 'editChapterModal.deletedElsewhereQuestion',
+  },
+  changedButDeletedHere: {
+    message: 'editChapterModal.changedButDeleted',
+    keepMine: 'editChapterModal.deleteQuestion',
+    takeNewer: 'editChapterModal.keepQuestion',
+    blocked: 'editChapterModal.changedButDeletedQuestion',
+  },
+} as const;
+
 interface EditChapterModalProps {
   edit: ChapterEdit;
   existingAssociations?: string[];
@@ -101,11 +123,18 @@ export const EditChapterModal = ({
     if (key) setExpandedKey(key);
   };
   const expandButtonsRef = useRef(new Map<string, HTMLButtonElement>());
-  const handleDeleteQuestion = (index: number) => {
-    // The focused delete button disappears with its Question, so move the
-    // focus to a neighbour first.
+  // The focused button disappears with its Question, so move the focus to a
+  // neighbour first.
+  const focusNeighbour = (index: number) => {
     const neighbour = questions[index + 1] ?? questions[index - 1];
-    expandButtonsRef.current.get(neighbour.key)?.focus();
+    if (neighbour) expandButtonsRef.current.get(neighbour.key)?.focus();
+    else {
+      inputRef.current?.focus();
+      closeSuggestions();
+    }
+  };
+  const handleDeleteQuestion = (index: number) => {
+    focusNeighbour(index);
     edit.deleteQuestion(questions[index].key);
   };
 
@@ -206,22 +235,25 @@ export const EditChapterModal = ({
     inputRef.current?.focus();
     closeSuggestions();
   };
-  const handleResolveQuestion = (key: string, keep: 'mine' | 'newer') => {
-    edit.resolveQuestion(key, keep);
-    expandButtonsRef.current.get(key)?.focus();
+  const handleResolveQuestion = (index: number, keep: 'mine' | 'newer') => {
+    const { key } = questions[index];
+    if (edit.resolveQuestion(key, keep)) focusNeighbour(index);
+    else expandButtonsRef.current.get(key)?.focus();
   };
 
   const numberOf = (key: string) =>
     questions.findIndex((q) => q.key === key) + 1;
-  const [newerKey] = newer.questions.keys();
+  const [newerQuestion] = newer.questions;
   const blockedMessage = missingTextKey
     ? t('editChapterModal.questionWithoutText', {
         number: numberOf(missingTextKey),
       })
     : newer.tag !== undefined
       ? t('editChapterModal.newerAssociation')
-      : newerKey !== undefined
-        ? t('editChapterModal.newerQuestion', { number: numberOf(newerKey) })
+      : newerQuestion
+        ? t(conflictTexts[newerQuestion[1].conflict].blocked, {
+            number: numberOf(newerQuestion[0]),
+          })
         : null;
 
   const handleSave = useCallback(() => {
@@ -381,7 +413,12 @@ export const EditChapterModal = ({
         </div>
         {newer.tag !== undefined && (
           <div className="rounded-lg overflow-hidden">
-            <NewerText onResolve={handleResolveTag}>
+            <NewerText
+              message={t('editChapterModal.newerText')}
+              keepMine={t('editChapterModal.keepMine')}
+              takeNewer={t('editChapterModal.takeNewer')}
+              onResolve={handleResolveTag}
+            >
               {newer.tag || t('editChapterModal.noContentYet')}
             </NewerText>
           </div>
@@ -468,12 +505,20 @@ export const EditChapterModal = ({
 
                   {newerText && (
                     <NewerText
-                      onResolve={(keep) => handleResolveQuestion(eq.key, keep)}
+                      message={t(conflictTexts[newerText.conflict].message)}
+                      keepMine={t(conflictTexts[newerText.conflict].keepMine)}
+                      takeNewer={t(conflictTexts[newerText.conflict].takeNewer)}
+                      onResolve={(keep) => handleResolveQuestion(index, keep)}
                     >
-                      <p className="font-medium">{newerText.question}</p>
-                      <p>
-                        {newerText.answer || t('editChapterModal.noContentYet')}
-                      </p>
+                      {newerText.conflict !== 'deleted' && (
+                        <>
+                          <p className="font-medium">{newerText.question}</p>
+                          <p>
+                            {newerText.answer ||
+                              t('editChapterModal.noContentYet')}
+                          </p>
+                        </>
+                      )}
                     </NewerText>
                   )}
 

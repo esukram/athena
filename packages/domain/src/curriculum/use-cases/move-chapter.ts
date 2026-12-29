@@ -1,5 +1,5 @@
 import type { UnitOfWork } from '../../shared/unit-of-work.js';
-import { nextChapterOrder, planNormalization } from '../chapter-ordering.js';
+import { nextOrder, planNormalization } from '../chapter-ordering.js';
 import { ChapterNotFoundError } from '../errors.js';
 import type { ChapterRepository } from '../ports.js';
 import type { Chapter } from '../types.js';
@@ -39,7 +39,7 @@ export function moveChapter(
 
     const moved = chapterRepository.update(input.chapterId, {
       lectureId: input.targetLectureId,
-      order: nextChapterOrder(targetChapters),
+      order: nextOrder(targetChapters),
     });
     if (!moved) throw new ChapterNotFoundError(input.chapterId);
 

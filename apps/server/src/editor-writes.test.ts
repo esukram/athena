@@ -137,6 +137,47 @@ describe('an update that names the texts it replaces (#555)', () => {
   });
 });
 
+describe('a delete that names the texts it replaces (#579)', () => {
+  it('keeps a newer question and returns it', async () => {
+    const { chapterId, question } = await createCards();
+    const { id, answer } = question;
+    const known = [{ question: 'Old', answer }];
+    const newer = { question: 'Old', answer: 'Newer' };
+    await api.questions.updateQuestion({ id, ...newer });
+    contentChanged.mockReset();
+
+    expect(
+      await api.questions.deleteQuestion({ id, replaces: known }),
+    ).toMatchObject(newer);
+    expect(await api.questions.getQuestions({ chapterId })).toHaveLength(1);
+    expect(contentChanged).not.toHaveBeenCalled();
+
+    expect(
+      await api.questions.deleteQuestion({ id, replaces: [newer] }),
+    ).toBeUndefined();
+    expect(await api.questions.getQuestions({ chapterId })).toEqual([]);
+    expect(contentChanged).toHaveBeenCalledExactlyOnceWith(chapterId);
+  });
+});
+
+describe('the position of a new question (#580)', () => {
+  it('is the next free one if it is taken, and a retry keeps it', async () => {
+    const { chapterId, question } = await createCards();
+    const add = (order: number, id = randomUUID()) =>
+      api.questions.createQuestion({ id, chapterId, question: 'New', order });
+
+    expect(await add(2)).toMatchObject({ order: 2 });
+    const second = await add(2);
+    expect(second).toMatchObject({ order: 3 });
+    expect(await add(2, second.id)).toMatchObject({ order: 3 });
+    // The question before it may have got its text later.
+    expect(await add(1)).toMatchObject({ order: 1 });
+    expect(
+      (await api.questions.getQuestions({ chapterId })).map((q) => q.order),
+    ).toEqual([question.order, 1, 2, 3]);
+  });
+});
+
 describe('a retried create', () => {
   it('returns what is stored, without a copy or a change', async () => {
     const { chapterId, question } = await createCards();

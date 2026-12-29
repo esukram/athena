@@ -1,4 +1,4 @@
-import { type Page, expect, test } from '@playwright/test';
+import { type Page, type Route, expect, test } from '@playwright/test';
 
 // Browser journey proving the Chapter editor modal is wired up. The save and
 // auto-save races are covered at the module's interface in
@@ -214,6 +214,14 @@ test.describe('Chapter editor', () => {
     ]);
   });
 
+  /** Answers a write of a question like the server after it has stored it. */
+  const fulfillStored = (route: Route) =>
+    route.fulfill({
+      json: {
+        result: { data: { order: 0, ...route.request().postDataJSON() } },
+      },
+    });
+
   async function mockApi(page: Page, chapterIds: string[]) {
     const questions = ['First', 'Second'].map((question, order) => ({
       id: `q${order}`,
@@ -245,6 +253,7 @@ test.describe('Chapter editor', () => {
       const procedure = new URL(route.request().url()).pathname
         .split('/')
         .pop()!;
+      if (procedure === 'questions.updateQuestion') return fulfillStored(route);
       await route.fulfill({
         json: { result: { data: responses[procedure] ?? null } },
       });
@@ -455,7 +464,7 @@ test.describe('Chapter editor', () => {
       updates.push(route.request().postDataJSON());
       // The first request never gets an answer.
       if (updates.length > 1) {
-        await route.fulfill({ json: { result: { data: null } } });
+        await fulfillStored(route);
       }
     });
     const dialogs: string[] = [];
@@ -509,9 +518,7 @@ test.describe('Chapter editor', () => {
     await openExistingChapter(page);
     let isFailing = true;
     await page.route('**/api/trpc/questions.updateQuestion*', (route) =>
-      isFailing
-        ? route.abort()
-        : route.fulfill({ json: { result: { data: null } } }),
+      isFailing ? route.abort() : fulfillStored(route),
     );
     const heading = page.getByRole('heading', { name: 'Edit Chapter' });
     const answer = page.getByPlaceholder('Write your answer in Markdown...');
@@ -567,15 +574,13 @@ test.describe('Chapter editor', () => {
     // Another tab has saved since the editor was opened.
     let stored = { question: 'First', answer: 'From another tab' };
     await page.route('**/api/trpc/questions.updateQuestion*', async (route) => {
-      const { id, question, answer, order, replaces } = route
-        .request()
-        .postDataJSON();
+      const { id, question, answer, replaces } = route.request().postDataJSON();
       const isKnown = replaces.some(
         (known: typeof stored) => known.answer === stored.answer,
       );
       if (isKnown) stored = { question, answer };
       await route.fulfill({
-        json: { result: { data: { id, ...stored, order } } },
+        json: { result: { data: { id, ...stored, order: 0 } } },
       });
     });
     const heading = page.getByRole('heading', { name: 'Edit Chapter' });
@@ -599,6 +604,74 @@ test.describe('Chapter editor', () => {
     await save.click();
     await expect(heading).toHaveCount(0);
     expect(stored.answer).toBe('Mine');
+  });
+
+  test('a question deleted in another tab can be kept with the typed text', async ({
+    page,
+  }) => {
+    await openExistingChapter(page);
+    let created: unknown;
+    await page.route('**/api/trpc/questions.updateQuestion*', (route) =>
+      route.fulfill({ json: { result: {} } }),
+    );
+    await page.route('**/api/trpc/questions.createQuestion*', (route) => {
+      created = route.request().postDataJSON();
+      return route.fulfill({ json: { result: { data: created } } });
+    });
+    const heading = page.getByRole('heading', { name: 'Edit Chapter' });
+    const save = page.getByRole('button', { name: 'Save', exact: true });
+
+    await page
+      .getByPlaceholder('Write your answer in Markdown...')
+      .fill('Mine');
+    await save.click();
+    await expect(
+      page.getByText('Question 1 was deleted in another tab'),
+    ).toBeVisible();
+    await expect(save).toBeDisabled();
+
+    await page.getByRole('button', { name: 'Keep the question' }).click();
+    await expect(page.getByRole('button', { name: /First/ })).toBeFocused();
+    await save.click();
+    await expect(heading).toHaveCount(0);
+    expect(created).toMatchObject({ question: 'First', answer: 'Mine' });
+  });
+
+  test('a question with newer text from another tab is not deleted unseen', async ({
+    page,
+  }) => {
+    await openExistingChapter(page);
+    const newer = { question: 'First', answer: 'From another tab' };
+    let isDeleted = false;
+    await page.route('**/api/trpc/questions.deleteQuestion*', (route) => {
+      const { id, replaces } = route.request().postDataJSON();
+      isDeleted = replaces.some(
+        (known: typeof newer) => known.answer === newer.answer,
+      );
+      return route.fulfill({
+        json: {
+          result: isDeleted ? {} : { data: { id, ...newer, order: 0 } },
+        },
+      });
+    });
+    const heading = page.getByRole('heading', { name: 'Edit Chapter' });
+    const save = page.getByRole('button', { name: 'Save', exact: true });
+
+    await page.getByTitle('Delete question').first().click();
+    await save.click();
+    await expect(page.getByText('You deleted question 1, but')).toBeVisible();
+    await expect(
+      page.getByRole('paragraph').filter({ hasText: /^From another tab$/ }),
+    ).toBeVisible();
+    await expect(save).toBeDisabled();
+    expect(isDeleted).toBe(false);
+
+    // Not the icon button, which has the same name.
+    await page.getByText('Delete question', { exact: true }).click();
+    await expect(page.getByRole('button', { name: /Second/ })).toBeFocused();
+    await save.click();
+    await expect(heading).toHaveCount(0);
+    expect(isDeleted).toBe(true);
   });
 
   test('questions that cannot be loaded give a message instead of an empty editor', async ({

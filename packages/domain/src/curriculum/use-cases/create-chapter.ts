@@ -1,4 +1,4 @@
-import { nextChapterOrder } from '../chapter-ordering.js';
+import { nextOrder } from '../chapter-ordering.js';
 import type { ChapterRepository, New } from '../ports.js';
 import type { Chapter, Question } from '../types.js';
 import type { QuestionUseCaseDeps } from './question-use-cases.js';
@@ -34,7 +34,7 @@ export function createChapter(
         questions: questionRepository.getByChapterId(existing.id),
       };
     }
-    const order = nextChapterOrder(
+    const order = nextOrder(
       chapterRepository.getByLectureId(chapter.lectureId),
     );
     const created = chapterRepository.create({ ...chapter, order });
