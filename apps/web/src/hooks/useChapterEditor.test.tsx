@@ -714,10 +714,15 @@ describe('useChapterEditor', () => {
         backend.questions.updateQuestion.mockImplementationOnce(
           () => updated.promise,
         );
-        act(() => void edit().addQuestion());
+        // Neither a removal that waits for a save nor typing during the
+        // auto-save must keep the message.
+        act(() => edit().deleteQuestion('q2'));
+        let added: string | undefined;
+        act(() => {
+          added = edit().addQuestion();
+        });
         await settle();
-        // Typing during the auto-save must not keep the message.
-        act(() => edit().updateQuestion('q2', { answer: 'Typed' }));
+        act(() => edit().updateQuestion(added!, { question: 'Typed' }));
         await act(async () => updated.resolve(undefined));
         await settle();
         expect(edit()).toMatchObject({ saveFailed: false, isDirty: true });
@@ -749,6 +754,24 @@ describe('useChapterEditor', () => {
       await settle();
       expect(edit().saveFailed).toBe(true);
       expect(onAutoSaved).not.toHaveBeenCalled();
+    });
+
+    it('appears if a Question without text blocks the save after a failed auto-save', async () => {
+      const { edit, result, backend } = renderEditor();
+      const updated = deferred<undefined>();
+      backend.questions.updateQuestion.mockImplementationOnce(
+        () => updated.promise,
+      );
+      act(() => result.current.openExisting(existingChapter));
+      await waitFor(() => expect(result.current.edit).not.toBeNull());
+      act(() => edit().updateQuestion('q1', { answer: 'New' }));
+      act(() => void edit().addQuestion());
+      await settle();
+      act(() => void edit().save());
+      act(() => edit().updateQuestion('q1', { question: '' }));
+      await act(async () => updated.reject(new Error('offline')));
+      await settle();
+      expect(edit()).toMatchObject({ isSaving: false, saveFailed: true });
     });
 
     it('does not appear while a save waits for the auto-save that fails', async () => {
@@ -1176,27 +1199,6 @@ describe('useChapterEditor', () => {
         expect(edit().isRestored).toBe(false);
       },
     );
-
-    it('marks the draft as restored until an auto-save has written it', async () => {
-      const { edit, result, backend } = renderEditor();
-      backend.questions.updateQuestion.mockImplementationOnce(() => {
-        throw new Error('offline');
-      });
-      act(() => result.current.openExisting(existingChapter));
-      await waitFor(() => expect(result.current.edit).not.toBeNull());
-      act(() => edit().updateQuestion('q1', { answer: 'Unsaved' }));
-      act(() => void edit().addQuestion());
-      act(() => edit().close());
-      await settle();
-      act(() => result.current.openExisting(existingChapter));
-      await waitFor(() => expect(result.current.edit).not.toBeNull());
-
-      act(() => edit().updateQuestion('q1', { answer: 'Edited' }));
-      expect(edit()).toMatchObject({ saveFailed: true, isRestored: true });
-      act(() => void edit().addQuestion());
-      await settle();
-      expect(edit()).toMatchObject({ saveFailed: false, isRestored: false });
-    });
 
     it('gives nothing back if the next auto-save writes what the first could not', async () => {
       const { edit, result, backend } = renderEditor();

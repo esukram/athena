@@ -31,7 +31,7 @@ interface PersistedQuestion extends QuestionContent {
    * The last write that was sent and has not succeeded. The server may or may
    * not have applied it, so the Question counts as changed.
    */
-  unconfirmed?: 'create' | 'update';
+  unconfirmed?: 'create' | 'update' | 'delete';
 }
 
 interface EditorView {
@@ -53,8 +53,8 @@ interface EditorView {
   /** A write failed, and no later one has made up for it. */
   saveFailed: boolean;
   /**
-   * The draft comes from an earlier opening. It was not compared with the
-   * server, which may hold newer text by now.
+   * The draft comes from an earlier opening. Until the editor closes, it is not
+   * compared with the server, which may hold newer text by now.
    */
   isRestored: boolean;
 }
@@ -183,11 +183,10 @@ const differsFromPersisted = (s: Session, draft: ChapterDraft) =>
     return saved ? isChanged(saved, q) : !isBlank(q);
   });
 
-/** An auto-save does not repeat every failed write; `save` does. */
-const hasFailedWrites = (s: Session, draft: ChapterDraft) =>
+/** Between writes: one has failed, and no later one has made up for it. */
+const hasFailedWrites = (s: Session) =>
   s.persistedTag === null ||
-  [...s.persisted.values()].some((q) => q.unconfirmed) ||
-  removedKeys(s, draft).length > 0;
+  [...s.persisted.values()].some((q) => q.unconfirmed);
 
 /** Like `isDirty`, but also up to date while a write runs. */
 const isUnsaved = (s: Session) =>
@@ -431,6 +430,8 @@ export function useChapterEditor({
     if (results.every((r) => r.status === 'fulfilled')) {
       results = await Promise.allSettled(
         removed.map(async (id) => {
+          const saved = s.persisted.get(id);
+          if (saved) s.persisted.set(id, { ...saved, unconfirmed: 'delete' });
           await utils.client.questions.deleteQuestion.mutate(
             { id, writeOrder },
             { signal },
@@ -568,8 +569,7 @@ export function useChapterEditor({
         if (!s.view) return;
         commit(s, {
           ...s.view,
-          saveFailed: s.view.saveFailed && hasFailedWrites(s, s.view.draft),
-          isRestored: s.view.isRestored && isUnsaved(s),
+          saveFailed: s.view.saveFailed && hasFailedWrites(s),
         });
         if (!written) return;
         // Not everything is saved while a Question still needs a text.
@@ -621,7 +621,12 @@ export function useChapterEditor({
       });
       // A retry has taken over.
       if (signal.aborted) return;
-      commit(s, { ...s.view, isSaving: false, saveFailed: false });
+      // If it was blocked, an auto-save before it may have failed.
+      commit(s, {
+        ...s.view,
+        isSaving: false,
+        saveFailed: hasFailedWrites(s),
+      });
       if (!isBlocked && !isUnsaved(s)) end(s);
     } catch {
       if (signal.aborted) return;

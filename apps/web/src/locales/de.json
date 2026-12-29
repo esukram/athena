@@ -156,7 +156,7 @@
     "saveSlow": "Das Speichern dauert länger als erwartet. Prüfen Sie Ihre Verbindung. Sie können warten oder es erneut versuchen.",
     "questionWithoutText": "Frage {{number}} hat keinen Text. Geben Sie vor dem Speichern einen Text ein.",
     "saveFailed": "Speichern fehlgeschlagen. Bitte erneut versuchen.",
-    "restored": "Das sind Ihre nicht gespeicherten Änderungen von vorher. Wenn das Kapitel seitdem geändert wurde, ersetzt das Speichern den neueren Text."
+    "restored": "Sie bearbeiten einen früheren Entwurf, der nicht vollständig gespeichert wurde. Wenn das Kapitel seitdem geändert wurde, kann das Speichern neueren Text ersetzen."
   },
   "speech": {
     "playQuestion": "Frage vorlesen",

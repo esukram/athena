@@ -399,7 +399,7 @@ test.describe('Chapter editor', () => {
     const answer = page.getByPlaceholder('Write your answer in Markdown...');
     const add = page.getByRole('button', { name: 'Add Question' });
     const failed = page.getByText('Saving failed. Please try again.');
-    const restored = page.getByText('These are your unsaved changes');
+    const restored = page.getByText('You are editing an earlier draft');
 
     await answer.fill('Important');
     await add.click();

@@ -156,7 +156,7 @@
     "saveSlow": "Saving takes longer than expected. Check your connection. You can wait or try again.",
     "questionWithoutText": "Question {{number}} has no text. Enter its text before you save.",
     "saveFailed": "Saving failed. Please try again.",
-    "restored": "These are your unsaved changes from before. If the chapter was changed since then, saving replaces the newer text."
+    "restored": "You are editing an earlier draft that was not fully saved. If the chapter was changed since then, saving can replace newer text."
   },
   "speech": {
     "playQuestion": "Read question aloud",

@@ -514,7 +514,8 @@ export const EditChapterModal = ({
                   questions.findIndex((q) => q.key === missingTextKey) + 1,
               })}
           </p>
-          {saveFailed && (
+          {/* Mounted again after each failure, so that it is announced again. */}
+          {saveFailed && !isAutoSaving && (
             <p role="alert" className="mr-auto text-sm text-error">
               {t('editChapterModal.saveFailed')}
             </p>
