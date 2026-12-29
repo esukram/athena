@@ -26,12 +26,12 @@ type QuestionContent = Omit<DraftQuestion, 'key'>;
 
 interface EditorView {
   draft: ChapterDraft;
-  /** The draft as last loaded or auto-saved; `isDirty` compares against it. */
-  baseline: ChapterDraft;
+  /** Closing the editor now would lose something that is not persisted. */
+  isDirty: boolean;
   /** Persisted Questions are missing from the draft; `save` deletes them. */
   hasRemoved: boolean;
-  /** The first persisted Question without text; it blocks `save`. */
-  clearedKey: string | undefined;
+  /** The first Question that needs a text; it blocks `save`. */
+  missingTextKey: string | undefined;
   isSaving: boolean;
   saveFailed: boolean;
 }
@@ -44,6 +44,8 @@ interface Session {
   persistedTag: string;
   /** Persisted Questions, by draft key. */
   persisted: Map<string, QuestionContent & { id: string }>;
+  /** The server may already hold more than `persisted` knows. */
+  isAutoSaving: boolean;
   /** Null while the Chapter's Questions load. */
   view: EditorView | null;
 }
@@ -55,41 +57,30 @@ const blankQuestion = (order: number, question = ''): DraftQuestion => ({
   order,
 });
 
-const hasContent = (q: DraftQuestion) => q.question.trim() !== '';
+const hasText = (q: QuestionContent) => q.question.trim() !== '';
 
-const canSave = ({ draft, hasRemoved, clearedKey }: EditorView) =>
-  !clearedKey && (hasRemoved || draft.questions.some(hasContent));
+/** A Question that was never persisted can be dropped if it is blank. */
+const isBlank = (q: QuestionContent) => !hasText(q) && q.answer.trim() === '';
 
-const isDirty = ({ draft, baseline, hasRemoved }: EditorView) =>
-  hasRemoved ||
-  draft.tag !== baseline.tag ||
-  draft.questions.length !== baseline.questions.length ||
-  draft.questions.some(
-    (q, i) =>
-      q.question !== baseline.questions[i].question ||
-      q.answer !== baseline.questions[i].answer,
-  );
+const isChanged = (saved: QuestionContent, q: QuestionContent) =>
+  saved.question.trim() !== q.question.trim() ||
+  saved.answer !== q.answer ||
+  saved.order !== q.order;
+
+const canSave = ({ draft, hasRemoved, missingTextKey }: EditorView) =>
+  !missingTextKey && (hasRemoved || draft.questions.some(hasText));
 
 const newSession = (
   chapterId: string | null,
   order: number,
   persistedTag: string,
-  view: EditorView | null,
 ): Session => ({
   chapterId,
   order,
   persistedTag,
   persisted: new Map(),
-  view,
-});
-
-const freshView = (draft: ChapterDraft): EditorView => ({
-  draft,
-  baseline: draft,
-  hasRemoved: false,
-  clearedKey: undefined,
-  isSaving: false,
-  saveFailed: false,
+  isAutoSaving: false,
+  view: null,
 });
 
 /** Keys of the persisted Questions that are no longer in the draft. */
@@ -98,9 +89,19 @@ const removedKeys = (s: Session, draft: ChapterDraft) =>
     (key) => !draft.questions.some((q) => q.key === key),
   );
 
-/** Key of the first persisted Question whose text is empty in the draft. */
-const findClearedKey = (s: Session, draft: ChapterDraft) =>
-  draft.questions.find((q) => !hasContent(q) && s.persisted.has(q.key))?.key;
+/** Key of the first Question without text that `save` must not skip. */
+const findMissingTextKey = (s: Session, draft: ChapterDraft) =>
+  draft.questions.find(
+    (q) => !hasText(q) && (s.persisted.has(q.key) || !isBlank(q)),
+  )?.key;
+
+/** Ignores removed Questions; `removedKeys` finds them. */
+const differsFromPersisted = (s: Session, draft: ChapterDraft) =>
+  draft.tag !== s.persistedTag ||
+  draft.questions.some((q) => {
+    const saved = s.persisted.get(q.key);
+    return saved ? isChanged(saved, q) : !isBlank(q);
+  });
 
 /**
  * The Chapter editing lifecycle: opening a new or existing Chapter, the
@@ -126,19 +127,28 @@ export function useChapterEditor({
   const [view, setView] = useState<EditorView | null>(null);
 
   // A closed (or replaced) session keeps writing, but no longer renders.
-  const commit = (s: Session, next: EditorView) => {
+  const commit = (
+    s: Session,
+    next: Pick<EditorView, 'draft' | 'isSaving' | 'saveFailed'>,
+  ) => {
+    const hasRemoved = removedKeys(s, next.draft).length > 0;
     s.view = {
       ...next,
-      hasRemoved: removedKeys(s, next.draft).length > 0,
-      clearedKey: findClearedKey(s, next.draft),
+      isDirty:
+        hasRemoved || s.isAutoSaving || differsFromPersisted(s, next.draft),
+      hasRemoved,
+      missingTextKey: findMissingTextKey(s, next.draft),
     };
     if (sessionRef.current === s) setView(s.view);
   };
 
   const begin = (s: Session) => {
     sessionRef.current = s;
-    setView(s.view);
+    setView(null);
   };
+
+  const show = (s: Session, draft: ChapterDraft) =>
+    commit(s, { draft, isSaving: false, saveFailed: false });
 
   const enqueue = <T>(job: () => Promise<T>): Promise<T> => {
     const run = queueRef.current.then(job);
@@ -169,21 +179,21 @@ export function useChapterEditor({
 
   /**
    * Writes the current draft: creates the Chapter if needed, then the Tag and
-   * every new or changed Question with content. Only `deleteRemoved` also
+   * every new or changed Question with text. Only `deleteRemoved` also
    * deletes the persisted Questions that are no longer in the draft, once
-   * everything else is written. Returns the draft it wrote, or null when
-   * nothing needed writing. Throws if any write failed; the ones that
-   * succeeded are remembered, so the next write only retries the rest.
+   * everything else is written. Returns whether anything needed writing.
+   * Throws if any write failed; the ones that succeeded are remembered, so the
+   * next write only retries the rest.
    */
   const write = async (
     s: Session,
     { deleteRemoved }: { deleteRemoved: boolean },
-  ): Promise<ChapterDraft | null> => {
-    if (!s.view) return null;
+  ): Promise<boolean> => {
+    if (!s.view) return false;
     const { draft } = s.view;
-    const questions = draft.questions.filter(hasContent);
+    const questions = draft.questions.filter(hasText);
     const removed = deleteRemoved ? removedKeys(s, draft) : [];
-    if (questions.length === 0 && removed.length === 0) return null;
+    if (questions.length === 0 && removed.length === 0) return false;
 
     let created = false;
     if (s.chapterId === null) {
@@ -221,11 +231,7 @@ export function useChapterEditor({
             .mutate({ chapterId, ...content })
             .then(({ id }) => s.persisted.set(q.key, { id, ...content })),
         );
-      } else if (
-        saved.question !== content.question ||
-        saved.answer !== content.answer ||
-        saved.order !== content.order
-      ) {
+      } else if (isChanged(saved, content)) {
         writes.push(
           utils.client.questions.updateQuestion
             .mutate({ id: saved.id, ...content })
@@ -250,21 +256,17 @@ export function useChapterEditor({
     if (hasWritten) void refresh(chapterId);
     const failed = results.find((r) => r.status === 'rejected');
     if (failed) throw failed.reason;
-    return hasWritten ? draft : null;
+    return hasWritten;
   };
 
-  const openNew = (order: number, firstQuestion: string) =>
-    begin(
-      newSession(
-        null,
-        order,
-        '',
-        freshView({ tag: '', questions: [blankQuestion(0, firstQuestion)] }),
-      ),
-    );
+  const openNew = (order: number, firstQuestion: string) => {
+    const s = newSession(null, order, '');
+    begin(s);
+    show(s, { tag: '', questions: [blankQuestion(0, firstQuestion)] });
+  };
 
   const openExisting = (chapter: Chapter) => {
-    const s = newSession(chapter.id, chapter.order, chapter.association, null);
+    const s = newSession(chapter.id, chapter.order, chapter.association);
     begin(s);
     void (async () => {
       // A reopened Chapter must observe writes from its previous opening.
@@ -285,13 +287,10 @@ export function useChapterEditor({
         s.persisted.set(draft.key, { id, question, answer, order });
         return draft;
       });
-      commit(
-        s,
-        freshView({
-          tag: s.persistedTag,
-          questions: questions.length > 0 ? questions : [blankQuestion(0)],
-        }),
-      );
+      show(s, {
+        tag: s.persistedTag,
+        questions: questions.length > 0 ? questions : [blankQuestion(0)],
+      });
     })();
   };
 
@@ -332,10 +331,17 @@ export function useChapterEditor({
       ...s.view,
       draft: { ...draft, questions: [...draft.questions, added] },
     });
-    enqueue(() => write(s, { deleteRemoved: false })).then(
+    enqueue(async () => {
+      s.isAutoSaving = true;
+      try {
+        return await write(s, { deleteRemoved: false });
+      } finally {
+        s.isAutoSaving = false;
+      }
+    }).then(
       (written) => {
         if (!written || !s.view) return;
-        commit(s, { ...s.view, baseline: written });
+        commit(s, s.view);
         if (sessionRef.current === s) onAutoSaved?.();
       },
       // ponytail: a failed auto-save stays silent, as before; the next save
@@ -356,7 +362,7 @@ export function useChapterEditor({
 
   /**
    * Writes the draft after any pending writes, then closes. Stays open on
-   * failure, and if a persisted Question has no text.
+   * failure, and if a Question still needs a text.
    */
   const save = async () => {
     const s = sessionRef.current;
@@ -365,7 +371,7 @@ export function useChapterEditor({
     try {
       const isBlocked = await enqueue(async () => {
         // An auto-save may have persisted a Question after its text was cleared.
-        if (s.view && findClearedKey(s, s.view.draft)) return true;
+        if (s.view && findMissingTextKey(s, s.view.draft)) return true;
         await write(s, { deleteRemoved: true });
         return false;
       });
@@ -382,9 +388,9 @@ export function useChapterEditor({
     /** The open editor, or null when closed or still loading. */
     edit: view && {
       draft: view.draft,
-      isDirty: isDirty(view),
+      isDirty: view.isDirty,
       canSave: canSave(view),
-      clearedKey: view.clearedKey,
+      missingTextKey: view.missingTextKey,
       isSaving: view.isSaving,
       saveFailed: view.saveFailed,
       setTag,

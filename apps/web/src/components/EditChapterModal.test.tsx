@@ -23,7 +23,7 @@ const fakeEdit = (overrides: Partial<ChapterEdit>): ChapterEdit => ({
   draft: { tag: '', questions: [] },
   isDirty: false,
   canSave: true,
-  clearedKey: undefined,
+  missingTextKey: undefined,
   isSaving: false,
   saveFailed: false,
   setTag: vi.fn(),
