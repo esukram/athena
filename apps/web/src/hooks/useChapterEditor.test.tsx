@@ -931,18 +931,29 @@ describe('useChapterEditor', () => {
       },
     );
 
-    it('brings a Question back that was removed before its update found the newer text', async () => {
+    it.each([
+      'before its update finds the newer text',
+      'before the editor shows the newer text',
+    ])('brings a Question back that was removed %s', async (time) => {
       const { edit, result, backend, stored } = await openExisting();
       backend.questions.updateQuestion({ id: 'q1', answer: 'Newer' });
-      const updated = holdUpdate(backend);
+      const first = holdUpdate(backend);
+      const second = holdUpdate(backend);
       act(() => edit().updateQuestion('q1', { answer: 'Mine' }));
+      act(() => edit().updateQuestion('q2', { answer: 'Mine' }));
       act(() => void edit().addQuestion());
       await settle();
+      // The editor shows the result of an auto-save once all of it is written.
+      if (time.startsWith('before the editor')) {
+        first.resolve();
+        await settle();
+      }
       act(() => edit().deleteQuestion('q1'));
-      await act(async () => updated.resolve());
+      first.resolve();
+      await act(async () => second.resolve());
       await act(() => edit().save());
 
-      expect(stored()).toEqual(['One: Newer', 'Two: A2']);
+      expect(stored()).toEqual(['One: Newer', 'Two: Mine']);
       expect(edit().newer.questions.get('q1')?.conflict).toBe(
         'changedButDeletedHere',
       );
@@ -950,7 +961,7 @@ describe('useChapterEditor', () => {
       act(() => edit().deleteQuestion('q1'));
       await act(() => edit().save());
       expect(result.current.edit).toBeNull();
-      expect(stored()).toEqual(['Two: A2']);
+      expect(stored()).toEqual(['Two: Mine']);
     });
 
     it('shows a blank Question after the only one is given up', async () => {

@@ -864,9 +864,10 @@ export function useChapterEditor({
 
   /** Removes a Question from the draft; `save` deletes it on the server. */
   const deleteQuestion = (key: string) => {
-    // The editor shows a conflict, so this settles it.
-    const saved = sessionRef.current?.persisted.get(key);
-    if (saved) saved.conflict = undefined;
+    const s = sessionRef.current;
+    const saved = s?.persisted.get(key);
+    // Settles a conflict, but not one that the editor does not show yet.
+    if (saved && s?.view?.newer.questions.has(key)) saved.conflict = undefined;
     editDraft((d) => ({
       ...d,
       questions: d.questions.filter((q) => q.key !== key),
