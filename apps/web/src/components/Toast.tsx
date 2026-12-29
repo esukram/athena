@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from 'react';
 interface ToastProps {
   message: string;
   visible: boolean;
+  /** In milliseconds. With `Infinity`, it stays until `visible` is false. */
   duration?: number;
   variant?: 'success' | 'error';
   onDismiss: () => void;
@@ -28,7 +29,7 @@ export const Toast = ({
     // Also reset when the parent hides early, otherwise the toast stays mounted (#296)
     // eslint-disable-next-line react-hooks/set-state-in-effect
     setIsShowing(visible);
-    if (!visible) return;
+    if (!visible || duration === Infinity) return;
 
     let dismissTimer: ReturnType<typeof setTimeout> | undefined;
     // Hide after duration, then wait for the fade-out animation before dismissing

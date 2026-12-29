@@ -6,7 +6,7 @@ import { useEffect } from 'react';
 
 import type { Chapter } from '@athena/api';
 
-import { SLOW_AFTER_MS, useChapterEditor } from '../hooks/useChapterEditor';
+import { useChapterEditor } from '../hooks/useChapterEditor';
 import { useExplorerStatus } from '../hooks/useExplorerStatus';
 import { trpc } from '../utils/trpc';
 import { EditChapterModal } from './EditChapterModal';
@@ -72,7 +72,7 @@ export const ChapterMenu = ({ chapter, lectureId }: ChapterMenuProps) => {
       <Toast
         message={t('editChapterModal.reopening')}
         visible={isReopening}
-        duration={SLOW_AFTER_MS}
+        duration={Infinity}
         onDismiss={() => {}}
       />
     </>

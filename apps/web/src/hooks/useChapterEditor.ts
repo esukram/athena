@@ -74,6 +74,8 @@ interface Session {
   /** Ends the running write and those waiting for it. */
   abort: AbortController;
   isSlow: boolean;
+  /** Closed while a write ran, so nobody has decided to drop the draft. */
+  isLeft: boolean;
   /** Set by a later opening that waits for the writes of this one. */
   onSlow?: () => void;
   /** The server may already hold more than `persisted` knows. */
@@ -85,8 +87,9 @@ interface Session {
 }
 
 /**
- * Sessions with unfinished writes, by Chapter id. They outlive the editor and
- * its page: the Chapter can be opened again from another one.
+ * Sessions with unfinished writes, or with a draft that failed to be saved
+ * after the user had left, by Chapter id. They outlive the editor and its page:
+ * the Chapter can be opened again from another one.
  */
 const writingSessions = new Map<string, Session>();
 
@@ -135,6 +138,7 @@ const newSession = (
   queue: Promise.resolve(),
   abort: new AbortController(),
   isSlow: false,
+  isLeft: false,
   isAutoSaving: false,
   view: null,
 });
@@ -205,6 +209,7 @@ export function useChapterEditor({
   const begin = (s: Session) => {
     end(sessionRef.current);
     sessionRef.current = s;
+    s.isLeft = false;
     s.render = setView;
   };
 
@@ -229,6 +234,9 @@ export function useChapterEditor({
         return await job(signal);
       } catch (error) {
         s.writer.attempt++;
+        if (s.isLeft && s.view) {
+          commit(s, { ...s.view, isSaving: false, saveFailed: true });
+        }
         throw error;
       } finally {
         clearTimeout(timer);
@@ -242,7 +250,8 @@ export function useChapterEditor({
     s.queue = ended;
     writingSessions.set(s.chapterId, s);
     void ended.then(() => {
-      if (s.queue === ended) writingSessions.delete(s.chapterId);
+      if (s.queue !== ended || (s.isLeft && s.view?.saveFailed)) return;
+      writingSessions.delete(s.chapterId);
     });
     return run;
   };
@@ -397,21 +406,27 @@ export function useChapterEditor({
     });
     begin(s);
     const previous = writingSessions.get(chapter.id);
+    // Go on with the unsaved draft, which has the message and a way to retry.
+    const giveBack = () => {
+      if (sessionRef.current !== s || !previous?.view) return;
+      begin(previous);
+      commit(previous, previous.view);
+    };
     if (previous) {
       setView('reopening');
-      // Do not wait for something that may never end: go on with the unsaved
-      // draft, which has the message and a way to retry.
-      previous.onSlow = () => {
-        if (sessionRef.current !== s || !previous.view) return;
-        begin(previous);
-        commit(previous, previous.view);
-      };
-      if (previous.isSlow) return previous.onSlow();
+      // Do not wait for something that may never end.
+      previous.onSlow = giveBack;
+      if (previous.isSlow) return giveBack();
     }
     void (async () => {
       // A reopened Chapter must observe writes from its previous opening.
       await previous?.queue;
       if (sessionRef.current !== s) return;
+      // Its writes have ended, but it is still there: they failed.
+      if (previous && writingSessions.get(chapter.id) === previous) {
+        writingSessions.delete(chapter.id);
+        return giveBack();
+      }
       // Reload the Tag too: the caller's Chapter may predate that write.
       // Keep the existing load-failure fallback (the supplied Tag / blank Question).
       const [chapters, loaded] = await Promise.all([
@@ -435,7 +450,9 @@ export function useChapterEditor({
   };
 
   const close = () => {
-    end(sessionRef.current);
+    const s = sessionRef.current;
+    if (s?.view) s.isLeft = s.view.isSaving || s.isSlow;
+    end(s);
     sessionRef.current = null;
   };
 
@@ -503,7 +520,8 @@ export function useChapterEditor({
 
   /**
    * Writes the draft after any pending writes, then closes. Stays open on
-   * failure, and if a Question still needs a text. If a write is slow, this
+   * failure, if a Question still needs a text, and if the draft has changed
+   * since the write started. If a write is slow, this
    * gives up on it and all that wait for it, and writes the draft now.
    */
   const save = async () => {
@@ -525,8 +543,11 @@ export function useChapterEditor({
       });
       // A retry has taken over.
       if (signal.aborted) return;
-      if (isBlocked) commit(s, { ...s.view, isSaving: false });
-      else end(s);
+      commit(s, { ...s.view, isSaving: false });
+      const { draft } = s.view;
+      const isSaved =
+        !differsFromPersisted(s, draft) && removedKeys(s, draft).length === 0;
+      if (!isBlocked && isSaved) end(s);
     } catch {
       if (signal.aborted) return;
       if (s.view) commit(s, { ...s.view, isSaving: false, saveFailed: true });

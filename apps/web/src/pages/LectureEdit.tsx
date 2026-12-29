@@ -15,7 +15,7 @@ import { Toast } from '../components/Toast';
 import { IconButtonDelete } from '../components/buttons/IconButtonDelete';
 import { IconButtonEdit } from '../components/buttons/IconButtonEdit';
 import { IconButtonMove } from '../components/buttons/IconButtonMove';
-import { SLOW_AFTER_MS, useChapterEditor } from '../hooks/useChapterEditor';
+import { useChapterEditor } from '../hooks/useChapterEditor';
 import { trpc } from '../utils/trpc';
 
 export const EditLecture = () => {
@@ -439,7 +439,7 @@ export const EditLecture = () => {
         <Toast
           message={t('editChapterModal.reopening')}
           visible={chapterEditor.isReopening}
-          duration={SLOW_AFTER_MS}
+          duration={Infinity}
           onDismiss={() => {}}
         />
 

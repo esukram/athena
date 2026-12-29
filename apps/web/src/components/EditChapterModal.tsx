@@ -375,7 +375,7 @@ export const EditChapterModal = ({
                           type="button"
                           onClick={() => handleDeleteQuestion(index)}
                           // The running save would not delete it any more.
-                          disabled={isSaving}
+                          disabled={isBlocked}
                           className="relative grid size-11 place-items-center -my-2.5 text-red-500 hover:bg-red-50 disabled:opacity-50 rounded transition-colors"
                           title={t('editChapterModal.deleteQuestion')}
                         >
