@@ -118,36 +118,36 @@ export function useTrainingSession({
   const updateQuestion = trpc.questions.updateQuestion.useMutation({
     // One write after the other: two ratings of one card must not overtake.
     scope: { id: 'annotate-question' },
-    // Invalidate by the Chapter the server reports for the updated Question.
-    // `onSuccess` sees the latest render, so the current Questions may already
-    // belong to the Chapter the learner moved on to ("Review again").
-    onSuccess: (updated) => {
-      // The saved flag at once: the write no longer covers the old one below.
+    // The callbacks see the latest render, so the learner may have moved on to
+    // another Lecture or Chapter ("Review again"). Hence the Lecture is kept from
+    // the click, and the Chapter is the one the server reports.
+    onMutate: () => lectureInput,
+    onError: () => setSaveFailed(true),
+    // The answer goes into both lists: until they are reloaded, they would show
+    // the old flag. Also reloaded after a failure, as only the answer may be lost.
+    onSettled: async (updated, _error, _input, savedIn = lectureInput) => {
+      const { getQuestions, getAnnotatedQuestionsByLecture } = utils.questions;
       if (updated) {
-        utils.questions.getQuestions.setData(
-          { chapterId: updated.chapterId },
-          (old) => old?.map((q) => (q.id === updated.id ? updated : q)),
+        getQuestions.setData({ chapterId: updated.chapterId }, (old) =>
+          old?.map((q) => (q.id === updated.id ? updated : q)),
         );
       }
-      void utils.questions.getQuestions.invalidate(
+      void getQuestions.invalidate(
         updated ? { chapterId: updated.chapterId } : undefined,
       );
-    },
-    onError: () => setSaveFailed(true),
-    // Cancelled first: an initial load that is still running would otherwise
-    // be reused, although it may have been answered before the write. The
-    // refetch is not awaited, it would hold back the next write; it has begun
-    // when this write counts as settled, so the list never looks current.
-    onSettled: async (updated) => {
-      const annotated = utils.questions.getAnnotatedQuestionsByLecture;
-      await annotated.cancel(lectureInput);
+
+      // Cancelled first: an initial load that is still running would otherwise
+      // be reused, although it may have been answered before the write. The
+      // refetch is not awaited, it would hold back the next write; it has begun
+      // when this write counts as settled, so the list never looks current.
+      await getAnnotatedQuestionsByLecture.cancel(savedIn);
       if (updated) {
-        annotated.setData(lectureInput, (old) => {
+        getAnnotatedQuestionsByLecture.setData(savedIn, (old) => {
           const others = old?.filter((q) => q.id !== updated.id);
           return updated.isAnnotated ? others?.concat(updated) : others;
         });
       }
-      void annotated.invalidate(lectureInput);
+      void getAnnotatedQuestionsByLecture.invalidate(savedIn);
     },
   });
 

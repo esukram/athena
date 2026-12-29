@@ -435,6 +435,10 @@ const TrainingSessionContent = ({
                           annotateButton={
                             <button
                               onClick={handleAnnotateClick}
+                              // Held down, Enter would click again and again.
+                              onKeyDown={(event) => {
+                                if (event.repeat) event.preventDefault();
+                              }}
                               className={`p-1 rounded-full transition-all hover:scale-110 ${
                                 question.isAnnotated
                                   ? ''

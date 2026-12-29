@@ -962,6 +962,28 @@ describe('useTrainingSession', () => {
       },
     );
 
+    it('counts a flag for the Lecture it was set in, not for the open one', async () => {
+      const { result, backend } = renderSession('/train/l2/c4');
+      await waitForQuestion(result, 'q4a');
+      await waitFor(() =>
+        expect(result.current.session.annotatedCount).toBe(0),
+      );
+      act(() => result.current.navigate('/train/l1/c1'));
+      await waitForQuestion(result, 'q1a');
+      const saved = deferred<Question>();
+      backend.questions.updateQuestion.mockReturnValueOnce(saved.promise);
+      act(() => result.current.session.toggleAnnotated());
+      act(() => result.current.navigate('/train/l2/c4'));
+      await waitForQuestion(result, 'q4a');
+      backend.questions.getAnnotatedQuestionsByLecture.mockReturnValue(
+        deferred<Question[]>().promise,
+      );
+
+      saved.resolve({ ...backend.questionsOf('c1')[0], isAnnotated: true });
+      await act(() => new Promise((resolve) => setTimeout(resolve, 20)));
+      expect(result.current.session.annotatedCount).toBe(0);
+    });
+
     it('shows the saved flag again if a change could not be saved', async () => {
       const backend = createBackend();
       const { result } = renderSession('/train/l1/c1/q1a', { backend });
@@ -979,6 +1001,19 @@ describe('useTrainingSession', () => {
         expect(result.current.session.question?.isAnnotated).toBe(false),
       );
       expect(result.current.session.saveFailed).toBe(true);
+
+      // Only the answer was lost: the next failure shows what the server has.
+      backend.questions.updateQuestion.mockImplementationOnce(() => {
+        backend.questionsOf('c1')[0].isAnnotated = true;
+        throw new Error('offline');
+      });
+      act(() => result.current.session.toggleAnnotated());
+      await waitFor(() =>
+        expect(result.current.session.annotatedCount).toBe(1),
+      );
+      await waitFor(() =>
+        expect(result.current.session.question?.isAnnotated).toBe(true),
+      );
     });
 
     it('"Review again" flags the Question and moves on', async () => {
