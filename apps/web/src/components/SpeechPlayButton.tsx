@@ -4,6 +4,7 @@ import { useTranslation } from 'react-i18next';
 import { useCallback, useEffect, useRef, useState } from 'react';
 
 import { audioUrlFromBase64 } from '../utils/audioFromBase64';
+import { ignoreHeldEnter } from '../utils/ignoreHeldEnter';
 import { trpc } from '../utils/trpc';
 
 interface SpeechPlayButtonProps {
@@ -48,6 +49,7 @@ export const SpeechPlayButton = ({
   const isConfiguredQuery = trpc.speech.isConfigured.useQuery();
 
   const handlePlay = useCallback(async () => {
+    if (playbackState === 'loading') return;
     if (playbackState === 'playing') {
       discardAudio(audioRef.current);
       setPlaybackState('idle');
@@ -135,7 +137,9 @@ export const SpeechPlayButton = ({
           e.stopPropagation();
           handlePlay();
         }}
-        disabled={playbackState === 'loading'}
+        onKeyDown={ignoreHeldEnter}
+        // Not `disabled`: the button would lose the focus.
+        aria-disabled={playbackState === 'loading'}
         className={`p-2 rounded-full transition-all hover:scale-110 hover:bg-primary-50 
           ${stateClasses}
           ${playbackState === 'loading' ? 'opacity-50 cursor-wait' : ''}

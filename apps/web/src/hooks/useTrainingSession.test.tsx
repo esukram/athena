@@ -794,7 +794,7 @@ describe('useTrainingSession', () => {
           expect(result.current.session.status).toBe('ready'),
         );
 
-        act(() => result.current.session.setRandomized(randomized));
+        act(() => result.current.session.setRandomized(randomized, false));
         await waitFor(() =>
           expect(result.current.path).toBe(
             `/${randomized ? 'train-random' : 'train'}/l1/review`,

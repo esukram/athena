@@ -1,4 +1,4 @@
-import { useLocation, useNavigate } from 'react-router-dom';
+import { useLocation, useNavigate, useNavigationType } from 'react-router-dom';
 
 import {
   useCallback,
@@ -50,6 +50,8 @@ interface TrainingLocationState {
   firstEntry?: boolean;
   /** Start in a Chapter, not in the Review, although Questions are Annotated. */
   skipReview?: boolean;
+  /** The order was switched with the keyboard, so its button gets the focus. */
+  focusShuffle?: boolean;
   /** In the Review: the round this entry belongs to... */
   roundId?: string;
   /** ...and its order at this point, so Back also undoes "Review again". */
@@ -90,6 +92,7 @@ export function useTrainingSession({
 }: TrainingSessionParams) {
   const navigate = useNavigate();
   const location = useLocation();
+  const navigationType = useNavigationType();
   const basePath = mode === 'randomized' ? 'train-random' : 'train';
   // Randomized order is a function of the URL's shuffle seed, so a reload,
   // Back/Forward or a shared link reproduce it. Regular order ignores it.
@@ -329,6 +332,9 @@ export function useTrainingSession({
     location.key === 'default' || locationState?.firstEntry === true;
 
   const skipReview = locationState?.skipReview;
+  // Not after a reload or the browser's back, which show the same entry again.
+  const focusShuffle =
+    navigationType !== 'POP' && locationState?.focusShuffle === true;
   const goTo = useCallback(
     (
       toChapterId?: string,
@@ -358,12 +364,24 @@ export function useTrainingSession({
           replace,
           flushSync,
           state: {
-            ...(replace && { firstEntry: isFirstEntry, skipReview }),
+            ...(replace && {
+              firstEntry: isFirstEntry,
+              skipReview,
+              focusShuffle,
+            }),
             ...state,
           } satisfies TrainingLocationState,
         },
       ),
-    [navigate, basePath, lectureId, isFirstEntry, skipReview, seed],
+    [
+      navigate,
+      basePath,
+      lectureId,
+      isFirstEntry,
+      skipReview,
+      focusShuffle,
+      seed,
+    ],
   );
 
   // A randomized URL without a valid seed gets a fresh one in place, so the
@@ -499,9 +517,13 @@ export function useTrainingSession({
   };
 
   /** Switches the order. That is not a new start, so it skips the Review. */
-  const setRandomized = (randomized: boolean) => {
+  const setRandomized = (randomized: boolean, byKeyboard: boolean) => {
     const path = `/${randomized ? 'train-random' : 'train'}/${lectureId}${isReview ? `/${REVIEW_CHAPTER}` : ''}`;
-    const state: TrainingLocationState = { skipReview: true, afterTraining };
+    const state: TrainingLocationState = {
+      skipReview: true,
+      focusShuffle: byKeyboard,
+      afterTraining,
+    };
     leaveFor(path, () => navigate(path, { state }));
   };
 
@@ -599,6 +621,8 @@ export function useTrainingSession({
 
   return {
     status,
+    /** Whether the switch of the order gets the focus when it appears. */
+    focusesShuffle: focusShuffle,
     /** Which route id is unknown while `status` is `not-found`. */
     notFound,
     retry,

@@ -4,6 +4,8 @@ import { Link } from 'react-router-dom';
 
 import { useEffect, useRef, useState } from 'react';
 
+import { blurAfterMouse } from '../utils/blurAfterMouse';
+
 export const NavMenu = () => {
   const { t } = useTranslation();
   const [isOpen, setIsOpen] = useState(false);
@@ -22,7 +24,10 @@ export const NavMenu = () => {
   return (
     <div className="relative" ref={menuRef}>
       <button
-        onClick={() => setIsOpen(!isOpen)}
+        onClick={(event) => {
+          setIsOpen(!isOpen);
+          if (isOpen) blurAfterMouse(event);
+        }}
         className="flex items-center justify-center w-10 h-10 rounded-lg hover:bg-primary-50 transition-colors"
         aria-label={t('header.menuLabel')}
         aria-expanded={isOpen}

@@ -29,6 +29,7 @@ import {
 } from '../hooks/useTrainingSession';
 import { hasModifierKey } from '../utils/hasModifierKey';
 import { highlightText } from '../utils/highlightText';
+import { ignoreHeldEnter } from '../utils/ignoreHeldEnter';
 import { scrollBelowHeader } from '../utils/scrollBelowHeader';
 import { trpc } from '../utils/trpc';
 import { Accordion } from './Accordion';
@@ -411,9 +412,11 @@ const TrainingSessionContent = ({
                         checked={mode === 'randomized'}
                         onChange={(checked, event) =>
                           stepOnClick(event, () =>
-                            session.setRandomized(checked),
+                            // With the keyboard, detail is 0.
+                            session.setRandomized(checked, event.detail === 0),
                           )
                         }
+                        autoFocus={session.focusesShuffle}
                       />
                     </div>
 
@@ -435,10 +438,7 @@ const TrainingSessionContent = ({
                         annotateButton={
                           <button
                             onClick={handleAnnotateClick}
-                            // Held down, Enter would click again and again.
-                            onKeyDown={(event) => {
-                              if (event.repeat) event.preventDefault();
-                            }}
+                            onKeyDown={ignoreHeldEnter}
                             className={`p-1 rounded-full transition-all hover:scale-110 ${
                               question.isAnnotated
                                 ? ''
