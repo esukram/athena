@@ -86,6 +86,31 @@ describe('EditChapterModal', () => {
     expect(input).toHaveFocus();
   });
 
+  it('connects the labels to their fields', async () => {
+    const user = userEvent.setup();
+    const edit = fakeEdit({
+      draft: {
+        tag: '',
+        questions: [{ key: 'a', question: 'First', answer: '', order: 0 }],
+      },
+    });
+    render(<EditChapterModal edit={edit} />);
+
+    for (const name of [
+      'editChapterModal.association',
+      'editChapterModal.question',
+      'editChapterModal.answerMarkdown',
+    ]) {
+      await user.click(screen.getByText(name));
+      expect(screen.getByRole('textbox', { name })).toHaveFocus();
+    }
+
+    await user.click(screen.getByText('editChapterModal.preview'));
+    expect(
+      screen.getByText('editChapterModal.answerMarkdown'),
+    ).not.toHaveAttribute('for');
+  });
+
   it('expands and deletes a question with the keyboard', async () => {
     const user = userEvent.setup();
     const question = { answer: '', order: 0 };

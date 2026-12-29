@@ -2,7 +2,7 @@ import { ChevronDown, ChevronUp, Plus, Trash2 } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import ReactMarkdown from 'react-markdown';
 
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useId, useRef, useState } from 'react';
 
 import type { ChapterEdit } from '../hooks/useChapterEditor';
 
@@ -16,6 +16,7 @@ export const EditChapterModal = ({
   existingAssociations = [],
 }: EditChapterModalProps) => {
   const { t } = useTranslation();
+  const id = useId();
   const { draft, canSave, isDirty, isSaving, saveFailed } = edit;
   const association = draft.tag;
   const questions = draft.questions;
@@ -206,10 +207,14 @@ export const EditChapterModal = ({
 
         <div className="p-6 space-y-4 overflow-y-auto flex-1">
           <div className="relative">
-            <label className="block text-sm font-medium text-on-surface mb-2">
+            <label
+              htmlFor={`${id}-association`}
+              className="block text-sm font-medium text-on-surface mb-2"
+            >
               {t('editChapterModal.association')}
             </label>
             <input
+              id={`${id}-association`}
               ref={inputRef}
               type="text"
               value={association}
@@ -247,9 +252,9 @@ export const EditChapterModal = ({
           {/* Questions Section */}
           <div>
             <div className="flex items-center justify-between mb-3">
-              <label className="block text-sm font-medium text-on-surface">
+              <h4 className="text-sm font-medium text-on-surface">
                 {t('editChapterModal.questions')}
-              </label>
+              </h4>
               <button
                 type="button"
                 onClick={handleAddQuestion}
@@ -264,6 +269,8 @@ export const EditChapterModal = ({
               {questions.map((eq, index) => {
                 const isExpanded = eq.key === expandedKey;
                 const showPreview = previewKeys.has(eq.key);
+                const questionId = `${id}-question-${eq.key}`;
+                const answerId = `${id}-answer-${eq.key}`;
                 return (
                   <div
                     key={eq.key}
@@ -323,10 +330,14 @@ export const EditChapterModal = ({
                     {isExpanded && (
                       <div className="p-4 space-y-4 border-t border-border">
                         <div>
-                          <label className="block text-sm font-medium text-on-surface mb-2">
+                          <label
+                            htmlFor={questionId}
+                            className="block text-sm font-medium text-on-surface mb-2"
+                          >
                             {t('editChapterModal.question')}
                           </label>
                           <input
+                            id={questionId}
                             type="text"
                             value={eq.question}
                             onChange={(e) =>
@@ -343,7 +354,11 @@ export const EditChapterModal = ({
 
                         <div>
                           <div className="flex items-center justify-between mb-2">
-                            <label className="block text-sm font-medium text-on-surface">
+                            <label
+                              // The preview has no field to point to.
+                              htmlFor={showPreview ? undefined : answerId}
+                              className="block text-sm font-medium text-on-surface"
+                            >
                               {t('editChapterModal.answerMarkdown')}
                             </label>
                             <button
@@ -370,6 +385,7 @@ export const EditChapterModal = ({
                             </div>
                           ) : (
                             <textarea
+                              id={answerId}
                               value={eq.answer}
                               onChange={(e) =>
                                 edit.updateQuestion(eq.key, {
