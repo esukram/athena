@@ -131,7 +131,7 @@ describe('EditChapterModal', () => {
     ).not.toHaveAttribute('for');
   });
 
-  it('keeps the suggestions closed when they load after the focus left', async () => {
+  it('closes the suggestions only when the focus leaves within the page', async () => {
     const user = userEvent.setup();
     const edit = fakeEdit({});
     function Editor() {
@@ -148,11 +148,15 @@ describe('EditChapterModal', () => {
 
     await user.click(association);
     await user.click(screen.getByText('editChapterModal.questions'));
-    // Not a user click, which would move the focus.
+    // Loaded after the focus left. Not a user click, which would move it.
     fireEvent.click(screen.getByText('Load'));
     expect(screen.queryByText('Biology')).not.toBeInTheDocument();
 
     await user.click(association);
+    expect(screen.getByText('Biology')).toBeInTheDocument();
+    // Like a change to another window: the element stays the active one.
+    fireEvent.blur(association);
+    expect(association).toHaveFocus();
     expect(screen.getByText('Biology')).toBeInTheDocument();
   });
 

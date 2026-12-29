@@ -84,6 +84,7 @@ export const EditChapterModal = ({
     null,
   );
   const inputRef = useRef<HTMLInputElement>(null);
+  const associationRef = useRef<HTMLDivElement>(null);
 
   // Load last used association from localStorage on mount
   useEffect(() => {
@@ -115,6 +116,17 @@ export const EditChapterModal = ({
     setShowSuggestions(false);
     setHighlightedIndex(-1);
   }, []);
+
+  // There is no blur if a refetch removes the focused suggestion.
+  useEffect(() => {
+    const handleClickOutside = (event: MouseEvent) => {
+      if (!associationRef.current?.contains(event.target as Node)) {
+        closeSuggestions();
+      }
+    };
+    document.addEventListener('mousedown', handleClickOutside);
+    return () => document.removeEventListener('mousedown', handleClickOutside);
+  }, [closeSuggestions]);
 
   const handleKeyDown = (e: React.KeyboardEvent) => {
     if (!isListVisible) return;
@@ -236,8 +248,11 @@ export const EditChapterModal = ({
 
         <div className="p-6 space-y-4 overflow-y-auto flex-1">
           <div
+            ref={associationRef}
             className="relative"
             onBlur={(e) => {
+              // Another window got the focus. It comes back to this element.
+              if (e.target === document.activeElement) return;
               if (!e.currentTarget.contains(e.relatedTarget)) {
                 closeSuggestions();
               }
