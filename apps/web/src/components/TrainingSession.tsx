@@ -66,7 +66,7 @@ const TrainingSessionContent = ({
 }: TrainingSessionContentProps) => {
   const { t, i18n } = useTranslation();
   const navigate = useNavigate();
-  const { key: locationKey } = useLocation();
+  const location = useLocation();
   const navigationType = useNavigationType();
 
   const [searchQuery, setSearchQuery] = useState('');
@@ -151,9 +151,10 @@ const TrainingSessionContent = ({
   // The browser's back and forward show another card without moving the focus,
   // also within a chapter. An entry selected with the keyboard keeps the focus.
   // A layout effect, so that no key press on the new card finds it still there.
+  // Not by the location key: all entries typed into the address bar share one.
   useLayoutEffect(() => {
     if (navigationType === 'POP') moveFocusFromSidebarToPane();
-  }, [locationKey, navigationType, moveFocusFromSidebarToPane]);
+  }, [location, navigationType, moveFocusFromSidebarToPane]);
 
   // Reset the flip state whenever the active card changes. Sidebar clicks,
   // arrow navigation and the __last__ replace-redirect can all switch questions

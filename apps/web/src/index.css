@@ -315,6 +315,7 @@
 @media (prefers-reduced-motion: reduce) {
   .flip-card.flipping {
     animation: none;
+    pointer-events: auto;
   }
 
   .nav-round {

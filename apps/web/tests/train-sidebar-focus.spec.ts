@@ -162,8 +162,9 @@ test.describe('Lecture Train - sidebar focus', () => {
     await page.keyboard.press('Space');
     await expect(page.getByText('A3')).toBeVisible();
 
-    // ...to the entry that already has the focus...
-    await c1.click();
+    // ...to the entry that already has the focus, also from an address that was
+    // typed in...
+    await page.goto(`/#/train/${lectureId}/c1`);
     await expect(page.getByText('Q1 Chapter 1', { exact: true })).toBeVisible();
     await c2.focus();
     await page.goBack();
