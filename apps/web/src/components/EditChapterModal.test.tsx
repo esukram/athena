@@ -190,6 +190,70 @@ describe('EditChapterModal', () => {
     expect(screen.getByText('Biology')).toBeInTheDocument();
   });
 
+  it.each([
+    { change: 'removed', reloaded: ['Biology'], selected: [] },
+    {
+      change: 'moved',
+      reloaded: ['Astronomy', 'Biology', 'Chemistry'],
+      selected: [['Chemistry']],
+    },
+  ])(
+    'selects only the highlighted association after a reload has $change it',
+    async ({ reloaded, selected }) => {
+      const user = userEvent.setup();
+      const edit = fakeEdit({});
+      function Editor() {
+        const [associations, setAssociations] = useState([
+          'Biology',
+          'Chemistry',
+        ]);
+        return (
+          <>
+            <button onClick={() => setAssociations(reloaded)}>Reload</button>
+            <EditChapterModal edit={edit} existingAssociations={associations} />
+          </>
+        );
+      }
+      renderInRouter(<Editor />);
+
+      await user.click(screen.getByRole('textbox'));
+      await user.keyboard('{ArrowDown}{ArrowDown}');
+      // Not a user click, which would move the focus.
+      fireEvent.click(screen.getByText('Reload'));
+      await user.keyboard('{Enter}');
+      expect(vi.mocked(edit.setTag).mock.calls).toEqual(selected);
+    },
+  );
+
+  it('adds a paragraph to the answer with Enter, but not while an IME composes', () => {
+    const edit = fakeEdit({
+      draft: {
+        tag: '',
+        questions: [{ key: 'a', question: 'First', answer: 'Text', order: 0 }],
+      },
+    });
+    renderInRouter(<EditChapterModal edit={edit} />);
+    const answer = screen.getByRole<HTMLTextAreaElement>('textbox', {
+      name: 'editChapterModal.answerMarkdown',
+    });
+    answer.setSelectionRange(4, 4);
+
+    // Not prevented, so that the IME can confirm the text.
+    expect(fireEvent.keyDown(answer, { key: 'Enter', isComposing: true })).toBe(
+      true,
+    );
+    // Safari, after the end of the composition.
+    expect(fireEvent.keyDown(answer, { key: 'Enter', keyCode: 229 })).toBe(
+      true,
+    );
+    expect(edit.updateQuestion).not.toHaveBeenCalled();
+
+    fireEvent.keyDown(answer, { key: 'Enter', keyCode: 13 });
+    expect(edit.updateQuestion).toHaveBeenCalledExactlyOnceWith('a', {
+      answer: 'Text\n\n',
+    });
+  });
+
   it('expands and deletes a question with the keyboard', async () => {
     const user = userEvent.setup();
     const question = { answer: '', order: 0 };
