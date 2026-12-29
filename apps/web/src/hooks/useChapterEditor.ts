@@ -30,6 +30,8 @@ interface EditorView {
   baseline: ChapterDraft;
   /** Persisted Questions are missing from the draft; `save` deletes them. */
   hasRemoved: boolean;
+  /** The first persisted Question without text; it blocks `save`. */
+  clearedKey: string | undefined;
   isSaving: boolean;
   saveFailed: boolean;
 }
@@ -55,8 +57,8 @@ const blankQuestion = (order: number, question = ''): DraftQuestion => ({
 
 const hasContent = (q: DraftQuestion) => q.question.trim() !== '';
 
-const canSave = ({ draft, hasRemoved }: EditorView) =>
-  hasRemoved || draft.questions.some(hasContent);
+const canSave = ({ draft, hasRemoved, clearedKey }: EditorView) =>
+  !clearedKey && (hasRemoved || draft.questions.some(hasContent));
 
 const isDirty = ({ draft, baseline, hasRemoved }: EditorView) =>
   hasRemoved ||
@@ -85,6 +87,7 @@ const freshView = (draft: ChapterDraft): EditorView => ({
   draft,
   baseline: draft,
   hasRemoved: false,
+  clearedKey: undefined,
   isSaving: false,
   saveFailed: false,
 });
@@ -94,6 +97,10 @@ const removedKeys = (s: Session, draft: ChapterDraft) =>
   [...s.persisted.keys()].filter(
     (key) => !draft.questions.some((q) => q.key === key),
   );
+
+/** Key of the first persisted Question whose text is empty in the draft. */
+const findClearedKey = (s: Session, draft: ChapterDraft) =>
+  draft.questions.find((q) => !hasContent(q) && s.persisted.has(q.key))?.key;
 
 /**
  * The Chapter editing lifecycle: opening a new or existing Chapter, the
@@ -120,7 +127,11 @@ export function useChapterEditor({
 
   // A closed (or replaced) session keeps writing, but no longer renders.
   const commit = (s: Session, next: EditorView) => {
-    s.view = { ...next, hasRemoved: removedKeys(s, next.draft).length > 0 };
+    s.view = {
+      ...next,
+      hasRemoved: removedKeys(s, next.draft).length > 0,
+      clearedKey: findClearedKey(s, next.draft),
+    };
     if (sessionRef.current === s) setView(s.view);
   };
 
@@ -341,14 +352,20 @@ export function useChapterEditor({
       questions: d.questions.filter((q) => q.key !== key),
     }));
 
-  /** Writes the draft after any pending writes, then closes; stays open on failure. */
+  /**
+   * Writes the draft after any pending writes, then closes. Stays open on
+   * failure, and if a persisted Question has no text.
+   */
   const save = async () => {
     const s = sessionRef.current;
     if (!s?.view || s.view.isSaving || !canSave(s.view)) return;
     commit(s, { ...s.view, isSaving: true, saveFailed: false });
     try {
       await enqueue(() => write(s, { deleteRemoved: true }));
-      if (sessionRef.current === s) close();
+      // An auto-save may have persisted a Question after its text was cleared.
+      if (s.view && findClearedKey(s, s.view.draft)) {
+        commit(s, { ...s.view, isSaving: false });
+      } else if (sessionRef.current === s) close();
     } catch {
       if (s.view) commit(s, { ...s.view, isSaving: false, saveFailed: true });
     }
@@ -362,6 +379,7 @@ export function useChapterEditor({
       draft: view.draft,
       isDirty: isDirty(view),
       canSave: canSave(view),
+      clearedKey: view.clearedKey,
       isSaving: view.isSaving,
       saveFailed: view.saveFailed,
       setTag,

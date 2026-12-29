@@ -225,6 +225,40 @@ describe('useChapterEditor', () => {
       });
     });
 
+    it('stays open when a Question is cleared while its create is in flight', async () => {
+      const { edit, result, backend } = renderEditor();
+      const questionCreated = deferred<void>();
+      backend.questions.createQuestion.mockImplementationOnce((input) =>
+        questionCreated.promise.then(() => ({
+          id: 'held',
+          answer: '',
+          isAnnotated: false,
+          ...input,
+        })),
+      );
+      act(() => result.current.openNew(0, 'First'));
+      act(() => void edit().addQuestion());
+      await waitFor(() =>
+        expect(backend.questions.createQuestion).toHaveBeenCalled(),
+      );
+
+      const [first, second] = edit().draft.questions;
+      act(() => edit().updateQuestion(second.key, { question: 'Second' }));
+      act(() => edit().updateQuestion(first.key, { question: '' }));
+      let saved!: Promise<void>;
+      act(() => {
+        saved = edit().save();
+      });
+      questionCreated.resolve();
+      await act(() => saved);
+
+      expect(edit()).toMatchObject({
+        isSaving: false,
+        saveFailed: false,
+        clearedKey: first.key,
+      });
+    });
+
     it('stays open after a failed save and retries only what is missing', async () => {
       const { edit, result, backend } = renderEditor();
       act(() => result.current.openNew(0, 'First'));
@@ -407,6 +441,34 @@ describe('useChapterEditor', () => {
         answer: 'A2',
         order: 1,
       });
+    });
+
+    it('does not save while a saved Question has no text, but skips a new blank one', async () => {
+      const { edit, result, backend } = renderEditor();
+      act(() => result.current.openExisting(existingChapter));
+      await waitFor(() => expect(result.current.edit).not.toBeNull());
+      const second = edit().draft.questions[1].key;
+      act(() => void edit().addQuestion());
+      expect(edit()).toMatchObject({ canSave: true, clearedKey: undefined });
+
+      act(() =>
+        edit().updateQuestion(second, { question: ' ', answer: 'New' }),
+      );
+      expect(edit()).toMatchObject({ canSave: false, clearedKey: second });
+      await act(() => edit().save());
+      expect(result.current.edit).not.toBeNull();
+      expect(backend.questions.updateQuestion).not.toHaveBeenCalled();
+
+      act(() => edit().updateQuestion(second, { question: 'Two' }));
+      await act(() => edit().save());
+      expect(result.current.edit).toBeNull();
+      expect(backend.questions.updateQuestion).toHaveBeenCalledExactlyOnceWith({
+        id: 'q2',
+        question: 'Two',
+        answer: 'New',
+        order: 1,
+      });
+      expect(backend.questions.createQuestion).not.toHaveBeenCalled();
     });
 
     it('drops the cached question counts after a write', async () => {

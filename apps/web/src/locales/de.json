@@ -149,6 +149,7 @@
     "answerPlaceholder": "Schreiben Sie Ihre Antwort in Markdown...",
     "confirmDiscardChanges": "Sie haben ungespeicherte Änderungen. Verwerfen?",
     "autoSaved": "Änderungen gespeichert",
+    "questionWithoutText": "Frage {{number}} hat keinen Text. Geben Sie vor dem Speichern einen Text ein.",
     "saveFailed": "Speichern fehlgeschlagen. Bitte erneut versuchen."
   },
   "speech": {

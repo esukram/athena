@@ -235,6 +235,30 @@ test.describe('Chapter editor', () => {
     }
   });
 
+  test('a saved question without text blocks Save with a message', async ({
+    page,
+  }) => {
+    await openExistingChapter(page);
+    const question = page.getByPlaceholder('Enter question');
+    const save = page.getByRole('button', { name: 'Save', exact: true });
+    const message = page.getByText('Question 2 has no text.');
+
+    await page.getByRole('button', { name: /Second/ }).click();
+    await question.fill('');
+    await expect(message).toBeVisible();
+    await expect(save).toBeDisabled();
+
+    // A new blank question gets no message.
+    await question.fill('Changed');
+    await page.getByRole('button', { name: 'Add Question' }).click();
+    await expect(question).toHaveValue('');
+    await expect(message).toHaveCount(0);
+    await save.click();
+    await expect(
+      page.getByRole('heading', { name: 'Edit Chapter' }),
+    ).not.toBeVisible();
+  });
+
   test('the delete button is large enough for touch and leaves room for the chevron', async ({
     page,
   }) => {
