@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import {
   act,
@@ -18,6 +18,21 @@ import { EditChapterModal } from './EditChapterModal';
 vi.mock('react-i18next', () => ({
   useTranslation: () => ({ t: (key: string) => key }),
 }));
+
+const fakeEdit = (overrides: Partial<ChapterEdit>): ChapterEdit => ({
+  draft: { tag: '', questions: [] },
+  isDirty: false,
+  canSave: true,
+  isSaving: false,
+  saveFailed: false,
+  setTag: vi.fn(),
+  updateQuestion: vi.fn(),
+  addQuestion: vi.fn(),
+  deleteQuestion: vi.fn(),
+  save: vi.fn(),
+  close: vi.fn(),
+  ...overrides,
+});
 
 describe('EditChapterModal', () => {
   it('keeps the question row and focus when auto-save assigns its id', async () => {
@@ -74,7 +89,7 @@ describe('EditChapterModal', () => {
   it('expands and deletes a question with the keyboard', async () => {
     const user = userEvent.setup();
     const question = { answer: '', order: 0 };
-    const edit: ChapterEdit = {
+    const edit = fakeEdit({
       draft: {
         tag: '',
         questions: [
@@ -82,17 +97,7 @@ describe('EditChapterModal', () => {
           { ...question, key: 'b', question: 'Second' },
         ],
       },
-      isDirty: false,
-      canSave: true,
-      isSaving: false,
-      saveFailed: false,
-      setTag: vi.fn(),
-      updateQuestion: vi.fn(),
-      addQuestion: vi.fn(),
-      deleteQuestion: vi.fn(),
-      save: vi.fn(),
-      close: vi.fn(),
-    };
+    });
     render(<EditChapterModal edit={edit} />);
 
     const expand = screen.getByRole('button', { name: /Second/ });
@@ -167,4 +172,45 @@ describe('EditChapterModal', () => {
       expect(neighbour).toHaveAttribute('aria-expanded', 'false');
     },
   );
+
+  describe.each([
+    {
+      way: 'the Cancel button',
+      cancel: () => fireEvent.click(screen.getByText('common.cancel')),
+    },
+    {
+      way: 'Escape',
+      cancel: () => fireEvent.keyDown(document, { key: 'Escape' }),
+    },
+  ])('closing with $way', ({ cancel }) => {
+    afterEach(() => vi.unstubAllGlobals());
+
+    it('asks before it discards unsaved changes', () => {
+      const confirm = vi.fn(() => false);
+      vi.stubGlobal('confirm', confirm);
+      const edit = fakeEdit({ isDirty: true });
+      render(<EditChapterModal edit={edit} />);
+
+      cancel();
+      expect(confirm).toHaveBeenCalledExactlyOnceWith(
+        'editChapterModal.confirmDiscardChanges',
+      );
+      expect(edit.close).not.toHaveBeenCalled();
+
+      confirm.mockReturnValue(true);
+      cancel();
+      expect(edit.close).toHaveBeenCalledOnce();
+    });
+
+    it('closes immediately without changes', () => {
+      const confirm = vi.fn();
+      vi.stubGlobal('confirm', confirm);
+      const edit = fakeEdit({ isDirty: false });
+      render(<EditChapterModal edit={edit} />);
+
+      cancel();
+      expect(confirm).not.toHaveBeenCalled();
+      expect(edit.close).toHaveBeenCalledOnce();
+    });
+  });
 });
