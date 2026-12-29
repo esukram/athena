@@ -84,7 +84,6 @@ export const EditChapterModal = ({
     null,
   );
   const inputRef = useRef<HTMLInputElement>(null);
-  const suggestionsRef = useRef<HTMLDivElement>(null);
 
   // Load last used association from localStorage on mount
   useEffect(() => {
@@ -112,20 +111,9 @@ export const EditChapterModal = ({
     });
   const isListVisible = showSuggestions && filteredSuggestions.length > 0;
 
-  // Close suggestions when clicking outside
-  useEffect(() => {
-    const handleClickOutside = (event: MouseEvent) => {
-      if (
-        suggestionsRef.current &&
-        !suggestionsRef.current.contains(event.target as Node) &&
-        inputRef.current &&
-        !inputRef.current.contains(event.target as Node)
-      ) {
-        setShowSuggestions(false);
-      }
-    };
-    document.addEventListener('mousedown', handleClickOutside);
-    return () => document.removeEventListener('mousedown', handleClickOutside);
+  const closeSuggestions = useCallback(() => {
+    setShowSuggestions(false);
+    setHighlightedIndex(-1);
   }, []);
 
   const handleKeyDown = (e: React.KeyboardEvent) => {
@@ -141,24 +129,28 @@ export const EditChapterModal = ({
       setHighlightedIndex((prev) =>
         prev > 0 ? prev - 1 : filteredSuggestions.length - 1,
       );
-    } else if (e.key === 'Enter' && highlightedIndex >= 0) {
+    } else if (
+      e.key === 'Enter' &&
+      // With a modifier, Enter saves the typed text.
+      !e.ctrlKey &&
+      !e.metaKey &&
+      highlightedIndex >= 0
+    ) {
       e.preventDefault();
       onAssociationChange(filteredSuggestions[highlightedIndex]);
-      setShowSuggestions(false);
-      setHighlightedIndex(-1);
+      closeSuggestions();
     } else if (e.key === 'Escape') {
       // Keeps the global handler from closing the editor as well.
       e.preventDefault();
-      setShowSuggestions(false);
-      setHighlightedIndex(-1);
+      closeSuggestions();
     }
   };
 
   const handleSelectSuggestion = (suggestion: string) => {
     onAssociationChange(suggestion);
-    setShowSuggestions(false);
-    setHighlightedIndex(-1);
+    // First, because the focus opens the list.
     inputRef.current?.focus();
+    closeSuggestions();
   };
 
   const handleSave = useCallback(() => {
@@ -209,8 +201,7 @@ export const EditChapterModal = ({
 
       if (e.key === 'Escape') {
         if (isListVisible) {
-          setShowSuggestions(false);
-          setHighlightedIndex(-1);
+          closeSuggestions();
         } else if (!e.repeat) {
           // Escape held to close the list must not close the editor as well.
           handleCancel();
@@ -225,7 +216,14 @@ export const EditChapterModal = ({
 
     document.addEventListener('keydown', handleGlobalKeyDown);
     return () => document.removeEventListener('keydown', handleGlobalKeyDown);
-  }, [isListVisible, canSave, isSaving, handleCancel, handleSave]);
+  }, [
+    isListVisible,
+    closeSuggestions,
+    canSave,
+    isSaving,
+    handleCancel,
+    handleSave,
+  ]);
 
   return (
     <div className="fixed inset-0 bg-ink/40 flex items-center justify-center z-50 p-4">
@@ -237,7 +235,14 @@ export const EditChapterModal = ({
         </div>
 
         <div className="p-6 space-y-4 overflow-y-auto flex-1">
-          <div className="relative">
+          <div
+            className="relative"
+            onBlur={(e) => {
+              if (!e.currentTarget.contains(e.relatedTarget)) {
+                closeSuggestions();
+              }
+            }}
+          >
             <label
               htmlFor={`${id}-association`}
               className="block text-sm font-medium text-on-surface mb-2"
@@ -261,7 +266,9 @@ export const EditChapterModal = ({
             />
             {isListVisible && (
               <div
-                ref={suggestionsRef}
+                // Keeps the focus in the input. Safari does not focus a clicked
+                // button, so the blur would close the list before the click.
+                onMouseDown={(e) => e.preventDefault()}
                 className="absolute z-10 w-full mt-1 bg-surface border border-border rounded-lg shadow-sm max-h-48 overflow-y-auto"
               >
                 {filteredSuggestions.map((suggestion, index) => (

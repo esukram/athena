@@ -1,7 +1,7 @@
 import { RouterProvider, createMemoryRouter } from 'react-router-dom';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import type { ReactElement } from 'react';
+import { type ReactElement, useState } from 'react';
 
 import {
   type RenderOptions,
@@ -129,6 +129,31 @@ describe('EditChapterModal', () => {
     expect(
       screen.getByText('editChapterModal.answerMarkdown'),
     ).not.toHaveAttribute('for');
+  });
+
+  it('keeps the suggestions closed when they load after the focus left', async () => {
+    const user = userEvent.setup();
+    const edit = fakeEdit({});
+    function Editor() {
+      const [associations, setAssociations] = useState<string[]>([]);
+      return (
+        <>
+          <button onClick={() => setAssociations(['Biology'])}>Load</button>
+          <EditChapterModal edit={edit} existingAssociations={associations} />
+        </>
+      );
+    }
+    renderInRouter(<Editor />);
+    const association = screen.getByRole('textbox');
+
+    await user.click(association);
+    await user.click(screen.getByText('editChapterModal.questions'));
+    // Not a user click, which would move the focus.
+    fireEvent.click(screen.getByText('Load'));
+    expect(screen.queryByText('Biology')).not.toBeInTheDocument();
+
+    await user.click(association);
+    expect(screen.getByText('Biology')).toBeInTheDocument();
   });
 
   it('expands and deletes a question with the keyboard', async () => {
