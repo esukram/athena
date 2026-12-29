@@ -434,7 +434,7 @@ export function useTrainingSession({
   /** Opens the Review with a new round of what is flagged by now. */
   const startReview = () =>
     jumpTo(REVIEW_CHAPTER, undefined, {
-      replace: isReview && !questionId,
+      replace: pendingRef.current === null && isReview && !questionId,
       state: { afterTraining: afterTraining || status === 'finished' },
     });
 

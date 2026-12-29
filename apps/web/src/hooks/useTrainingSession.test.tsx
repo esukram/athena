@@ -579,6 +579,24 @@ describe('useTrainingSession', () => {
       expect(result.current.path).toBe('/train/l1/c1');
     });
 
+    it('keeps the Chapter in the history if the Review is opened right after it', async () => {
+      const { result } = renderSession('/train/l1/review', {
+        backend: createBackend(['q1a']),
+      });
+      await waitForQuestion(result, 'q1a');
+
+      act(() => {
+        result.current.session.selectChapter(
+          result.current.session.chapters[1],
+        );
+        result.current.session.startReview();
+      });
+      expect(result.current.path).toBe('/train/l1/review');
+
+      act(() => result.current.navigate(-1));
+      expect(result.current.path).toBe('/train/l1/c2');
+    });
+
     it.each(['c2', 'c2/q2a'])(
       'adds no entry for the Chapter that is open at its start (%s)',
       async (open) => {
