@@ -3,7 +3,7 @@ import { useTranslation } from 'react-i18next';
 
 interface ShuffleToggleProps {
   checked: boolean;
-  onChange: (checked: boolean) => void;
+  onChange: (checked: boolean, event: React.MouseEvent) => void;
 }
 
 /**
@@ -22,7 +22,7 @@ export const ShuffleToggle = ({ checked, onChange }: ShuffleToggleProps) => {
       aria-pressed={checked}
       title={label}
       aria-label={label}
-      onClick={() => onChange(!checked)}
+      onClick={(event) => onChange(!checked, event)}
       className={
         'inline-flex items-center gap-2 rounded-full border px-3 py-1.5 text-sm font-semibold whitespace-nowrap transition-all ' +
         (checked

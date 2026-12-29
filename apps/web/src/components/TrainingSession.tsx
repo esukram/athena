@@ -7,7 +7,7 @@ import {
   RotateCw,
 } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
-import { useNavigate } from 'react-router-dom';
+import { useLocation, useNavigate, useNavigationType } from 'react-router-dom';
 
 import {
   useCallback,
@@ -66,6 +66,8 @@ const TrainingSessionContent = ({
 }: TrainingSessionContentProps) => {
   const { t, i18n } = useTranslation();
   const navigate = useNavigate();
+  const location = useLocation();
+  const navigationType = useNavigationType();
 
   const [searchQuery, setSearchQuery] = useState('');
   const [isSearchOpen, setIsSearchOpen] = useState(false);
@@ -143,13 +145,16 @@ const TrainingSessionContent = ({
 
   useEffect(() => {
     const button = getActiveSidebarEntry();
-    if (!button) return;
-    scrollBelowHeader(button);
-    // The browser's back and forward change the active chapter without moving
-    // the focus, so the outline would stay on the previous entry. An entry that
-    // was just selected with the keyboard is the active one and keeps the focus.
-    if (document.activeElement !== button) moveFocusFromSidebarToPane();
-  }, [getActiveSidebarEntry, moveFocusFromSidebarToPane]);
+    if (button) scrollBelowHeader(button);
+  }, [getActiveSidebarEntry]);
+
+  // The browser's back and forward show another card without moving the focus,
+  // also within a chapter. An entry selected with the keyboard keeps the focus.
+  // A layout effect, so that no key press on the new card finds it still there.
+  // Not by the location key: all entries typed into the address bar share one.
+  useLayoutEffect(() => {
+    if (navigationType === 'POP') moveFocusFromSidebarToPane();
+  }, [location, navigationType, moveFocusFromSidebarToPane]);
 
   // Reset the flip state whenever the active card changes. Sidebar clicks,
   // arrow navigation and the __last__ replace-redirect can all switch questions
@@ -257,16 +262,13 @@ const TrainingSessionContent = ({
   };
   // A double click counts as one step. Its second click (detail is 2) can hit
   // what the first one brought up: the next card, or a rating of an unread
-  // answer. It does nothing, but its button has taken the focus by then.
+  // answer. On the owl or "Shuffle", it would undo the first one.
   const stepOnClick = (event: React.MouseEvent, step: () => void) => {
     if (event.detail <= 1) step();
-    releaseFocus(event);
   };
   const handleFlipClick = (event: React.MouseEvent) => stepOnClick(event, flip);
-  const handleAnnotateClick = (event: React.MouseEvent) => {
-    session.toggleAnnotated();
-    releaseFocus(event);
-  };
+  const handleAnnotateClick = (event: React.MouseEvent) =>
+    stepOnClick(event, session.toggleAnnotated);
 
   // From the pane, Shift+Tab leads back to the active entry. The browser would
   // go to the last one, which can be far away in a long list.
@@ -362,6 +364,10 @@ const TrainingSessionContent = ({
               ref={paneRef}
               tabIndex={-1}
               onKeyDown={handlePaneKeyDown}
+              // For all buttons in here, also if the click ends outside the one
+              // it began on: the turning card covers the buttons around it for
+              // a moment. Capture, as the card stops some clicks.
+              onClickCapture={releaseFocus}
               className="min-w-0 outline-none"
             >
               {notice ??
@@ -403,7 +409,11 @@ const TrainingSessionContent = ({
                         </div>
                         <ShuffleToggle
                           checked={mode === 'randomized'}
-                          onChange={session.setRandomized}
+                          onChange={(checked, event) =>
+                            stepOnClick(event, () =>
+                              session.setRandomized(checked),
+                            )
+                          }
                         />
                       </div>
 
@@ -457,7 +467,6 @@ const TrainingSessionContent = ({
                                   ? 'de'
                                   : 'en'
                               }
-                              onClick={releaseFocus}
                             />
                           }
                         />

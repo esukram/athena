@@ -12,8 +12,6 @@ interface SpeechPlayButtonProps {
   className?: string;
   /** Accessible label while idle; defaults to reading a question aloud. */
   playLabel?: string;
-  /** Called on every click, as the click does not reach the parent elements. */
-  onClick?: (event: React.MouseEvent) => void;
 }
 
 type PlaybackState = 'idle' | 'loading' | 'playing' | 'error';
@@ -30,7 +28,6 @@ export const SpeechPlayButton = ({
   language,
   className = '',
   playLabel,
-  onClick,
 }: SpeechPlayButtonProps) => {
   const { t } = useTranslation();
   const [playbackState, setPlaybackState] = useState<PlaybackState>('idle');
@@ -137,7 +134,6 @@ export const SpeechPlayButton = ({
         onClick={(e) => {
           e.stopPropagation();
           handlePlay();
-          onClick?.(e);
         }}
         disabled={playbackState === 'loading'}
         className={`p-2 rounded-full transition-all hover:scale-110 hover:bg-primary-50 
