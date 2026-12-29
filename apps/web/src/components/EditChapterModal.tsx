@@ -40,22 +40,25 @@ export const EditChapterModal = ({
     missingTextKey,
     isDirty,
     isSaving,
+    isAutoSaving,
     isSlow,
     saveFailed,
   } = edit;
   // A slow save may never end, so the user can leave or try again.
   const isBlocked = isSaving && !isSlow;
+  const isAutoSaveBlocking = isAutoSaving && !isSaving && !isSlow;
   const association = draft.tag;
   const questions = draft.questions;
   const onAssociationChange = edit.setTag;
   const { close } = edit;
 
   // Undoing an edit during its save looks clean, but the save still runs.
-  const hasToConfirm = isDirty || isSaving;
+  const hasToConfirm = isDirty || isSaving || isAutoSaving;
   // A running save goes on without the editor, but nobody sees it fail.
-  const leaveQuestion =
-    isSaving || isSlow
-      ? t('editChapterModal.confirmLeaveWhileSaving')
+  const leaveQuestion = isSaving
+    ? t('editChapterModal.confirmLeaveWhileSaving')
+    : isAutoSaving
+      ? t('editChapterModal.confirmLeaveWhileAutoSaving')
       : t('editChapterModal.confirmDiscardChanges');
   useConfirmLeave(
     hasToConfirm,
@@ -188,10 +191,10 @@ export const EditChapterModal = ({
 
   const handleCancel = useCallback(() => {
     // A started save cannot be undone, and its failure must stay visible.
-    if (isBlocked) return;
+    if (isBlocked || isAutoSaveBlocking) return;
     if (hasToConfirm && !confirm(leaveQuestion)) return;
     close();
-  }, [isBlocked, hasToConfirm, leaveQuestion, close]);
+  }, [isBlocked, isAutoSaveBlocking, hasToConfirm, leaveQuestion, close]);
 
   const handleAnswerKeyDown = (
     e: React.KeyboardEvent<HTMLTextAreaElement>,
@@ -500,10 +503,17 @@ export const EditChapterModal = ({
               {t('editChapterModal.saveSlow')}
             </p>
           )}
+          {isAutoSaveBlocking && (
+            <p className="flex items-center gap-2 text-sm">
+              <Loader2 size={16} className="animate-spin" />
+              {/* On a phone, the text would push a button into a new row. */}
+              <span className="max-sm:sr-only">{t('common.saving')}</span>
+            </p>
+          )}
           <button
             onClick={handleCancel}
             // Not `disabled`: that would drop the focus, also after a failed save.
-            aria-disabled={isBlocked}
+            aria-disabled={isBlocked || isAutoSaveBlocking}
             title={`${t('common.cancel')} (Esc)`}
             className="min-w-[7rem] px-4 py-2 rounded-lg bg-surface border border-border text-on-surface hover:bg-bg-tint aria-disabled:opacity-50 transition-colors"
           >

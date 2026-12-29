@@ -30,6 +30,7 @@ const fakeEdit = (overrides: Partial<ChapterEdit>): ChapterEdit => ({
   missingTextKey: undefined,
   isSaving: false,
   isSlow: false,
+  isAutoSaving: false,
   saveFailed: false,
   setTag: vi.fn(),
   updateQuestion: vi.fn(),
@@ -51,6 +52,34 @@ const renderInRouter = (element: ReactElement, options?: RenderOptions) => {
   );
   render(<RouterProvider router={router} />, options);
   return router;
+};
+
+/** Opens a new Chapter; creating its Question `First` waits for the result. */
+const openNewWithHeldQuestion = () => {
+  const created = deferred<Question>();
+  const { Wrapper } = createTrpcTestWrapper({
+    chapters: {
+      createChapter: () => ({
+        id: 'chapter-1',
+        lectureId: 'lecture-1',
+        association: '',
+        order: 0,
+      }),
+    },
+    questions: { createQuestion: () => created.promise },
+  });
+  function Editor() {
+    const { edit, openNew } = useChapterEditor({ lectureId: 'lecture-1' });
+    return (
+      <>
+        <button onClick={() => openNew(0, 'First')}>Open</button>
+        {edit && <EditChapterModal edit={edit} />}
+      </>
+    );
+  }
+  renderInRouter(<Editor />, { wrapper: Wrapper });
+  fireEvent.click(screen.getByText('Open'));
+  return created;
 };
 
 describe('EditChapterModal', () => {
@@ -248,17 +277,18 @@ describe('EditChapterModal', () => {
     },
   );
 
-  it('asks with its own text when the page is left during a save', async () => {
+  it.each([
+    { running: { isSaving: true }, text: 'confirmLeaveWhileSaving' },
+    { running: { isAutoSaving: true }, text: 'confirmLeaveWhileAutoSaving' },
+  ])('asks with $text when the page is left', async ({ running, text }) => {
     const confirm = vi.fn(() => false);
     vi.stubGlobal('confirm', confirm);
     // Not dirty: the edit was undone while its save runs.
-    const edit = fakeEdit({ isDirty: false, isSaving: true });
+    const edit = fakeEdit({ isDirty: false, ...running });
     const router = renderInRouter(<EditChapterModal edit={edit} />);
 
     await act(() => router.navigate(-1));
-    expect(confirm).toHaveBeenCalledExactlyOnceWith(
-      'editChapterModal.confirmLeaveWhileSaving',
-    );
+    expect(confirm).toHaveBeenCalledExactlyOnceWith(`editChapterModal.${text}`);
     expect(router.state.location.pathname).toBe('/editor');
     expect(edit.close).not.toHaveBeenCalled();
 
@@ -333,29 +363,7 @@ describe('EditChapterModal', () => {
     it('waits for a running save and shows that it failed', async () => {
       const confirm = vi.fn(() => true);
       vi.stubGlobal('confirm', confirm);
-      const created = deferred<Question>();
-      const { Wrapper } = createTrpcTestWrapper({
-        chapters: {
-          createChapter: () => ({
-            id: 'chapter-1',
-            lectureId: 'lecture-1',
-            association: '',
-            order: 0,
-          }),
-        },
-        questions: { createQuestion: () => created.promise },
-      });
-      function Editor() {
-        const { edit, openNew } = useChapterEditor({ lectureId: 'lecture-1' });
-        return (
-          <>
-            <button onClick={() => openNew(0, 'First')}>Open</button>
-            {edit && <EditChapterModal edit={edit} />}
-          </>
-        );
-      }
-      renderInRouter(<Editor />, { wrapper: Wrapper });
-      fireEvent.click(screen.getByText('Open'));
+      const created = openNewWithHeldQuestion();
       fireEvent.change(screen.getByDisplayValue('First'), {
         target: { value: 'Changed' },
       });
@@ -377,6 +385,40 @@ describe('EditChapterModal', () => {
       cancel();
       expect(confirm).toHaveBeenCalledOnce();
       expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    });
+
+    it('waits for a running auto-save, then closes without a question', async () => {
+      const confirm = vi.fn(() => true);
+      vi.stubGlobal('confirm', confirm);
+      const created = openNewWithHeldQuestion();
+      fireEvent.click(screen.getByText('editChapterModal.addQuestion'));
+
+      cancel();
+      expect(confirm).not.toHaveBeenCalled();
+      expect(screen.getByText('common.cancel')).toHaveAttribute(
+        'aria-disabled',
+        'true',
+      );
+
+      await act(async () =>
+        created.resolve({
+          id: 'question-1',
+          chapterId: 'chapter-1',
+          question: 'First',
+          answer: '',
+          order: 0,
+          isAnnotated: false,
+        }),
+      );
+      await waitFor(() =>
+        expect(screen.getByText('common.cancel')).toHaveAttribute(
+          'aria-disabled',
+          'false',
+        ),
+      );
+      cancel();
+      expect(confirm).not.toHaveBeenCalled();
+      expect(screen.queryByText('common.cancel')).not.toBeInTheDocument();
     });
   });
 });

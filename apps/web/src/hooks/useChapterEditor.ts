@@ -36,13 +36,18 @@ interface PersistedQuestion extends QuestionContent {
 
 interface EditorView {
   draft: ChapterDraft;
-  /** Closing the editor now would lose something that is not persisted. */
+  /** The draft differs from what this session knows is persisted. */
   isDirty: boolean;
   /** Persisted Questions are missing from the draft; `save` deletes them. */
   hasRemoved: boolean;
   /** The first Question that needs a text; it blocks `save`. */
   missingTextKey: string | undefined;
   isSaving: boolean;
+  /**
+   * An auto-save is pending: the server may already hold more than this
+   * session knows, and closing the editor would not stop it.
+   */
+  isAutoSaving: boolean;
   /** A write runs for so long that it may never end. */
   isSlow: boolean;
   saveFailed: boolean;
@@ -78,8 +83,8 @@ interface Session {
   isLeft: boolean;
   /** Set by a later opening that waits for the writes of this one. */
   onSlow?: () => void;
-  /** The server may already hold more than `persisted` knows. */
-  isAutoSaving: boolean;
+  /** Number of auto-saves that are queued or running. */
+  autoSaves: number;
   /** Null while the Chapter's Questions load. */
   view: EditorView | null;
   /** Renders the view. Not set once the editor is closed or replaced. */
@@ -139,7 +144,7 @@ const newSession = (
   abort: new AbortController(),
   isSlow: false,
   isLeft: false,
-  isAutoSaving: false,
+  autoSaves: 0,
   view: null,
 });
 
@@ -163,7 +168,7 @@ const differsFromPersisted = (s: Session, draft: ChapterDraft) =>
     return saved ? isChanged(saved, q) : !isBlank(q);
   });
 
-/** Unlike `isDirty`, this does not count an auto-save that is still running. */
+/** Like `isDirty`, but also up to date while a write runs. */
 const isUnsaved = (s: Session) =>
   s.view !== null &&
   (differsFromPersisted(s, s.view.draft) ||
@@ -198,8 +203,8 @@ export function useChapterEditor({
     const hasRemoved = removedKeys(s, next.draft).length > 0;
     s.view = {
       ...next,
-      isDirty:
-        hasRemoved || s.isAutoSaving || differsFromPersisted(s, next.draft),
+      isDirty: hasRemoved || differsFromPersisted(s, next.draft),
+      isAutoSaving: s.autoSaves > 0,
       hasRemoved,
       missingTextKey: findMissingTextKey(s, next.draft),
       isSlow: s.isSlow,
@@ -454,7 +459,7 @@ export function useChapterEditor({
 
   const close = () => {
     const s = sessionRef.current;
-    if (s?.view) s.isLeft = s.view.isSaving || s.isSlow;
+    if (s?.view) s.isLeft = s.view.isSaving || s.autoSaves > 0;
     end(s);
     sessionRef.current = null;
   };
@@ -487,21 +492,17 @@ export function useChapterEditor({
       (q) => q.order,
     );
     const added = blankQuestion(Math.max(-1, ...orders) + 1);
+    s.autoSaves++;
     commit(s, {
       ...s.view,
       draft: { ...draft, questions: [...draft.questions, added] },
     });
-    enqueue(s, async (signal) => {
-      s.isAutoSaving = true;
-      try {
-        return await write(s, signal, { deleteRemoved: false });
-      } finally {
-        s.isAutoSaving = false;
-      }
-    }).then(
+    enqueue(s, (signal) => write(s, signal, { deleteRemoved: false })).then(
       (written) => {
-        if (!written || !s.view) return;
+        s.autoSaves--;
+        if (!s.view) return;
         commit(s, s.view);
+        if (!written) return;
         // Not everything is saved while a Question still needs a text.
         if (s.render && !s.view.missingTextKey) onAutoSaved?.();
       },
@@ -509,6 +510,7 @@ export function useChapterEditor({
       // retries whatever is still missing. Some Questions may be persisted now.
       // A user who has left gets the message with the draft.
       () => {
+        s.autoSaves--;
         if (!s.view) return;
         commit(s, { ...s.view, saveFailed: s.view.saveFailed || s.isLeft });
       },
@@ -570,6 +572,7 @@ export function useChapterEditor({
             canSave: canSave(view),
             missingTextKey: view.missingTextKey,
             isSaving: view.isSaving,
+            isAutoSaving: view.isAutoSaving,
             isSlow: view.isSlow,
             saveFailed: view.saveFailed,
             setTag,

@@ -149,6 +149,7 @@
     "answerPlaceholder": "Schreiben Sie Ihre Antwort in Markdown...",
     "confirmDiscardChanges": "Sie haben ungespeicherte Änderungen. Verwerfen?",
     "confirmLeaveWhileSaving": "Ihre Änderungen werden noch gespeichert. Wenn Sie jetzt gehen, sehen Sie nicht, ob das fehlschlägt. Trotzdem verlassen?",
+    "confirmLeaveWhileAutoSaving": "Das automatische Speichern läuft noch. Wenn Sie jetzt gehen, werden manche Änderungen vielleicht gespeichert und andere nicht. Trotzdem verlassen?",
     "autoSaved": "Änderungen gespeichert",
     "reopening": "Ihre letzten Änderungen an diesem Kapitel werden noch gespeichert. Danach öffnet sich der Editor.",
     "saveSlow": "Das Speichern dauert länger als erwartet. Prüfen Sie Ihre Verbindung. Sie können warten oder es erneut versuchen.",
