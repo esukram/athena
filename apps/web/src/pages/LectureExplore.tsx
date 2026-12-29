@@ -120,7 +120,8 @@ const Explorer = () => {
     titlesQuery,
     ...(chapter ? [questionsQuery, lessonQuery] : []),
   ];
-  if (queries.some((query) => query.isLoading)) return <LoadingState />;
+  // Pending, not only loading: a request that waits offline has no answer yet.
+  if (queries.some((query) => query.isPending)) return <LoadingState />;
   // A failed refetch keeps what is on the page.
   if (queries.some((query) => query.isLoadingError)) {
     return (

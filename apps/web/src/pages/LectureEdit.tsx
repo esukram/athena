@@ -65,7 +65,19 @@ const LectureEditor = () => {
   const associationsQuery = trpc.chapters.getDistinctAssociations.useQuery();
   const existingAssociations = associationsQuery.data || [];
 
+  // Fetch all first questions for this lecture in a single call
+  const firstQuestionsQuery =
+    trpc.questions.getFirstQuestionsByLecture.useQuery(
+      { lectureId: id! },
+      { enabled: !!id },
+    );
+
   const chapters = chaptersQuery.data || [];
+  // Without its first question, a chapter has no name in the list.
+  const chapterListQueries = [chaptersQuery, firstQuestionsQuery];
+  const failedChapterListQueries = chapterListQueries.filter(
+    (query) => query.isLoadingError,
+  );
 
   // `UnsavedChapterNotice` leads here to open a draft again. Until the page can
   // show the editor, the notice stays.
@@ -86,13 +98,6 @@ const LectureEditor = () => {
     const draftId = (state as { draftId?: string } | null)?.draftId;
     if (draftId) openDraft(draftId);
   }, [state, isLoaded]);
-
-  // Fetch all first questions for this lecture in a single call
-  const firstQuestionsQuery =
-    trpc.questions.getFirstQuestionsByLecture.useQuery(
-      { lectureId: id! },
-      { enabled: !!id },
-    );
 
   // Build a map of chapterId -> firstQuestion
   const firstQuestionMap = new Map<string, Question | undefined>();
@@ -316,17 +321,23 @@ const LectureEditor = () => {
 
             {/* Chapters List */}
             <div className="space-y-3">
-              {chaptersQuery.isLoadingError ? (
+              {failedChapterListQueries.length > 0 ? (
                 // Not the whole page: the user may already be typing in it.
                 <div className="py-8 text-center">
                   <p className="mb-4 text-error">
                     {t('lectureEdit.chaptersLoadFailed')}
                   </p>
-                  <Button onClick={() => void chaptersQuery.refetch()}>
+                  <Button
+                    onClick={() =>
+                      failedChapterListQueries.forEach(
+                        (query) => void query.refetch(),
+                      )
+                    }
+                  >
                     {t('common.retry')}
                   </Button>
                 </div>
-              ) : chaptersQuery.isPending || firstQuestionsQuery.isLoading ? (
+              ) : chapterListQueries.some((query) => query.isPending) ? (
                 <p className="text-on-surface-variant">
                   {t('lectureEdit.loadingChapters')}
                 </p>

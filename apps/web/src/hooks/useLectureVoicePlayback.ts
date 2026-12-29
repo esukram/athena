@@ -134,6 +134,7 @@ export function useLectureVoicePlayback({
     chapter,
     chapterIndex,
     questions,
+    questionsQuery,
     /** Speech synthesis is configured; without it there is nothing to play. */
     available,
     status: voice.status,
