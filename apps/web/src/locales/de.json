@@ -57,6 +57,8 @@
   },
   "lectureEdit": {
     "lectureNotFound": "Fach nicht gefunden",
+    "loadFailed": "Das Fach konnte nicht geladen werden.",
+    "chaptersLoadFailed": "Die Kapitel konnten nicht geladen werden.",
     "backToOverview": "Zurück zur Übersicht",
     "saveChanges": "Änderungen speichern",
     "saving": "Wird gespeichert...",
@@ -122,6 +124,7 @@
     "searchChapters": "Kapitel suchen...",
     "searching": "Suche...",
     "noResults": "Keine Ergebnisse gefunden",
+    "searchFailed": "Die Suche ist fehlgeschlagen. Bitte später erneut versuchen.",
     "unknownLecture": "Unbekanntes Fach",
     "closeSearch": "Suche schließen",
     "openSearch": "Suche öffnen"

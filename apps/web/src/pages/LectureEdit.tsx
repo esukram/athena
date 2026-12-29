@@ -11,8 +11,10 @@ import { AppHeader } from '../components/AppHeader';
 import { Card } from '../components/Card';
 import { ChapterOpeningToasts } from '../components/ChapterOpeningToasts';
 import { EditChapterModal } from '../components/EditChapterModal';
+import { ErrorState } from '../components/ErrorState';
 import { MoveChapterModal } from '../components/MoveChapterModal';
 import { Toast } from '../components/Toast';
+import { Button } from '../components/buttons/Button';
 import { IconButtonDelete } from '../components/buttons/IconButtonDelete';
 import { IconButtonEdit } from '../components/buttons/IconButtonEdit';
 import { IconButtonMove } from '../components/buttons/IconButtonMove';
@@ -153,7 +155,8 @@ const LectureEditor = () => {
     }
   };
 
-  if (lectureQuery.isLoading) {
+  // Pending, not only loading: a request that waits offline has no answer yet.
+  if (lectureQuery.isPending) {
     return (
       <div className="min-h-screen bg-background">
         <AppHeader />
@@ -164,20 +167,24 @@ const LectureEditor = () => {
     );
   }
 
+  // A failed refetch keeps what is on the page.
+  if (lectureQuery.isLoadingError) {
+    return (
+      <ErrorState
+        message={t('lectureEdit.loadFailed')}
+        actionLabel={t('common.retry')}
+        onAction={() => void lectureQuery.refetch()}
+      />
+    );
+  }
+
   if (!lectureQuery.data) {
     return (
-      <div className="min-h-screen bg-background">
-        <AppHeader />
-        <main className="container mx-auto px-4 py-8">
-          <p className="text-error">{t('lectureEdit.lectureNotFound')}</p>
-          <button
-            onClick={() => navigate('/')}
-            className="mt-4 px-4 py-2 rounded-lg bg-primary-600 text-on-primary hover:bg-primary-700"
-          >
-            {t('lectureEdit.backToOverview')}
-          </button>
-        </main>
-      </div>
+      <ErrorState
+        message={t('lectureEdit.lectureNotFound')}
+        actionLabel={t('lectureEdit.backToOverview')}
+        onAction={() => navigate('/')}
+      />
     );
   }
 
@@ -290,7 +297,17 @@ const LectureEditor = () => {
 
             {/* Chapters List */}
             <div className="space-y-3">
-              {chaptersQuery.isLoading || firstQuestionsQuery.isLoading ? (
+              {chaptersQuery.isLoadingError ? (
+                // Not the whole page: the user may already be typing in it.
+                <div className="py-8 text-center">
+                  <p className="mb-4 text-error">
+                    {t('lectureEdit.chaptersLoadFailed')}
+                  </p>
+                  <Button onClick={() => void chaptersQuery.refetch()}>
+                    {t('common.retry')}
+                  </Button>
+                </div>
+              ) : chaptersQuery.isPending || firstQuestionsQuery.isLoading ? (
                 <p className="text-on-surface-variant">
                   {t('lectureEdit.loadingChapters')}
                 </p>

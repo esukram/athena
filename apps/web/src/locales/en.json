@@ -57,6 +57,8 @@
   },
   "lectureEdit": {
     "lectureNotFound": "Lecture not found",
+    "loadFailed": "The lecture could not be loaded.",
+    "chaptersLoadFailed": "The chapters could not be loaded.",
     "backToOverview": "Back to Overview",
     "saveChanges": "Save Changes",
     "saving": "Saving...",
@@ -122,6 +124,7 @@
     "searchChapters": "Search chapters...",
     "searching": "Searching...",
     "noResults": "No results found",
+    "searchFailed": "The search failed. Please try again later.",
     "unknownLecture": "Unknown Lecture",
     "closeSearch": "Close search",
     "openSearch": "Open search"
