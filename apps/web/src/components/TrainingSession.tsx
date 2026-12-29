@@ -262,11 +262,9 @@ const TrainingSessionContent = ({
   };
   // A double click counts as one step. Its second click (detail is 2) can hit
   // what the first one brought up: the next card, or a rating of an unread
-  // answer. On the owl or "Shuffle", it would undo the first one. It does
-  // nothing, but its button has taken the focus by then.
+  // answer. On the owl or "Shuffle", it would undo the first one.
   const stepOnClick = (event: React.MouseEvent, step: () => void) => {
     if (event.detail <= 1) step();
-    releaseFocus(event);
   };
   const handleFlipClick = (event: React.MouseEvent) => stepOnClick(event, flip);
   const handleAnnotateClick = (event: React.MouseEvent) =>
@@ -366,9 +364,10 @@ const TrainingSessionContent = ({
               ref={paneRef}
               tabIndex={-1}
               onKeyDown={handlePaneKeyDown}
-              // Also for a click that ends outside the button it began on: the
-              // turning card covers the buttons around it for a moment.
-              onClick={releaseFocus}
+              // For all buttons in here, also if the click ends outside the one
+              // it began on: the turning card covers the buttons around it for
+              // a moment. Capture, as the card stops some clicks.
+              onClickCapture={releaseFocus}
               className="min-w-0 outline-none"
             >
               {notice ??
@@ -468,7 +467,6 @@ const TrainingSessionContent = ({
                                   ? 'de'
                                   : 'en'
                               }
-                              onClick={releaseFocus}
                             />
                           }
                         />
