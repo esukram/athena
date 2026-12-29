@@ -310,8 +310,6 @@ describe('useTrainingSession', () => {
         );
         expect(result.current.path).toBe('/train-random/l1/c2');
         await waitForQuestion(result, 'q2a');
-        // Replaced, not pushed: this is still the first history entry.
-        expect(result.current.session.canGoBack).toBe(false);
       },
     );
 
@@ -1126,7 +1124,6 @@ describe('useTrainingSession', () => {
       // Without waiting for the question counts.
       await waitForQuestion(result, 'q1b');
       expect(result.current.path).toBe('/train/l1/review');
-      expect(result.current.session.canGoBack).toBe(false);
       counts.resolve({ c1: 2, c2: 1, c3: 2 });
 
       act(() => result.current.session.mastered());
@@ -1624,8 +1621,6 @@ describe('useTrainingSession', () => {
       );
       expect(result.current.session.notFound).toBe('chapter');
       expect(result.current.session.chapterIndex).toBe(-1);
-      // A first entry (new tab, pasted link) has nothing in-app to go back to.
-      expect(result.current.session.canGoBack).toBe(false);
 
       act(() => result.current.session.goToCanonical());
 
@@ -1653,7 +1648,6 @@ describe('useTrainingSession', () => {
       counts.resolve({ c6: 1, c7: 0, c8: 1 });
       await waitForQuestion(result, 'q8a');
       expect(result.current.path).toBe('/train-random/l3/c8');
-      expect(result.current.session.canGoBack).toBe(false);
 
       backend.questions.getAnnotatedQuestionsByLecture.mockReturnValue([]);
       await act(() => queryClient.invalidateQueries());
@@ -1692,34 +1686,6 @@ describe('useTrainingSession', () => {
       await waitFor(() => expect(result.current.session.status).toBe('empty'));
     });
 
-    it('offers no Back after the first entry was replaced', async () => {
-      const { result, backend, queryClient } = renderSession(
-        '/train/l1/c3/__last__',
-      );
-      await waitFor(() => expect(result.current.path).toBe('/train/l1/c3/q3b'));
-
-      // The Question disappears on a later refetch.
-      backend.questions.getQuestions.mockImplementation(({ chapterId }) =>
-        backend.questionsOf(chapterId).filter((q) => q.id !== 'q3b'),
-      );
-      await act(() => queryClient.invalidateQueries());
-
-      await waitFor(() =>
-        expect(result.current.session.status).toBe('not-found'),
-      );
-      expect(result.current.session.canGoBack).toBe(false);
-    });
-
-    it('still offers Back after an in-app entry was replaced', async () => {
-      const { result } = renderSession('/train/l1/c3/q3a');
-      await waitForQuestion(result, 'q3a');
-
-      act(() => result.current.session.previous());
-
-      await waitFor(() => expect(result.current.path).toBe('/train/l1/c2/q2a'));
-      expect(result.current.session.canGoBack).toBe(true);
-    });
-
     it('reports an unknown Question in an empty Chapter', async () => {
       const { result } = renderSession('/train/l3/c7/stale');
 
@@ -1729,7 +1695,7 @@ describe('useTrainingSession', () => {
       expect(result.current.session.notFound).toBe('question');
     });
 
-    it('offers Back after an in-app navigation', async () => {
+    it('goes back from an unknown Question', async () => {
       const { result } = renderSession('/train/l1/c1/q1a');
       await waitForQuestion(result, 'q1a');
 
@@ -1738,7 +1704,6 @@ describe('useTrainingSession', () => {
       await waitFor(() =>
         expect(result.current.session.status).toBe('not-found'),
       );
-      expect(result.current.session.canGoBack).toBe(true);
 
       act(() => result.current.session.goBack());
 

@@ -46,8 +46,6 @@ const SAVE_FLAG_SCOPE = 'annotate-question';
 
 /** What the training pages keep in a history entry. */
 interface TrainingLocationState {
-  /** The entry opened the app, so there is nothing in-app to go back to. */
-  firstEntry?: boolean;
   /** Start in a Chapter, not in the Review, although Questions are Annotated. */
   skipReview?: boolean;
   /** The order was switched with the keyboard, so its button gets the focus. */
@@ -72,6 +70,24 @@ function parseSeed(value: string | null): number | undefined {
 }
 
 const newSeed = () => Math.floor(Math.random() * 2 ** 32);
+
+/**
+ * Whether the browser's back stays in the app. Not `navigation.canGoBack`: that
+ * includes other pages of the origin, such as the login of a proxy.
+ */
+function isAppEntryBefore(): boolean {
+  // Browsers before 2026. React Router counts its own entries, so this misses
+  // only the ones after an address was typed.
+  const navigation: Navigation | undefined = window.navigation;
+  if (!navigation) {
+    const { idx } = (window.history.state ?? {}) as { idx?: number | null };
+    return (idx ?? 0) > 0;
+  }
+  const index = navigation.currentEntry?.index ?? 0;
+  const before = navigation.entries()[index - 1];
+  const page = (url: string) => url.split('#')[0];
+  return !!before?.url && page(before.url) === page(window.location.href);
+}
 
 export type TrainingSessionStatus =
   'loading' | 'empty' | 'ready' | 'finished' | 'error' | 'not-found';
@@ -101,6 +117,10 @@ export function useTrainingSession({
       ? parseSeed(new URLSearchParams(location.search).get('seed'))
       : undefined;
   const needsSeed = mode === 'randomized' && seed === undefined;
+  const isReview = chapterId === REVIEW_CHAPTER;
+  // Every address typed into the address bar has the key 'default', so that one
+  // cannot name a round. A replace gives the entry a key of its own.
+  const needsRoundKey = isReview && location.key === 'default';
   const lectureInput = { lectureId };
   const byLecture = { enabled: !!lectureId };
 
@@ -171,7 +191,6 @@ export function useTrainingSession({
     onlineManager.isOnline(),
   );
 
-  const isReview = chapterId === REVIEW_CHAPTER;
   // The entry that opens the Review names the round, later ones carry it on.
   const roundId = locationState?.roundId ?? location.key;
   const queue = locationState?.queue;
@@ -180,7 +199,7 @@ export function useTrainingSession({
     seed,
     roundId,
     queue,
-    isActive: isReview && !needsSeed,
+    isActive: isReview && !needsSeed && !needsRoundKey,
     isSaving,
   });
 
@@ -325,12 +344,6 @@ export function useTrainingSession({
       : !canStep || computeIsFirstQuestion(cursor);
   const isLast = !canStep || isFinalQuestion;
 
-  // React Router keys the first history entry 'default', but a replace gives
-  // it a fresh key. The session's own replaces carry the marker forward, so
-  // "Go back" never leaves the app (only this hook replaces on this page).
-  const isFirstEntry =
-    location.key === 'default' || locationState?.firstEntry === true;
-
   const skipReview = locationState?.skipReview;
   // Not after a reload or the browser's back, which show the same entry again.
   const focusShuffle =
@@ -365,7 +378,6 @@ export function useTrainingSession({
           flushSync,
           state: {
             ...(replace && {
-              firstEntry: isFirstEntry,
               skipReview,
               focusShuffle,
             }),
@@ -373,28 +385,29 @@ export function useTrainingSession({
           } satisfies TrainingLocationState,
         },
       ),
-    [
-      navigate,
-      basePath,
-      lectureId,
-      isFirstEntry,
-      skipReview,
-      focusShuffle,
-      seed,
-    ],
+    [navigate, basePath, lectureId, skipReview, focusShuffle, seed],
   );
 
   // A randomized URL without a valid seed gets a fresh one in place, so the
-  // URL becomes canonical before anything is ordered.
+  // URL becomes canonical before anything is ordered. The same replace names the
+  // round of a Review that was opened by its address.
   useEffect(() => {
-    if (needsSeed) {
+    if (needsSeed || needsRoundKey) {
       goTo(chapterId, questionId, {
         replace: true,
-        toSeed: newSeed(),
+        toSeed: needsSeed ? newSeed() : seed,
         state: { afterTraining },
       });
     }
-  }, [needsSeed, goTo, chapterId, questionId, afterTraining]);
+  }, [
+    needsSeed,
+    needsRoundKey,
+    seed,
+    goTo,
+    chapterId,
+    questionId,
+    afterTraining,
+  ]);
 
   // A URL without a Chapter is only an entrance and gets replaced by where the
   // session starts. Decided once: flagging a card later must not move anyone.
@@ -549,8 +562,16 @@ export function useTrainingSession({
     }
   };
 
-  const canGoBack = !isFirstEntry;
-  const goBack = () => navigate(-1);
+  const canGoBack = isAppEntryBefore();
+
+  // The page stays until the entry before has rendered, which is later than its
+  // `popstate`. Until then, a second click must not go back once more.
+  const wentBackFromRef = useRef<typeof location | null>(null);
+  const goBack = () => {
+    if (wentBackFromRef.current === location) return;
+    wentBackFromRef.current = location;
+    void navigate(-1);
+  };
 
   /**
    * Unknown Chapter: where the session starts, but not in the Review. Unknown
