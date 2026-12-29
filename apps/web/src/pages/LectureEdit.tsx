@@ -1,4 +1,5 @@
 import { ChevronDown, ChevronUp } from 'lucide-react';
+import { flushSync } from 'react-dom';
 import { useTranslation } from 'react-i18next';
 import { useLocation, useNavigate, useParams } from 'react-router-dom';
 
@@ -41,6 +42,7 @@ const LectureEditor = () => {
   const [movingChapter, setMovingChapter] = useState<Chapter | null>(null);
   const [showSavedToast, setShowSavedToast] = useState(false);
   const [showReorderErrorToast, setShowReorderErrorToast] = useState(false);
+  const [showMoveErrorToast, setShowMoveErrorToast] = useState(false);
   const chapterEditor = useChapterEditor({
     lectureId: id!,
     onAutoSaved: () => setShowSavedToast(true),
@@ -122,10 +124,30 @@ const LectureEditor = () => {
     },
   });
 
+  // The row of a moved Chapter disappears, and the focus with it.
+  const moveFocusOutOfRow = (chapterId: string) => {
+    const row =
+      document.activeElement?.closest<HTMLElement>('[data-chapter-id]');
+    if (row?.dataset.chapterId !== chapterId) return;
+    const neighbor = row.nextElementSibling ?? row.previousElementSibling;
+    const target =
+      neighbor?.querySelector<HTMLElement>('[data-move-button]') ??
+      newChapterInputRef.current;
+    target?.focus();
+  };
+
   const moveChapter = trpc.chapters.moveChapter.useMutation({
-    onSuccess: () => {
+    onMutate: () => setShowMoveErrorToast(false),
+    onError: () => setShowMoveErrorToast(true),
+    onSuccess: (_, { chapterId }) => {
+      // The user may have opened the dialog of another Chapter in the meantime.
+      // Synchronous, because the dialog gives the focus back when it closes.
+      // eslint-disable-next-line @eslint-react/dom-no-flush-sync
+      flushSync(() =>
+        setMovingChapter((open) => (open?.id === chapterId ? null : open)),
+      );
+      moveFocusOutOfRow(chapterId);
       utils.chapters.getChapters.invalidate({ lectureId: id! });
-      setMovingChapter(null);
     },
   });
 
@@ -207,6 +229,12 @@ const LectureEditor = () => {
         variant="error"
         visible={showReorderErrorToast}
         onDismiss={() => setShowReorderErrorToast(false)}
+      />
+      <Toast
+        message={t('lectureEdit.moveFailed')}
+        variant="error"
+        visible={showMoveErrorToast}
+        onDismiss={() => setShowMoveErrorToast(false)}
       />
     </>
   );
@@ -397,6 +425,7 @@ const LectureEditor = () => {
                     return (
                       <div
                         key={chapter.id}
+                        data-chapter-id={chapter.id}
                         className="p-3 sm:p-4 bg-bg-tint rounded-lg border border-border grid grid-cols-[1fr_auto_auto] items-center gap-2 sm:gap-4"
                       >
                         <div className="min-w-0">
@@ -437,6 +466,7 @@ const LectureEditor = () => {
                             aria-label={t('lectureEdit.editChapter')}
                           />
                           <IconButtonMove
+                            data-move-button
                             onClick={() => setMovingChapter(chapter)}
                             aria-label={t('lectureEdit.moveChapterTooltip')}
                           />
@@ -484,7 +514,7 @@ const LectureEditor = () => {
             {toasts}
           </EditChapterModal>
         ) : (
-          toasts
+          !movingChapter && toasts
         )}
 
         {/* Move Chapter Modal */}
@@ -500,7 +530,9 @@ const LectureEditor = () => {
               })
             }
             onCancel={() => setMovingChapter(null)}
-          />
+          >
+            {!chapterEditor.edit && toasts}
+          </MoveChapterModal>
         )}
 
         <ChapterOpeningToasts editor={chapterEditor} />
