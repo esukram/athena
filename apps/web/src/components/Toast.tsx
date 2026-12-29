@@ -1,4 +1,8 @@
+import { createPortal } from 'react-dom';
+
 import { useEffect, useRef, useState } from 'react';
+
+import { useToastRegion } from '../hooks/useToastRegion';
 
 interface ToastProps {
   message: string;
@@ -17,6 +21,7 @@ export const Toast = ({
   onDismiss,
 }: ToastProps) => {
   duration ??= variant === 'error' ? 4000 : 2000;
+  const region = useToastRegion();
   const [isShowing, setIsShowing] = useState(false);
   const onDismissRef = useRef(onDismiss);
 
@@ -46,11 +51,11 @@ export const Toast = ({
     };
   }, [visible, duration]);
 
-  if (!visible && !isShowing) return null;
+  if (!region || (!visible && !isShowing)) return null;
 
-  return (
+  return createPortal(
     <div
-      className={`fixed bottom-6 left-1/2 -translate-x-1/2 z-50 transition-all duration-300 ${
+      className={`transition-all duration-300 ${
         isShowing
           ? 'opacity-100 translate-y-0 starting:opacity-0 starting:translate-y-2'
           : 'opacity-0 translate-y-2'
@@ -67,6 +72,7 @@ export const Toast = ({
       >
         {message}
       </div>
-    </div>
+    </div>,
+    region,
   );
 };

@@ -1,8 +1,18 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import type { ReactNode } from 'react';
+
 import { render } from '@testing-library/react';
 
 import { Toast } from './Toast';
+import { ToastRegion } from './ToastRegion';
+
+const wrapper = ({ children }: { children: ReactNode }) => (
+  <>
+    {children}
+    <ToastRegion />
+  </>
+);
 
 describe('Toast', () => {
   beforeEach(() => {
@@ -41,7 +51,9 @@ describe('Toast', () => {
     const onDismiss = vi.fn();
     const { rerender, queryByText } = render(
       <Toast message="Saved" visible duration={1000} onDismiss={onDismiss} />,
+      { wrapper },
     );
+    expect(queryByText('Saved')).not.toBeNull();
 
     rerender(
       <Toast

@@ -9,6 +9,7 @@ import {
   screen,
 } from '@testing-library/react';
 
+import { ToastRegion } from '../components/ToastRegion';
 import { Overview } from './Overview';
 
 const { reorderMutate, reorderMutationOptions, reorderState } = vi.hoisted(
@@ -106,6 +107,7 @@ const renderOverview = () =>
   render(
     <MemoryRouter>
       <Overview />
+      <ToastRegion />
     </MemoryRouter>,
   );
 

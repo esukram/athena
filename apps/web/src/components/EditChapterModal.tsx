@@ -4,7 +4,6 @@ import ReactMarkdown from 'react-markdown';
 import { type BlockerFunction, matchPath } from 'react-router-dom';
 
 import {
-  type ReactNode,
   useCallback,
   useEffect,
   useId,
@@ -44,8 +43,6 @@ const conflictTexts = {
 interface EditChapterModalProps {
   edit: ChapterEdit;
   existingAssociations?: string[];
-  /** Messages of the page, which cannot be noticed behind the open editor. */
-  children?: ReactNode;
 }
 
 /**
@@ -66,7 +63,6 @@ const isLeavingEditor: BlockerFunction = ({
 export const EditChapterModal = ({
   edit,
   existingAssociations = [],
-  children,
 }: EditChapterModalProps) => {
   const { t } = useTranslation();
   const id = useId();
@@ -690,7 +686,6 @@ export const EditChapterModal = ({
               : t('common.save')}
         </button>
       </div>
-      {children}
     </Modal>
   );
 };

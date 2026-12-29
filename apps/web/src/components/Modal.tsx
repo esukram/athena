@@ -1,5 +1,7 @@
 import { type ComponentProps, useLayoutEffect, useRef } from 'react';
 
+import { ToastRegion } from './ToastRegion';
+
 const open = (dialog: HTMLDialogElement) => {
   dialog.showModal();
   // Not its first field, which could open a list or the keyboard of a phone.
@@ -13,6 +15,7 @@ const open = (dialog: HTMLDialogElement) => {
  */
 export const Modal = ({
   className = '',
+  children,
   ...props
 }: Omit<ComponentProps<'dialog'>, 'ref'>) => {
   const dialogRef = useRef<HTMLDialogElement>(null);
@@ -34,6 +37,9 @@ export const Modal = ({
       onClose={() => dialogRef.current && open(dialogRef.current)}
       className={`m-auto flex max-h-[90vh] w-[calc(100%-2rem)] flex-col rounded-xl border border-border bg-surface text-ink shadow-sm outline-none backdrop:bg-black/30 ${className}`}
       {...props}
-    />
+    >
+      {children}
+      <ToastRegion />
+    </dialog>
   );
 };
