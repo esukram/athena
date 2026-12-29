@@ -155,20 +155,34 @@ test.describe('Lecture Learn', () => {
       page.getByRole('heading', { name: 'Chapter 1 Intro' }),
     ).toBeVisible();
 
-    // Test Navigation: Arrow Key
-    await page.keyboard.press('ArrowRight');
-    await expect(page).toHaveURL(new RegExp(`/learn/${lectureId}/c2$`));
+    // An arrow key right after a chapter change starts from the new chapter. Both
+    // keys in one task: the second has to arrive before a navigation that renders
+    // later.
+    const pressInOneTask = (...keys: string[]) =>
+      page.evaluate((keys) => {
+        for (const key of keys) {
+          (document.activeElement ?? document.body).dispatchEvent(
+            new KeyboardEvent('keydown', { key, bubbles: true }),
+          );
+        }
+      }, keys);
 
-    // After Enter opens a header search result, the arrow keys work again.
+    // After Enter opens a header search result (chapter 3).
     await headerSearch.fill('End');
     await expect(
       page.getByRole('banner').getByRole('button', { name: 'Chapter 3 End' }),
     ).toBeVisible();
     await headerSearch.press('ArrowDown');
-    await headerSearch.press('Enter');
-    await expect(page).toHaveURL(new RegExp(`/learn/${lectureId}/c3$`));
-    await page.keyboard.press('ArrowLeft');
+    await pressInOneTask('Enter', 'ArrowLeft');
     await expect(page).toHaveURL(new RegExp(`/learn/${lectureId}/c2$`));
+
+    // After another arrow key.
+    await page.keyboard.press('ArrowRight');
+    await expect(
+      page.getByRole('heading', { name: 'Chapter 3 End' }),
+    ).toBeVisible();
+    await pressInOneTask('ArrowLeft', 'ArrowLeft');
+    await expect(page).toHaveURL(new RegExp(`/learn/${lectureId}/c1$`));
   });
 
   test('voice auto-play button starts playback and resets on chapter change', async ({
