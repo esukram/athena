@@ -21,6 +21,18 @@ const PLAIN_START = /^[*_]{0,3}(?!\d{1,9}[.)])[\p{L}\p{N}("„]/u;
 
 const LIST_ITEM = /^\s*(?:[-*+]|\d{1,9}[.)])\s/m;
 
+/** The sign of the last list item that is not indented: "-", "." and so on. */
+const lastMarker = (text: string) =>
+  text
+    .match(/^(?:[-*+]|\d{1,9}[.)])(?=\s)/gm)
+    ?.at(-1)
+    ?.at(-1);
+
+/** Blank lines do not end a list, but an item with another marker does. */
+const continuesList = (text: string, item: string) =>
+  LIST_ITEM.test(text) &&
+  (/^\s/.test(item) || lastMarker(item) === lastMarker(text));
+
 // Code blocks and link definitions can reach beyond their own section.
 const CODE_FENCE_OR_LINK = /^\s*(?:```|~~~)|\]:/;
 
@@ -59,8 +71,7 @@ export function layoutAnswer(answer: string): AnswerSection[] {
       (section?.kind === 'facts' && afterBlank && last.text.trim())
     ) {
       if (last && LIST_ITEM.test(line)) {
-        // Blank lines between its items do not end a list.
-        if (LIST_ITEM.test(last.text)) last.text += `\n${line}`;
+        if (continuesList(last.text, line)) last.text += `\n${line}`;
         else sections.push({ kind: 'list', text: line });
       } else {
         // A paragraph can stand alone, but below a label on its own line it may

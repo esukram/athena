@@ -84,9 +84,19 @@ describe('layoutAnswer', () => {
     ]);
   });
 
-  it('does not split a list with blank lines between its items', () => {
-    const answer =
-      '**Symptome:**\n\n- akut: Fieber\n\n- chronisch: Müdigkeit\n\n**Therapie:** Ruhe';
+  it('splits lists only where Markdown does', () => {
+    const answer = [
+      '**Symptome:**',
+      '',
+      '- akut: Fieber',
+      '  1. hoch',
+      '',
+      '- chronisch: Müdigkeit',
+      '',
+      '1. Abstrich',
+      '',
+      '**Therapie:** Ruhe',
+    ].join('\n');
 
     expect(layoutAnswer(answer)).toEqual([
       {
@@ -94,11 +104,12 @@ describe('layoutAnswer', () => {
         facts: [
           {
             label: 'Symptome',
-            text: '\n\n- akut: Fieber\n\n- chronisch: Müdigkeit\n',
+            text: '\n\n- akut: Fieber\n  1. hoch\n\n- chronisch: Müdigkeit\n',
           },
-          { label: 'Therapie', text: 'Ruhe' },
         ],
       },
+      { kind: 'list', text: '1. Abstrich\n' },
+      { kind: 'facts', facts: [{ label: 'Therapie', text: 'Ruhe' }] },
     ]);
   });
 
