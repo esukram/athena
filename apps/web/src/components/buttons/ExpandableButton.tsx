@@ -4,6 +4,8 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 
 import { Button, type ButtonVariant } from './Button';
 
+type ExpandableButtonVariant = Exclude<ButtonVariant, 'ghost-danger'>;
+
 export interface ExpandableButtonAction {
   /** Label text for the action */
   label: string;
@@ -21,7 +23,7 @@ export interface ExpandableButtonProps {
   /** Alternative actions shown in dropdown */
   actions: ExpandableButtonAction[];
   /** Visual variant */
-  variant?: ButtonVariant;
+  variant?: ExpandableButtonVariant;
   /** Whether the entire button is disabled */
   disabled?: boolean;
   /** Accessible label for the dropdown trigger */
@@ -102,22 +104,20 @@ export const ExpandableButton = ({
   // Divider between the two halves: a tint of the variant's own ink, so it stays
   // visible but quiet on that variant's fill in both themes. The primary-* scale
   // can't do this, as most of it resolves to the accent fill itself.
-  const dividerClasses: Record<ButtonVariant, string> = {
+  const dividerClasses: Record<ExpandableButtonVariant, string> = {
     primary: 'border-accent-ink/30',
     secondary: 'border-accent-soft-ink/25',
     ghost: 'border-border',
-    'ghost-danger': 'border-border',
     danger: 'border-danger-ink/30',
   };
 
   // Hovering either half highlights both. These reuse each variant's main-button
   // hover token (Button.tsx) so the two halves share one highlight; suppressed
   // when disabled so a dead button doesn't react to hover.
-  const splitHoverClasses: Record<ButtonVariant, string> = {
+  const splitHoverClasses: Record<ExpandableButtonVariant, string> = {
     primary: 'group-hover/split:bg-accent-press',
     secondary: 'group-hover/split:bg-accent-soft-hover',
     ghost: 'group-hover/split:bg-surface-2',
-    'ghost-danger': 'group-hover/split:bg-surface-2',
     danger: 'group-hover/split:bg-danger-press',
   };
   const splitHover = disabled ? '' : splitHoverClasses[variant];
@@ -128,12 +128,11 @@ export const ExpandableButton = ({
   // shadow is suppressed below to avoid doubling it. Dropped when disabled so the
   // dead button reads flat (and never casts a full-strength shadow under its
   // dimmed halves, since the wrapper has no disabled:opacity of its own).
-  const splitShadowClasses: Record<ButtonVariant, string> = {
+  const splitShadowClasses: Record<ExpandableButtonVariant, string> = {
     primary:
       'shadow-elevate group-hover/split:shadow-elevate-raised transition-shadow duration-200',
     secondary: '',
     ghost: '',
-    'ghost-danger': '',
     danger: '',
   };
   const splitShadow = disabled ? '' : splitShadowClasses[variant];

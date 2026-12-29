@@ -378,7 +378,9 @@ const LessonForm = ({
 
             {cardsChanged ? (
               <div
-                ref={revealMessage}
+                // The cards can also change without an action of the author.
+                // The page must not scroll away from what they do then.
+                ref={save.isError ? revealMessage : undefined}
                 role="alert"
                 className="rounded-lg bg-accent-soft px-4 py-3 text-sm font-medium text-accent-soft-ink"
               >
@@ -388,6 +390,7 @@ const LessonForm = ({
                   onClick={() => {
                     setReviewedSource(sourceText);
                     save.reset();
+                    remove.reset();
                   }}
                   className="mt-3"
                 >
