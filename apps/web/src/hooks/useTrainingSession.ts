@@ -125,28 +125,27 @@ export function useTrainingSession({
     onError: () => setSaveFailed(true),
     // The answer goes into both lists: until they are reloaded, they would show
     // the old flag. Also reloaded after a failure, as only the answer may be lost.
+    // Cancelled first: an initial load that is still running would otherwise be
+    // reused, although it may have been answered before the write. The refetches
+    // are not awaited, they would hold back the next write; they have begun when
+    // this write counts as settled, so the lists never look current.
     onSettled: async (updated, _error, _input, savedIn = lectureInput) => {
       const { getQuestions, getAnnotatedQuestionsByLecture } = utils.questions;
+      const chapterInput = updated && { chapterId: updated.chapterId };
+      await Promise.all([
+        getQuestions.cancel(chapterInput),
+        getAnnotatedQuestionsByLecture.cancel(savedIn),
+      ]);
       if (updated) {
         getQuestions.setData({ chapterId: updated.chapterId }, (old) =>
           old?.map((q) => (q.id === updated.id ? updated : q)),
         );
-      }
-      void getQuestions.invalidate(
-        updated ? { chapterId: updated.chapterId } : undefined,
-      );
-
-      // Cancelled first: an initial load that is still running would otherwise
-      // be reused, although it may have been answered before the write. The
-      // refetch is not awaited, it would hold back the next write; it has begun
-      // when this write counts as settled, so the list never looks current.
-      await getAnnotatedQuestionsByLecture.cancel(savedIn);
-      if (updated) {
         getAnnotatedQuestionsByLecture.setData(savedIn, (old) => {
           const others = old?.filter((q) => q.id !== updated.id);
           return updated.isAnnotated ? others?.concat(updated) : others;
         });
       }
+      void getQuestions.invalidate(chapterInput);
       void getAnnotatedQuestionsByLecture.invalidate(savedIn);
     },
   });

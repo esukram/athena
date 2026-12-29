@@ -921,7 +921,9 @@ describe('useTrainingSession', () => {
       'undoes a flag that is still being saved (%s)',
       async (at) => {
         const backend = createBackend(['q1a']);
-        const { result } = renderSession(`/train/l1/${at}`, { backend });
+        const { result, queryClient } = renderSession(`/train/l1/${at}`, {
+          backend,
+        });
         await waitForQuestion(result, 'q1a');
         const { updateQuestion, getQuestions, getAnnotatedQuestionsByLecture } =
           backend.questions;
@@ -950,17 +952,47 @@ describe('useTrainingSession', () => {
         await waitFor(() => expect(updateQuestion).toHaveBeenCalledTimes(2));
         expect(isFlagged()).toBe(true);
         saves[1].resolve();
-        await waitFor(() =>
-          expect(result.current.session.annotatedCount).toBe(1),
-        );
-        await act(() => new Promise((resolve) => setTimeout(resolve, 20)));
+        await waitFor(() => expect(queryClient.isMutating()).toBe(0));
         expect(isFlagged()).toBe(true);
+
+        // Another flag than at the start, so it can only come from the answer.
+        act(() => result.current.session.toggleAnnotated());
+        await waitFor(() => expect(queryClient.isMutating()).toBe(0));
+        expect(isFlagged()).toBe(false);
         expect(updateQuestion.mock.calls.map(([input]) => input)).toEqual([
           { id: 'q1a', isAnnotated: false },
           { id: 'q1a', isAnnotated: true },
+          { id: 'q1a', isAnnotated: false },
         ]);
       },
     );
+
+    it('shows a flag saved while its Chapter was still loading', async () => {
+      const backend = createBackend(['q1a']);
+      const { result } = renderSession('/train/l1/review', { backend });
+      await waitForQuestion(result, 'q1a');
+      // Answered before the write, but arrives after it.
+      const outdated = structuredClone(backend.questionsOf('c1'));
+      const load = deferred<Question[]>();
+      backend.questions.getQuestions.mockReturnValueOnce(load.promise);
+      const saved = deferred<void>();
+      const save = backend.questions.updateQuestion.getMockImplementation()!;
+      backend.questions.updateQuestion.mockImplementationOnce((input) =>
+        saved.promise.then(() => save(input)),
+      );
+
+      act(() => result.current.session.toggleAnnotated());
+      act(() => result.current.session.goToOrigin());
+      expect(result.current.session.status).toBe('loading');
+      saved.resolve();
+      await waitFor(() =>
+        expect(result.current.session.annotatedCount).toBe(0),
+      );
+      load.resolve(outdated);
+
+      await waitForQuestion(result, 'q1a');
+      expect(result.current.session.question?.isAnnotated).toBe(false);
+    });
 
     it('counts a flag for the Lecture it was set in, not for the open one', async () => {
       const { result, backend } = renderSession('/train/l2/c4');
