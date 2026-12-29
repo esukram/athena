@@ -191,8 +191,11 @@ test.describe('Lecture Train - card focus', () => {
     await expect(header).toContainText('Show Less');
 
     // With the keyboard the focus stays, so that it can be toggled again.
+    // Holding the key repeats its keydown event, but toggles only once.
     await header.focus();
-    await page.keyboard.press('Space');
+    await page.keyboard.down('Space');
+    await page.keyboard.down('Space');
+    await page.keyboard.up('Space');
     await expect(header).toContainText('Read More');
     await page.keyboard.press('Enter');
     await expect(header).toContainText('Show Less');

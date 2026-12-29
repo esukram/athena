@@ -47,7 +47,8 @@ export const Accordion: React.FC<AccordionProps> = ({
         onKeyDown={(e) => {
           if (e.key === 'Enter' || e.key === ' ') {
             e.preventDefault();
-            setIsOpen(!isOpen);
+            // The browser repeats the event while the key is held.
+            if (!e.repeat) setIsOpen(!isOpen);
           }
         }}
         className={`w-full flex items-start justify-between ${noPadding ? 'p-0' : 'p-6'} text-left cursor-pointer`}
