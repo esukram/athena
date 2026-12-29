@@ -237,5 +237,54 @@ describe('EditChapterModal', () => {
       expect(confirm).not.toHaveBeenCalled();
       expect(edit.close).toHaveBeenCalledOnce();
     });
+
+    it('waits for a running save and shows that it failed', async () => {
+      const confirm = vi.fn(() => true);
+      vi.stubGlobal('confirm', confirm);
+      const created = deferred<Question>();
+      const { Wrapper } = createTrpcTestWrapper({
+        chapters: {
+          createChapter: () => ({
+            id: 'chapter-1',
+            lectureId: 'lecture-1',
+            association: '',
+            order: 0,
+          }),
+        },
+        questions: { createQuestion: () => created.promise },
+      });
+      function Editor() {
+        const { edit, openNew } = useChapterEditor({ lectureId: 'lecture-1' });
+        return (
+          <>
+            <button onClick={() => openNew(0, 'First')}>Open</button>
+            {edit && <EditChapterModal edit={edit} />}
+          </>
+        );
+      }
+      render(<Editor />, { wrapper: Wrapper });
+      fireEvent.click(screen.getByText('Open'));
+      fireEvent.change(screen.getByDisplayValue('First'), {
+        target: { value: 'Changed' },
+      });
+      fireEvent.click(screen.getByText('common.save'));
+
+      cancel();
+      expect(confirm).not.toHaveBeenCalled();
+      expect(screen.getByText('common.saving')).toBeInTheDocument();
+      expect(screen.getByText('common.cancel')).toHaveAttribute(
+        'aria-disabled',
+        'true',
+      );
+
+      await act(async () => created.reject(new Error('offline')));
+      expect(await screen.findByRole('alert')).toHaveTextContent(
+        'editChapterModal.saveFailed',
+      );
+
+      cancel();
+      expect(confirm).toHaveBeenCalledOnce();
+      expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    });
   });
 });

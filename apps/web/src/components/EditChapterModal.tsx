@@ -142,11 +142,13 @@ export const EditChapterModal = ({
   }, [association, edit]);
 
   const handleCancel = useCallback(() => {
+    // A started save cannot be undone, and its failure must stay visible.
+    if (isSaving) return;
     if (isDirty && !confirm(t('editChapterModal.confirmDiscardChanges'))) {
       return;
     }
     close();
-  }, [isDirty, close, t]);
+  }, [isSaving, isDirty, close, t]);
 
   const handleAnswerKeyDown = (
     e: React.KeyboardEvent<HTMLTextAreaElement>,
@@ -418,8 +420,10 @@ export const EditChapterModal = ({
           )}
           <button
             onClick={handleCancel}
+            // Not `disabled`: that would drop the focus, also after a failed save.
+            aria-disabled={isSaving}
             title={`${t('common.cancel')} (Esc)`}
-            className="min-w-[7rem] px-4 py-2 rounded-lg bg-surface border border-border text-on-surface hover:bg-bg-tint transition-colors"
+            className="min-w-[7rem] px-4 py-2 rounded-lg bg-surface border border-border text-on-surface hover:bg-bg-tint aria-disabled:opacity-50 transition-colors"
           >
             {t('common.cancel')}
           </button>
