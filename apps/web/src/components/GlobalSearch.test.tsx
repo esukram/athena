@@ -20,15 +20,20 @@ const chapter = (id: string, association: string) => ({
 });
 
 /**
- * Shows the results of "b": "First" and "Second". The search for "x" fails, and
- * the one for another text never ends.
+ * Shows the results of "b": "First" and "Second". The search for "x" finds
+ * nothing and fails when it is repeated. The one for another text never ends.
  */
 const renderWithResults = async () => {
+  let isRepeated = false;
   const { Wrapper } = createTrpcTestWrapper({
     lectures: { getLectures: () => [] },
     chapters: {
       searchChapters: ({ query }) => {
-        if (query === 'x') throw new Error('unreachable');
+        if (query === 'x') {
+          if (isRepeated) throw new Error('unreachable');
+          isRepeated = true;
+          return [];
+        }
         return query === 'b'
           ? [chapter('c1', 'First'), chapter('c2', 'Second')]
           : new Promise(() => {});
@@ -97,6 +102,11 @@ it('says that a search failed, not that it found nothing', async () => {
   const { search } = await renderWithResults();
 
   await userEvent.clear(search);
+  await userEvent.type(search, 'x');
+  await screen.findByText('globalSearch.noResults');
+  await userEvent.clear(search);
+  // Until the search has seen the empty text, "x" is not a new one.
+  await new Promise((resolve) => setTimeout(resolve, 350));
   await userEvent.type(search, 'x');
 
   await screen.findByText('globalSearch.searchFailed');

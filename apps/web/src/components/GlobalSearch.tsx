@@ -223,7 +223,7 @@ export const GlobalSearch = () => {
             <div className="p-4 text-sm text-on-surface-variant">
               {t('globalSearch.searching')}
             </div>
-          ) : searchQuery.isLoadingError ? (
+          ) : searchQuery.isError && results.length === 0 ? (
             <div className="p-4 text-sm text-error">
               {t('globalSearch.searchFailed')}
             </div>
