@@ -355,7 +355,7 @@ test.describe('Chapter editor', () => {
     );
     await edit.click();
     await expect(message).toHaveText(
-      'The questions of this chapter could not be loaded. Please try again.',
+      'The questions of the chapter could not be loaded. Please try again.',
     );
     await expect(heading).toHaveCount(0);
 

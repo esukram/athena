@@ -152,7 +152,7 @@
     "confirmLeaveWhileAutoSaving": "Das automatische Speichern läuft noch. Wenn Sie jetzt gehen, werden manche Änderungen vielleicht gespeichert und andere nicht. Trotzdem verlassen?",
     "autoSaved": "Änderungen gespeichert",
     "reopening": "Ihre letzten Änderungen an diesem Kapitel werden noch gespeichert. Danach öffnet sich der Editor.",
-    "loadFailed": "Die Fragen dieses Kapitels konnten nicht geladen werden. Bitte erneut versuchen.",
+    "loadFailed": "Die Fragen des Kapitels konnten nicht geladen werden. Bitte erneut versuchen.",
     "saveSlow": "Das Speichern dauert länger als erwartet. Prüfen Sie Ihre Verbindung. Sie können warten oder es erneut versuchen.",
     "questionWithoutText": "Frage {{number}} hat keinen Text. Geben Sie vor dem Speichern einen Text ein.",
     "saveFailed": "Speichern fehlgeschlagen. Bitte erneut versuchen."

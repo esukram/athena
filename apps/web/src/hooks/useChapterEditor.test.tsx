@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { onlineManager } from '@tanstack/react-query';
 import { act, renderHook, waitFor } from '@testing-library/react';
 import { getQueryKey } from '@trpc/react-query';
 import type { inferRouterInputs, inferRouterOutputs } from '@trpc/server';
@@ -418,6 +419,25 @@ describe('useChapterEditor', () => {
       expect(questionTexts()).toEqual(['One', 'Two']);
       expect(edit()).toMatchObject({ isDirty: false, canSave: true });
       expect(edit().draft.tag).toBe('Tag');
+    });
+
+    it('opens and updates the page behind it, also if the browser wrongly reports to be offline', async () => {
+      const { result, questionTexts, queryClient } = renderEditor();
+      const key = getQueryKey(
+        trpc.questions.getQuestions,
+        { chapterId: 'c1' },
+        'query',
+      );
+      queryClient.setQueryData(key, []);
+      onlineManager.setOnline(false);
+      try {
+        act(() => result.current.openExisting(existingChapter));
+        await waitFor(() => expect(result.current.edit).not.toBeNull());
+      } finally {
+        onlineManager.setOnline(true);
+      }
+      expect(questionTexts()).toEqual(['One', 'Two']);
+      expect(queryClient.getQueryData(key)).toHaveLength(2);
     });
 
     it('opens no draft when loading the Questions fails, and can try again', async () => {

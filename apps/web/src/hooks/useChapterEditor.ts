@@ -445,14 +445,16 @@ export function useChapterEditor({
       // Reload the Tag too: the caller's Chapter may predate that write.
       // If that fails, the supplied Tag is good enough.
       const chaptersLoaded = utils.chapters.getChapters
-        .fetch({ lectureId })
+        .fetch({ lectureId }, { networkMode: 'always' })
         .catch(() => [chapter]);
       let loaded: Question[];
       try {
-        // Not from the query cache: offline, that waits instead of failing.
+        // Not through the query cache: offline, that waits instead of failing.
         loaded = await utils.client.questions.getQuestions.query({
           chapterId: chapter.id,
         });
+        // The page behind the editor must not show older ones.
+        utils.questions.getQuestions.setData({ chapterId: chapter.id }, loaded);
       } catch {
         // No draft: it would look as if the Chapter had no Questions.
         s.render?.('loadFailed');
