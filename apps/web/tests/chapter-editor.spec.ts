@@ -406,6 +406,8 @@ test.describe('Chapter editor', () => {
     await expect(failed).toBeVisible();
     isFailing = false;
     await add.click();
+    // The message is also hidden while the auto-save runs, so wait for its end.
+    await expect(page.getByText('Changes saved')).toBeVisible();
     await expect(failed).toHaveCount(0);
 
     // Leave while an auto-save runs that then fails.
