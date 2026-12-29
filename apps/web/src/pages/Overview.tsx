@@ -4,6 +4,8 @@ import { useTranslation } from 'react-i18next';
 
 import { useRef, useState } from 'react';
 
+import type { LectureListItem } from '@athena/api';
+
 import { ErrorState } from '../components/ErrorState';
 import { LectureCard } from '../components/LectureCard';
 import { LoadingState } from '../components/LoadingState';
@@ -23,6 +25,8 @@ export const Overview = () => {
   const dragIdRef = useRef<string | null>(null);
   const droppedRef = useRef(false);
   const [showErrorToast, setShowErrorToast] = useState(false);
+  const [showDeleteErrorToast, setShowDeleteErrorToast] = useState(false);
+  const headingRef = useRef<HTMLHeadingElement>(null);
   const [announcement, setAnnouncement] = useState('');
 
   const utils = trpc.useUtils();
@@ -34,6 +38,34 @@ export const Overview = () => {
       setOrder(null);
     },
   });
+
+  // The card of a deleted Lecture disappears, and the focus with it.
+  const moveFocusOutOfCard = (lectureId: string) => {
+    const card =
+      document.activeElement?.closest<HTMLElement>('[data-lecture-id]');
+    if (card?.dataset.lectureId !== lectureId) return;
+    const neighbor = card.nextElementSibling ?? card.previousElementSibling;
+    const target =
+      neighbor?.querySelector<HTMLElement>('button[draggable]') ??
+      headingRef.current;
+    target?.focus();
+  };
+
+  const deleteLecture = trpc.lectures.deleteLecture.useMutation({
+    onMutate: () => setShowDeleteErrorToast(false),
+    onError: () => setShowDeleteErrorToast(true),
+    onSuccess: (_, { id }) => {
+      moveFocusOutOfCard(id);
+      utils.lectures.getLectures.invalidate();
+    },
+  });
+
+  const handleDelete = ({ id, title }: LectureListItem) => {
+    if (deleteLecture.isPending) return;
+    if (confirm(t('lectureCard.confirmDelete', { title }))) {
+      deleteLecture.mutate({ id });
+    }
+  };
 
   if (lecturesQuery.isLoading) {
     return <LoadingState />;
@@ -123,7 +155,11 @@ export const Overview = () => {
         <p className="mb-3 text-xs font-bold tracking-[0.14em] text-accent-soft-ink uppercase">
           {t('overview.eyebrow')}
         </p>
-        <h1 className="text-4xl text-on-background md:text-5xl">
+        <h1
+          ref={headingRef}
+          tabIndex={-1}
+          className="text-4xl text-on-background outline-none md:text-5xl"
+        >
           {t('overview.availableLectures')}
         </h1>
         <p className="mt-3 max-w-[56ch] text-lg text-ink-soft">
@@ -135,6 +171,7 @@ export const Overview = () => {
         {sorted.map((lecture) => (
           <div
             key={lecture.id}
+            data-lecture-id={lecture.id}
             style={{ viewTransitionName: `lecture-${lecture.id}` }}
             onDragEnd={() => {
               dragIdRef.current = null;
@@ -172,7 +209,11 @@ export const Overview = () => {
             >
               <GripVertical size={16} />
             </button>
-            <LectureCard lecture={lecture} />
+            <LectureCard
+              lecture={lecture}
+              onDelete={() => handleDelete(lecture)}
+              isDeleteDisabled={deleteLecture.isPending}
+            />
           </div>
         ))}
       </div>
@@ -186,6 +227,12 @@ export const Overview = () => {
         variant="error"
         visible={showErrorToast}
         onDismiss={() => setShowErrorToast(false)}
+      />
+      <Toast
+        message={t('overview.deleteFailed')}
+        variant="error"
+        visible={showDeleteErrorToast}
+        onDismiss={() => setShowDeleteErrorToast(false)}
       />
     </PageLayout>
   );

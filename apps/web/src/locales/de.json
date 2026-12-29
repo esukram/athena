@@ -34,7 +34,8 @@
     "errorLoading": "Fehler beim Laden der Fächer",
     "dragHandle": "„{{title}}“ verschieben",
     "movedTo": "An Position {{position}} von {{total}} verschoben",
-    "reorderFailed": "Neuordnung fehlgeschlagen"
+    "reorderFailed": "Neuordnung fehlgeschlagen",
+    "deleteFailed": "Löschen des Fachs fehlgeschlagen"
   },
   "lectureCard": {
     "explore": "Entdecken",

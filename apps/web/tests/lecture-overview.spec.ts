@@ -218,4 +218,64 @@ test.describe('Lecture Overview', () => {
     // Wait for the mutation to be called
     await expect.poll(() => deleteWasCalled).toBe(true);
   });
+
+  test('Deleting with the keyboard reports a failure and keeps the focus', async ({
+    page,
+  }) => {
+    let lectures = ['Alpha', 'Beta', 'Gamma'].map((title) => ({
+      id: title,
+      title,
+      description: '',
+      chapterCount: 0,
+      questionCount: 0,
+    }));
+
+    await page.route('**/api/trpc/lectures.getLectures*', (route) =>
+      route.fulfill({ json: { result: { data: lectures } } }),
+    );
+    await page.route('**/api/trpc/lectures.deleteLecture*', (route) => {
+      const { id } = route.request().postDataJSON();
+      lectures = lectures.filter((lecture) => lecture.id !== id);
+      return route.fulfill({ json: { result: { data: true } } });
+    });
+    // The first attempt fails.
+    await page.route(
+      '**/api/trpc/lectures.deleteLecture*',
+      (route) =>
+        route.fulfill({ status: 500, json: { error: { message: 'failed' } } }),
+      { times: 1 },
+    );
+    page.on('dialog', (dialog) => dialog.accept());
+
+    await page.goto('/');
+
+    const deleteButtons = page.getByTestId('lecture-delete-button');
+    const gripOf = (title: string) =>
+      page.getByRole('button', {
+        name: en.overview.dragHandle.replace('{{title}}', title),
+      });
+
+    await deleteButtons.nth(1).focus();
+    await page.keyboard.press('Enter');
+    await expect(page.getByRole('alert')).toHaveText(en.overview.deleteFailed);
+    await expect(deleteButtons.nth(1)).toBeFocused();
+
+    await page.keyboard.press('Enter');
+    await expect(deleteButtons).toHaveCount(2);
+    await expect(page.getByRole('alert')).toHaveCount(0);
+    await expect(gripOf('Gamma')).toBeFocused();
+
+    // Without a next lecture, the previous one gets the focus.
+    await deleteButtons.nth(1).focus();
+    await page.keyboard.press('Enter');
+    await expect(deleteButtons).toHaveCount(1);
+    await expect(gripOf('Alpha')).toBeFocused();
+
+    await deleteButtons.focus();
+    await page.keyboard.press('Enter');
+    await expect(deleteButtons).toHaveCount(0);
+    await expect(
+      page.getByRole('heading', { name: en.overview.availableLectures }),
+    ).toBeFocused();
+  });
 });
