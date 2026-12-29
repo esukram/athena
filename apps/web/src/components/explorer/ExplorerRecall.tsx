@@ -45,6 +45,7 @@ export const ExplorerRecall = ({
 
   const question: Question | undefined = questions[index];
 
+  // `FlagSaveFailedToast` reports a failure, also after the step is left.
   const annotate = trpc.questions.updateQuestion.useMutation({
     onSuccess: () => {
       void utils.questions.getAnnotatedQuestionsByLecture.invalidate({
@@ -57,7 +58,6 @@ export const ExplorerRecall = ({
   });
 
   const advance = () => {
-    annotate.reset();
     setIsRevealed(false);
     setIndex(index + 1);
     if (index + 1 === questions.length) onFinished();
@@ -129,11 +129,6 @@ export const ExplorerRecall = ({
       {isRevealed ? (
         <>
           <ExplorerAnswer answer={question.answer} />
-          {annotate.isError && (
-            <p role="alert" className="mt-4 text-sm font-medium text-error">
-              {t('explorer.flagFailed')}
-            </p>
-          )}
           {annotate.isPaused && (
             <p role="status" className="mt-4 text-sm font-medium text-error">
               {t('lectureTrain.savesWhenOnline')}

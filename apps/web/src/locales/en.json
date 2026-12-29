@@ -215,7 +215,6 @@
     "reveal": "Reveal answer",
     "readAgain": "Read again",
     "known": "Got it",
-    "flagFailed": "The card could not be marked. Please try again.",
     "flagged": "{{count}} of {{total}} marked for practice",
     "flaggedHint": "Marked cards are in training under “Review”.",
     "allKnown": "You knew everything",

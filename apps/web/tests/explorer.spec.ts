@@ -271,6 +271,37 @@ test('a mark that waits for the network says so, then leads on', async ({
   ).toBeVisible();
 });
 
+for (const leaves of [true, false]) {
+  test(`a mark that fails ${leaves ? 'after leaving' : 'in'} the recall step is reported once`, async ({
+    page,
+  }) => {
+    await mockApi(page, 'ready');
+    let fail = () => {};
+    const failed = new Promise<void>((resolve) => (fail = resolve));
+    await page.route('**/api/trpc/questions.updateQuestion', async (route) => {
+      await failed;
+      await route.fulfill({ status: 500, json: {} });
+    });
+    await page.goto(`/#/explore/${lectureId}/c1?step=recall`);
+    await page.getByRole('button', { name: 'Reveal answer' }).click();
+    const mark = page.getByRole('button', { name: 'Review again' });
+    await mark.click();
+    await expect(mark).toBeDisabled();
+    if (leaves) {
+      await page.getByRole('button', { name: 'Exam knowledge' }).click();
+      await expect(mark).toBeHidden();
+    }
+
+    fail();
+
+    // Strict: a second message would make this fail.
+    await expect(page.getByRole('alert')).toHaveText(
+      'The mark of a card could not be saved.',
+    );
+    if (!leaves) await expect(mark).toBeEnabled();
+  });
+}
+
 test('an accepted intro opens the chapter until its cards change', async ({
   page,
 }) => {

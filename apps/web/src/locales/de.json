@@ -215,7 +215,6 @@
     "reveal": "Antwort aufdecken",
     "readAgain": "Nachlesen",
     "known": "Sitzt",
-    "flagFailed": "Die Karte konnte nicht markiert werden. Bitte erneut versuchen.",
     "flagged": "{{count}} von {{total}} zum Üben markiert",
     "flaggedHint": "Markierte Karten liegen im Training unter „Wiederholen“.",
     "allKnown": "Alles gewusst",

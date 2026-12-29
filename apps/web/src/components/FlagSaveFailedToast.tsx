@@ -2,14 +2,17 @@ import { useTranslation } from 'react-i18next';
 
 import { useEffect, useState } from 'react';
 
-import { useQueryClient } from '@tanstack/react-query';
+import { matchMutation, useQueryClient } from '@tanstack/react-query';
+import { getMutationKey } from '@trpc/react-query';
 
-import { SAVE_FLAG_SCOPE } from '../hooks/useTrainingSession';
+import { trpc } from '../utils/trpc';
 import { Toast } from './Toast';
 
 /**
- * On every page: says that a flag or rating from the training was not saved.
- * The learner may have left the page it was made on, also by "Shuffle".
+ * On every page: says that a flag or rating from the training or the recall step
+ * of Explorer was not saved. The learner may have left the page it was made on,
+ * also by "Shuffle". The chapter editor saves without a mutation, so its failures
+ * do not show here.
  */
 export const FlagSaveFailedToast = () => {
   const { t } = useTranslation();
@@ -22,7 +25,10 @@ export const FlagSaveFailedToast = () => {
         if (
           event.type === 'updated' &&
           event.action.type === 'error' &&
-          event.mutation.options.scope?.id === SAVE_FLAG_SCOPE
+          matchMutation(
+            { mutationKey: getMutationKey(trpc.questions.updateQuestion) },
+            event.mutation,
+          )
         ) {
           setHasFailed(true);
         }
