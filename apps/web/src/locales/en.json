@@ -244,6 +244,7 @@
     "accept": "Accept",
     "remove": "Remove intro",
     "confirmRemove": "Do you really want to remove this intro?",
+    "confirmRemoveUnsaved": "Do you really want to remove this intro? Your unsaved changes to the picture will be lost, too.",
     "confirmDiscard": "You have unsaved changes. Discard them?",
     "saveFailed": "Saving failed. Please try again.",
     "cardsChanged": "The cards changed while you were writing. Check whether your text still fits.",
