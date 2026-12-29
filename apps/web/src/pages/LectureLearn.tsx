@@ -257,7 +257,13 @@ export const LectureLearn = () => {
                               onToggle={voice.toggle}
                             />
                           )}
-                        <ChapterMenu chapter={currentChapter} lectureId={id!} />
+                        <ChapterMenu
+                          // Closes the editor with its Lecture, not its Chapter:
+                          // auto-advance changes that while the user is typing.
+                          key={id}
+                          chapter={currentChapter}
+                          lectureId={id!}
+                        />
                       </div>
                     </div>
 

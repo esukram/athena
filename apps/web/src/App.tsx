@@ -1,4 +1,5 @@
 import {
+  Outlet,
   Route,
   RouterProvider,
   createHashRouter,
@@ -10,6 +11,7 @@ import { useState } from 'react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { httpLink } from '@trpc/client';
 
+import { UnsavedChapterNotice } from './components/UnsavedChapterNotice';
 import { AddLecture } from './pages/LectureAdd';
 import { EditLecture } from './pages/LectureEdit';
 import { LectureExplore } from './pages/LectureExplore';
@@ -22,7 +24,14 @@ import { trpc } from './utils/trpc';
 
 const router = createHashRouter(
   createRoutesFromElements(
-    <>
+    <Route
+      element={
+        <>
+          <Outlet />
+          <UnsavedChapterNotice />
+        </>
+      }
+    >
       <Route path="/" element={<Overview />} />
       <Route path="/add-lecture" element={<AddLecture />} />
       <Route path="/edit/:id" element={<EditLecture />} />
@@ -37,7 +46,7 @@ const router = createHashRouter(
       <Route path="/explore/:id/:chapterId?" element={<LectureExplore />} />
       <Route path="/explore/:id/:chapterId/edit" element={<LessonEdit />} />
       <Route path="/learn/:id/:chapterId?" element={<LectureLearn />} />
-    </>,
+    </Route>,
   ),
 );
 

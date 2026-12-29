@@ -9,7 +9,11 @@ import type { AppRouter, Chapter, Question } from '@athena/api';
 
 import { createTrpcTestWrapper, deferred } from '../test/trpcTestLink';
 import { trpc } from '../utils/trpc';
-import { SLOW_AFTER_MS, useChapterEditor } from './useChapterEditor';
+import {
+  SLOW_AFTER_MS,
+  useChapterEditor,
+  useUnsavedChapter,
+} from './useChapterEditor';
 
 type In = inferRouterInputs<AppRouter>;
 type Out = inferRouterOutputs<AppRouter>;
@@ -130,9 +134,10 @@ function createBackend() {
 function renderEditor(backend = createBackend()) {
   const onAutoSaved = vi.fn();
   const { Wrapper, queryClient } = createTrpcTestWrapper(backend);
-  const { result, unmount } = renderHook(
-    () => useChapterEditor({ lectureId: 'l1', onAutoSaved }),
-    { wrapper: Wrapper },
+  const { result, rerender, unmount } = renderHook(
+    ({ chapterId }: { chapterId?: string }) =>
+      useChapterEditor({ lectureId: 'l1', chapterId, onAutoSaved }),
+    { wrapper: Wrapper, initialProps: {} },
   );
   /** The open editor; fails the test if it is closed. */
   const edit = () => {
@@ -143,6 +148,8 @@ function renderEditor(backend = createBackend()) {
   const questionTexts = () => edit().draft.questions.map((q) => q.question);
   return {
     result,
+    /** Shows another Chapter on the page. */
+    showChapter: (chapterId: string) => rerender({ chapterId }),
     unmount,
     edit,
     questionTexts,
@@ -1232,6 +1239,196 @@ describe('useChapterEditor', () => {
       act(() => result.current.openExisting(existingChapter));
       await waitFor(() => expect(result.current.edit).not.toBeNull());
       expect(questionTexts()).toEqual(['One', 'Two']);
+    });
+  });
+
+  describe('opening', () => {
+    beforeEach(() => {
+      vi.useFakeTimers({ shouldAdvanceTime: true });
+    });
+    afterEach(() => {
+      vi.useRealTimers();
+    });
+
+    it('says that a load takes long, and fails if it never ends (#540)', async () => {
+      const { result, backend } = renderEditor();
+      backend.questions.getQuestions.mockImplementationOnce(never);
+      act(() => result.current.openExisting(existingChapter));
+      await settle();
+      expect(result.current.isLoading).toBe(false);
+      await act(() => vi.advanceTimersByTimeAsync(1000));
+      expect(result.current.isLoading).toBe(true);
+
+      await waitUntilSlow();
+      expect(result.current).toMatchObject({
+        isLoading: false,
+        hasLoadFailed: true,
+        edit: null,
+      });
+      act(() => result.current.openExisting(existingChapter));
+      await waitFor(() => expect(result.current.edit).not.toBeNull());
+      expect(result.current.hasLoadFailed).toBe(false);
+    });
+
+    it('uses the supplied Tag if only the load of the Chapters never ends', async () => {
+      const { edit, result, backend } = renderEditor();
+      backend.chapters.getChapters.mockImplementationOnce(never as never);
+      act(() => result.current.openExisting(existingChapter));
+      await waitUntilSlow();
+      await waitFor(() => expect(result.current.edit).not.toBeNull());
+      expect(edit().draft.tag).toBe('Tag');
+    });
+
+    /** Opens c1 again while its last changes are still being saved. */
+    const reopenDuringSave = async (
+      editor: ReturnType<typeof renderEditor>,
+    ) => {
+      const { edit, result, backend } = editor;
+      const updated = deferred<undefined>();
+      backend.questions.updateQuestion.mockImplementationOnce(
+        () => updated.promise,
+      );
+      act(() => result.current.openExisting(existingChapter));
+      await waitFor(() => expect(result.current.edit).not.toBeNull());
+      act(() => edit().updateQuestion('q1', { answer: 'New' }));
+      act(() => void edit().addQuestion());
+      await settle();
+      act(() => edit().close());
+      act(() => result.current.openExisting(existingChapter));
+      expect(result.current.isReopening).toBe(true);
+      return updated;
+    };
+
+    it('no longer says that changes are being saved once they are (#540)', async () => {
+      const editor = renderEditor();
+      const { result, backend } = editor;
+      const updated = await reopenDuringSave(editor);
+      const loaded = deferred<Question[]>();
+      backend.questions.getQuestions.mockReturnValueOnce(loaded.promise);
+      await act(async () => updated.resolve(undefined));
+      await settle();
+      expect(result.current).toMatchObject({ isReopening: false, edit: null });
+      await act(async () => loaded.resolve([]));
+      await waitFor(() => expect(result.current.edit).not.toBeNull());
+    });
+
+    it('is cancelled by another Chapter on the page while it loads (#522)', async () => {
+      const { result, backend, showChapter } = renderEditor();
+      const loaded = deferred<Question[]>();
+      backend.questions.getQuestions.mockReturnValueOnce(loaded.promise);
+      showChapter('c1');
+      act(() => result.current.openExisting(existingChapter));
+      await settle();
+      showChapter('c2');
+      await act(async () => loaded.resolve([]));
+      await settle();
+      expect(result.current.edit).toBeNull();
+    });
+
+    it('is cancelled while it waits for a save, and leaves its unsaved draft (#522)', async () => {
+      const editor = renderEditor();
+      const { edit, result, showChapter } = editor;
+      showChapter('c1');
+      const updated = await reopenDuringSave(editor);
+      showChapter('c2');
+      expect(result.current.isReopening).toBe(false);
+      await act(async () => updated.reject(new Error('offline')));
+      await settle();
+      expect(result.current.edit).toBeNull();
+
+      act(() => result.current.openExisting(existingChapter));
+      await waitFor(() => expect(result.current.edit).not.toBeNull());
+      expect(edit().draft.questions[0].answer).toBe('New');
+    });
+
+    it('is cancelled when the page is left, and leaves its unsaved draft', async () => {
+      const editor = renderEditor();
+      const updated = await reopenDuringSave(editor);
+      editor.unmount();
+      await act(async () => updated.reject(new Error('offline')));
+      await settle();
+
+      const next = renderEditor(editor.backend);
+      act(() => next.result.current.openExisting(existingChapter));
+      await waitFor(() => expect(next.result.current.edit).not.toBeNull());
+      expect(next.edit().draft.questions[0].answer).toBe('New');
+    });
+
+    it('keeps an open editor when the page shows another Chapter', async () => {
+      const { edit, result, showChapter } = renderEditor();
+      showChapter('c1');
+      act(() => result.current.openExisting(existingChapter));
+      await waitFor(() => expect(result.current.edit).not.toBeNull());
+      showChapter('c2');
+      expect(edit().draft.tag).toBe('Tag');
+    });
+  });
+
+  describe('a new Chapter whose first save fails after the user has left (#542)', () => {
+    beforeEach(() => {
+      vi.useFakeTimers({ shouldAdvanceTime: true });
+    });
+    afterEach(() => {
+      vi.useRealTimers();
+    });
+
+    /** Leaves the page while the first save of a new Chapter runs. */
+    const leaveDuringSave = async () => {
+      const unsaved = renderHook(() => useUnsavedChapter()).result;
+      const { edit, result, backend, unmount } = renderEditor();
+      const created = deferred<NewChapter>();
+      backend.chapters.createChapter.mockReturnValueOnce(created.promise);
+      act(() => result.current.openNew(2, 'First'));
+      act(() => void edit().addQuestion());
+      await settle();
+      act(() => edit().close());
+      unmount();
+      expect(unsaved.current).toBeNull();
+      return { unsaved, created, backend };
+    };
+
+    it('can be opened again on another page and saved', async () => {
+      const { unsaved, created, backend } = await leaveDuringSave();
+      await act(async () => created.reject(new Error('offline')));
+      await settle();
+      expect(unsaved.current).toMatchObject({
+        lectureId: 'l1',
+        title: 'First',
+      });
+
+      const { edit, result, questionTexts } = renderEditor(backend);
+      act(() => result.current.openUnsaved(unsaved.current!.chapterId));
+      expect(unsaved.current).toBeNull();
+      expect(edit()).toMatchObject({ isRestored: true, saveFailed: true });
+      expect(questionTexts()).toEqual(['First', '']);
+      await act(() => edit().save());
+      expect(result.current.edit).toBeNull();
+      expect(unsaved.current).toBeNull();
+      expect(backend.chapters.createChapter).toHaveBeenCalledTimes(2);
+    });
+
+    it('is reported while the save is slow, but not once it has succeeded', async () => {
+      const { unsaved, created, backend } = await leaveDuringSave();
+      await waitUntilSlow();
+      expect(unsaved.current).toMatchObject({ title: 'First' });
+
+      const [input] = backend.chapters.createChapter.mock.calls[0];
+      const store = backend.chapters.createChapter.getMockImplementation()!;
+      await act(async () => created.resolve(await store(input)));
+      await settle();
+      expect(unsaved.current).toBeNull();
+    });
+
+    it('is gone after the user has discarded it, also if its save is slow', async () => {
+      const { unsaved, backend } = await leaveDuringSave();
+      await waitUntilSlow();
+      const { chapterId, discard } = unsaved.current!;
+      act(() => discard());
+      await settle();
+      expect(unsaved.current).toBeNull();
+      const { result } = renderEditor(backend);
+      act(() => result.current.openUnsaved(chapterId));
+      expect(result.current.edit).toBeNull();
     });
   });
 });

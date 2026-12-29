@@ -1,14 +1,15 @@
 import { ChevronDown, ChevronUp } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
-import { useNavigate, useParams } from 'react-router-dom';
+import { useLocation, useNavigate, useParams } from 'react-router-dom';
 
-import { useState } from 'react';
+import { useEffect, useEffectEvent, useState } from 'react';
 
 import type { Chapter, Question } from '@athena/api';
 
 import { Accordion } from '../components/Accordion';
 import { AppHeader } from '../components/AppHeader';
 import { Card } from '../components/Card';
+import { ChapterOpeningToasts } from '../components/ChapterOpeningToasts';
 import { EditChapterModal } from '../components/EditChapterModal';
 import { MoveChapterModal } from '../components/MoveChapterModal';
 import { Toast } from '../components/Toast';
@@ -19,6 +20,12 @@ import { useChapterEditor } from '../hooks/useChapterEditor';
 import { trpc } from '../utils/trpc';
 
 export const EditLecture = () => {
+  const { id } = useParams<{ id: string }>();
+  // The changes on the page belong to one Lecture.
+  return <LectureEditor key={id} />;
+};
+
+const LectureEditor = () => {
   const { t } = useTranslation();
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
@@ -35,6 +42,16 @@ export const EditLecture = () => {
     lectureId: id!,
     onAutoSaved: () => setShowSavedToast(true),
   });
+
+  // `UnsavedChapterNotice` leads here to open a draft again.
+  const { state } = useLocation();
+  const openDraft = useEffectEvent((draftId: string) =>
+    chapterEditor.openUnsaved(draftId),
+  );
+  useEffect(() => {
+    const draftId = (state as { draftId?: string } | null)?.draftId;
+    if (draftId) openDraft(draftId);
+  }, [state]);
 
   const lectureQuery = trpc.lectures.getLecture.useQuery(
     { id: id! },
@@ -436,19 +453,7 @@ export const EditLecture = () => {
           onDismiss={() => setShowSavedToast(false)}
         />
 
-        <Toast
-          message={t('editChapterModal.reopening')}
-          visible={chapterEditor.isReopening}
-          duration={Infinity}
-          onDismiss={() => {}}
-        />
-
-        <Toast
-          message={t('editChapterModal.loadFailed')}
-          variant="error"
-          visible={chapterEditor.hasLoadFailed}
-          onDismiss={chapterEditor.dismissLoadFailed}
-        />
+        <ChapterOpeningToasts editor={chapterEditor} />
 
         <Toast
           message={t('lectureEdit.reorderFailed')}

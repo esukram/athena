@@ -327,6 +327,110 @@ test.describe('Chapter editor', () => {
     });
   }
 
+  for (const { mode, to, isKept } of [
+    { mode: 'learn', to: 'c2', isKept: true },
+    { mode: 'explore', to: 'c2', isKept: false },
+    { mode: 'learn', to: 'another lecture', isKept: false },
+  ]) {
+    test(`${mode}: Back from ${to} ${isKept ? 'keeps' : 'closes'} an unchanged editor`, async ({
+      page,
+    }) => {
+      await mockApi(page, ['c1', 'c2']);
+      await page.goto(`/#/${mode}/${lectureId}/c1`);
+      const edit = page.getByRole('button', { name: 'Edit Chapter' });
+      const heading = page.getByRole('heading', { name: 'Edit Chapter' });
+      await expect(edit).toBeVisible();
+      if (to === 'c2') {
+        await page.keyboard.press('ArrowRight');
+        await expect(page).toHaveURL(/c2$/);
+      } else {
+        await page.evaluate(() => (location.hash = '#/learn/other/c1'));
+        await expect(page).toHaveURL(/other/);
+      }
+      await edit.click();
+      await expect(heading).toBeVisible();
+
+      // Everything is in the cache, so no loading state removes the editor.
+      await page.goBack();
+      await expect(page).toHaveURL(new RegExp(`${lectureId}/c1$`));
+      await expect(heading).toHaveCount(isKept ? 1 : 0);
+    });
+  }
+
+  test('a new chapter that was not saved after leaving can be opened again', async ({
+    page,
+  }) => {
+    await mockApi(page, []);
+    let fail = () => {};
+    const held = new Promise<void>((resolve) => (fail = resolve));
+    let requests = 0;
+    await page.route('**/api/trpc/chapters.createChapter*', async (route) => {
+      if (++requests === 1) {
+        await held;
+        return route.abort();
+      }
+      const chapter = route.request().postDataJSON();
+      await route.fulfill({
+        json: {
+          result: {
+            data: {
+              ...chapter,
+              questions: chapter.questions.map((q: object) => ({
+                ...q,
+                chapterId: chapter.id,
+                isAnnotated: false,
+              })),
+            },
+          },
+        },
+      });
+    });
+    page.on('dialog', (dialog) => dialog.accept());
+    const heading = page.getByRole('heading', { name: 'Edit Chapter' });
+    const notice = page.getByText(
+      'The new chapter "Typed" has not been saved.',
+    );
+
+    await page.goto('/');
+    await page.getByRole('button', { name: 'Edit lecture' }).click();
+    await page.getByPlaceholder('New chapter question').fill('Typed');
+    await page.getByRole('button', { name: 'Add' }).click();
+    await page.getByRole('button', { name: 'Add Question' }).click();
+    await expect.poll(() => requests).toBe(1);
+    await page.goBack();
+    await expect(heading).toHaveCount(0);
+    await expect(notice).toHaveCount(0);
+
+    fail();
+    await expect(notice).toBeVisible();
+    await page.getByRole('button', { name: 'Open draft' }).click();
+    await expect(page).toHaveURL(new RegExp(`/edit/${lectureId}$`));
+    await expect(heading).toBeVisible();
+    await expect(notice).toHaveCount(0);
+    await expect(page.getByPlaceholder('Enter question')).toHaveValue('Typed');
+
+    await page.getByRole('button', { name: 'Save', exact: true }).click();
+    await expect(heading).toHaveCount(0);
+    await expect(notice).toHaveCount(0);
+    expect(requests).toBe(2);
+  });
+
+  test('questions that never load give a message', async ({ page }) => {
+    await page.clock.install();
+    await mockApi(page, ['c1']);
+    await page.route('**/api/trpc/questions.getQuestions*', () => {});
+    await page.goto(`/#/edit/${lectureId}`);
+    await page.getByRole('button', { name: 'Edit Chapter' }).click();
+    await page.clock.runFor(1000);
+    await expect(
+      page.getByText('The questions are being loaded...'),
+    ).toBeVisible();
+    await page.clock.runFor(10_000);
+    await expect(page.getByRole('alert')).toHaveText(
+      'The questions of the chapter could not be loaded. Please try again.',
+    );
+  });
+
   test('a save that never ends can be left, found again and retried', async ({
     page,
   }) => {
