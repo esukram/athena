@@ -259,12 +259,6 @@ const TrainingSessionContent = ({
   const releaseFocus = (event: React.MouseEvent) => {
     if (event.detail > 0) paneRef.current?.focus({ preventScroll: true });
   };
-  // A double click counts as one step. Its second click (detail is 2) can hit
-  // what the first one brought up: the next card, or a rating of an unread
-  // answer. On the owl or "Shuffle", it would undo the first one.
-  const stepOnClick = (event: React.MouseEvent, step: () => void) => {
-    if (event.detail <= 1) step();
-  };
   const handleFlipClick = (event: React.MouseEvent) => stepOnClick(event, flip);
   const handleAnnotateClick = (event: React.MouseEvent) =>
     stepOnClick(event, session.toggleAnnotated);
@@ -563,6 +557,15 @@ const TrainingSessionContent = ({
   );
 };
 
+/**
+ * A double click counts as one step. Its second click (detail is 2) can hit
+ * what the first one brought up: the next card or notice, or a rating of an
+ * unread answer. On the owl or "Shuffle", it would undo the first one.
+ */
+const stepOnClick = (event: React.MouseEvent, step: () => void) => {
+  if (event.detail <= 1) step();
+};
+
 interface NoticeAction {
   label: string;
   onClick: () => void;
@@ -584,7 +587,11 @@ const Notice = ({
     {actions.length > 0 && (
       <div className="flex flex-wrap gap-3 mt-4">
         {actions.map(({ label, onClick }) => (
-          <Button key={label} variant="secondary" onClick={onClick}>
+          <Button
+            key={label}
+            variant="secondary"
+            onClick={(event) => stepOnClick(event, onClick)}
+          >
             {label}
           </Button>
         ))}
