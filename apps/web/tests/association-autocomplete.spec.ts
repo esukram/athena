@@ -321,4 +321,54 @@ test.describe('Association Autocomplete', () => {
       page.getByRole('button', { name: 'Math-Algebra' }),
     ).not.toBeVisible();
   });
+
+  test('Escape closes an open list first and the editor only without a visible list', async ({
+    page,
+  }) => {
+    const responses: Record<string, unknown> = {
+      'lectures.getLecture': { id: lectureId, title: 'Test', description: '' },
+      'lectures.getLectures': [],
+      'chapters.getChapters': [
+        { id: 'c1', lectureId, order: 0, association: '' },
+      ],
+      'chapters.getDistinctAssociations': ['Biology'],
+      'questions.getFirstQuestionsByLecture': {},
+      'questions.getQuestions': [],
+    };
+    await page.route('**/api/trpc/*', async (route) => {
+      const procedure = new URL(route.request().url()).pathname
+        .split('/')
+        .pop()!;
+      await route.fulfill({
+        json: { result: { data: responses[procedure] ?? null } },
+      });
+    });
+    const dialogs: string[] = [];
+    page.on('dialog', async (dialog) => {
+      dialogs.push(dialog.message());
+      await dialog.dismiss();
+    });
+
+    await page.goto(`/#/edit/${lectureId}`);
+    await page.getByRole('button', { name: 'Edit Chapter' }).click();
+    const heading = page.getByRole('heading', { name: 'Edit Chapter' });
+    const associationInput = page.getByPlaceholder('Enter association');
+    const suggestion = page.getByRole('button', { name: 'Biology' });
+
+    await associationInput.click();
+    await expect(suggestion).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(suggestion).toBeHidden();
+    await expect(heading).toBeVisible();
+
+    // No suggestion matches, so the first Escape is for the editor.
+    await associationInput.fill('Astronomy');
+    await expect(suggestion).toBeHidden();
+    await heading.click();
+    await page.keyboard.press('Escape');
+    await expect
+      .poll(() => dialogs)
+      .toEqual(['You have unsaved changes. Discard them?']);
+    await expect(heading).toBeVisible();
+  });
 });
