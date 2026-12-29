@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { onlineManager } from '@tanstack/react-query';
 import { act, renderHook, waitFor } from '@testing-library/react';
+import { TRPCClientError } from '@trpc/client';
 import { getQueryKey } from '@trpc/react-query';
 import type { inferRouterInputs, inferRouterOutputs } from '@trpc/server';
 
@@ -42,7 +43,24 @@ function createBackend() {
     { id: 'q3', chapterId: 'c2', question: 'Three', answer: '', order: 0 },
   ].map((q) => ({ ...q, isAnnotated: false }));
 
+  /** Null once it is deleted. */
+  let lecture: Out['lectures']['getLecture'] = {
+    id: 'l1',
+    title: 'Lecture',
+    description: '',
+    order: 0,
+  };
+
   return {
+    /** With its Chapters and their Questions, like the server. */
+    deleteLecture: () => {
+      lecture = null;
+      chapters.length = 0;
+      questions.length = 0;
+    },
+    lectures: {
+      getLecture: vi.fn(() => lecture),
+    },
     chapters: {
       getChapters: vi.fn(() => chapters),
       getChapter: vi.fn(
@@ -67,6 +85,15 @@ function createBackend() {
           // A repeated id returns what is stored, like the server.
           let chapter = chapters.find((c) => c.id === id);
           if (!chapter) {
+            if (!lecture) {
+              throw TRPCClientError.from({
+                error: {
+                  code: -32004,
+                  message: 'Lecture not found: l1',
+                  data: { code: 'NOT_FOUND' },
+                },
+              });
+            }
             chapter = { association: '', ...rest, id, order: chapters.length };
             chapters.push(chapter);
             for (const q of first) {
@@ -1058,7 +1085,7 @@ describe('useChapterEditor', () => {
         await act(() => edit().save());
 
         expect(edit()).toMatchObject({
-          isChapterDeleted: true,
+          deleted: 'chapter',
           canSave: false,
           isDirty: true,
           isSaving: false,
@@ -1068,7 +1095,7 @@ describe('useChapterEditor', () => {
 
         act(() => edit().keepChapter());
         expect(edit()).toMatchObject({
-          isChapterDeleted: false,
+          deleted: null,
           canSave: true,
         });
         await act(() => edit().save());
@@ -1087,7 +1114,7 @@ describe('useChapterEditor', () => {
       act(() => void edit().addQuestion());
       await settle();
       expect(edit()).toMatchObject({
-        isChapterDeleted: true,
+        deleted: 'chapter',
         saveFailed: false,
       });
       expect(onAutoSaved).not.toHaveBeenCalled();
@@ -1111,7 +1138,7 @@ describe('useChapterEditor', () => {
       act(() => edit().updateQuestion('q1', { answer: 'New' }));
       await act(() => edit().save());
       expect(edit()).toMatchObject({
-        isChapterDeleted: false,
+        deleted: null,
         saveFailed: true,
         canSave: true,
       });
@@ -1142,7 +1169,7 @@ describe('useChapterEditor', () => {
       await act(() => edit().save());
       expect(edit()).toMatchObject({
         saveFailed: false,
-        isChapterDeleted: true,
+        deleted: 'chapter',
       });
     });
 
@@ -1159,11 +1186,60 @@ describe('useChapterEditor', () => {
       expect(unsaved.current).toMatchObject({ chapterId: 'c1', title: 'One' });
 
       act(() => result.current.openUnsaved('c1'));
-      expect(edit()).toMatchObject({ isChapterDeleted: true });
+      expect(edit()).toMatchObject({ deleted: 'chapter' });
       expect(edit().draft.questions[0].answer).toBe('Mine');
       // The user gives it up.
       act(() => edit().close());
       expect(unsaved.current).toBeNull();
+    });
+  });
+
+  describe('a Lecture deleted in another tab (#602)', () => {
+    const lectureDeleted = {
+      deleted: 'lecture',
+      canSave: false,
+      isDirty: true,
+      isSaving: false,
+      saveFailed: false,
+    };
+
+    it('is reported when a new Chapter is saved, and nothing is sent again', async () => {
+      const { edit, result, backend, questionTexts } = renderEditor();
+      act(() => result.current.openNew('First'));
+      backend.deleteLecture();
+      await act(() => edit().save());
+      expect(edit()).toMatchObject(lectureDeleted);
+      expect(questionTexts()).toEqual(['First']);
+
+      act(() => void edit().addQuestion());
+      await settle();
+      await act(() => edit().save());
+      expect(edit()).toMatchObject(lectureDeleted);
+      expect(backend.chapters.createChapter).toHaveBeenCalledOnce();
+    });
+
+    it('is reported by the first save of an existing Chapter', async () => {
+      const { edit, result, backend } = renderEditor();
+      act(() => result.current.openExisting(existingChapter));
+      await waitFor(() => expect(result.current.edit).not.toBeNull());
+      backend.deleteLecture();
+      act(() => edit().updateQuestion('q1', { answer: 'Mine' }));
+      await act(() => edit().save());
+      expect(edit()).toMatchObject(lectureDeleted);
+      expect(edit().draft.questions[0].answer).toBe('Mine');
+    });
+
+    it('is reported when it is deleted after the user has chosen to keep the Chapter', async () => {
+      const { edit, result, backend } = renderEditor();
+      act(() => result.current.openExisting(existingChapter));
+      await waitFor(() => expect(result.current.edit).not.toBeNull());
+      backend.chapters.deleteChapter({ id: 'c1' });
+      act(() => edit().setTag('Mine'));
+      await act(() => edit().save());
+      act(() => edit().keepChapter());
+      backend.deleteLecture();
+      await act(() => edit().save());
+      expect(edit()).toMatchObject(lectureDeleted);
     });
   });
 

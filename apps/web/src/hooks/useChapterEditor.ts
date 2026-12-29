@@ -6,7 +6,9 @@ import {
   useSyncExternalStore,
 } from 'react';
 
-import type { Chapter, Question } from '@athena/api';
+import { TRPCClientError } from '@trpc/client';
+
+import type { AppRouter, Chapter, Question } from '@athena/api';
 
 import { newId } from '../utils/clientKey';
 import { trpc } from '../utils/trpc';
@@ -67,6 +69,12 @@ interface NewerContent {
   questions: ReadonlyMap<string, QuestionText & { conflict: QuestionConflict }>;
 }
 
+/**
+ * What another tab or device has deleted. Without its Chapter, a draft can still
+ * be saved as a new one. Without the Lecture, it can no longer be saved.
+ */
+type Deleted = 'chapter' | 'lecture';
+
 interface EditorView {
   draft: ChapterDraft;
   /** The draft differs from what this session knows is persisted. */
@@ -77,10 +85,9 @@ interface EditorView {
   /** The user has to choose between it and the draft; it blocks `save`. */
   newer: NewerContent;
   /**
-   * Another tab or device has deleted the Chapter. The user has to choose whether
-   * to keep it; it blocks `save`.
+   * It blocks `save`: for good, or until the user has chosen to keep the Chapter.
    */
-  isChapterDeleted: boolean;
+  deleted: Deleted | null;
   isSaving: boolean;
   /**
    * An auto-save is pending: the server may already hold more than this
@@ -117,8 +124,8 @@ interface Session {
    * once the Chapter is found to be deleted.
    */
   isChapterCreated: boolean;
-  /** Found by a write, and the user has not chosen yet. */
-  isChapterDeleted: boolean;
+  /** Found by a write. `keepChapter` settles a deleted Chapter. */
+  deleted: Deleted | null;
   /** Null while it is not known which Tag the server holds. */
   persistedTag: string | null;
   /** Like `known` and `conflict` of a Question. */
@@ -260,7 +267,7 @@ const newSession = (
 ): Session => ({
   ...chapter,
   writer: writerOf(chapter.chapterId),
-  isChapterDeleted: false,
+  deleted: null,
   knownTags: [],
   isTagNewer: false,
   persisted: new Map(),
@@ -273,9 +280,14 @@ const newSession = (
   view: null,
 });
 
-/** From now on, the draft is one of a new Chapter: `save` can create it again. */
-const setChapterDeleted = (s: Session) => {
-  s.isChapterDeleted = true;
+/** The server's answer to a new Chapter whose Lecture does not exist. */
+const isLectureMissing = (error: unknown) =>
+  error instanceof TRPCClientError &&
+  (error as TRPCClientError<AppRouter>).data?.code === 'NOT_FOUND';
+
+/** From now on, the draft is one of a new Chapter: nothing of it is stored. */
+const setDeleted = (s: Session, deleted: Deleted) => {
+  s.deleted = deleted;
   s.isChapterCreated = false;
   s.persistedTag = '';
   s.knownTags = [];
@@ -394,11 +406,11 @@ export function useChapterEditor({
       canSave:
         !missingTextKey &&
         !hasNewer(newer) &&
-        !s.isChapterDeleted &&
+        !s.deleted &&
         (s.isChapterCreated || draft.questions.some(hasText)),
       missingTextKey,
       newer,
-      isChapterDeleted: s.isChapterDeleted,
+      deleted: s.deleted,
       isSlow: s.isSlow,
     };
     s.render?.(s.view);
@@ -506,7 +518,7 @@ export function useChapterEditor({
    * then writes the Tag and every new or changed Question with text. What another
    * tab or device has changed or deleted since stays so, and the view shows it.
    * If that is the Chapter itself, nothing more is written until the user has
-   * chosen to keep it.
+   * chosen to keep it, and nothing at all if its Lecture is gone as well.
    * Only `deleteRemoved` also deletes the persisted Questions that are no longer
    * in the draft, once everything else is written. Returns whether anything needed
    * writing. Throws if any write failed; the ones that succeeded are remembered,
@@ -517,7 +529,7 @@ export function useChapterEditor({
     signal: AbortSignal,
     { deleteRemoved }: { deleteRemoved: boolean },
   ): Promise<boolean> => {
-    if (!s.view || s.isChapterDeleted) return false;
+    if (!s.view || s.deleted) return false;
     const { draft } = s.view;
     const questions = draft.questions.filter(hasText).map((q) => ({
       id: q.key,
@@ -550,8 +562,13 @@ export function useChapterEditor({
         .catch((error: unknown) => {
           // Only the answer may be lost: then the Chapter is in the list.
           refreshOnceClosed(s);
+          if (isLectureMissing(error)) return null;
           throw error;
         });
+      if (!stored) {
+        setDeleted(s, 'lecture');
+        return false;
+      }
       s.isChapterCreated = true;
       notifyUnsaved();
       // Not the draft: an earlier attempt may have created the Chapter.
@@ -697,21 +714,25 @@ export function useChapterEditor({
       writes.length > 0
         ? failed || missing.questions.size > 0
         : deleteRemoved && !created;
-    if (isUnclear && !missing.chapter) {
-      try {
+    try {
+      if (isUnclear && !missing.chapter) {
         missing.chapter = !(await utils.client.chapters.getChapter.query(
           { id: chapterId },
           { signal },
         ));
-      } catch (error) {
-        refreshOnceClosed(s);
-        throw error;
       }
-    }
-    if (missing.chapter) {
-      setChapterDeleted(s);
+      if (missing.chapter) {
+        const lecture = await utils.client.lectures.getLecture.query(
+          { id: lectureId },
+          { signal },
+        );
+        setDeleted(s, lecture ? 'chapter' : 'lecture');
+        refreshOnceClosed(s);
+        return false;
+      }
+    } catch (error) {
       refreshOnceClosed(s);
-      return false;
+      throw error;
     }
     missing.questions.forEach((sent, id) => setStored(s, id, sent, 'deleted'));
     const hasWritten = created || writes.length > 0 || removed.length > 0;
@@ -833,7 +854,7 @@ export function useChapterEditor({
   const close = () => {
     const s = sessionRef.current;
     if (s?.view) {
-      s.isLeft = !s.isChapterDeleted && (s.view.isSaving || s.autoSaves > 0);
+      s.isLeft = !s.deleted && (s.view.isSaving || s.autoSaves > 0);
     }
     end(s);
     sessionRef.current = null;
@@ -852,11 +873,11 @@ export function useChapterEditor({
     if (s?.view) commit(s, { ...s.view, draft: change(s.view.draft) });
   };
 
-  /** Settles `isChapterDeleted`: `save` creates the Chapter again. */
+  /** Settles a deleted Chapter: `save` creates it again. */
   const keepChapter = () => {
     const s = sessionRef.current;
     if (!s?.view) return;
-    s.isChapterDeleted = false;
+    s.deleted = null;
     commit(s, s.view);
   };
 
@@ -971,8 +992,8 @@ export function useChapterEditor({
   /**
    * Writes the draft after any pending writes, then closes. Stays open on
    * failure, if a Question still needs a text, if another tab or device has
-   * written newer text or deleted the Chapter, and if the draft has changed since
-   * the write started.
+   * written newer text or deleted the Chapter or its Lecture, and if the draft
+   * has changed since the write started.
    * If a write is slow, this gives up on it and all that wait for it, and writes
    * the draft now.
    */
@@ -997,7 +1018,7 @@ export function useChapterEditor({
         // or found something of another tab that the user has not seen yet.
         if (
           s.view &&
-          (s.isChapterDeleted ||
+          (s.deleted ||
             findMissingTextKey(s, s.view.draft) ||
             hasNewer(findNewer(s, s.view.draft)))
         ) {
@@ -1009,9 +1030,7 @@ export function useChapterEditor({
       // A retry has taken over.
       if (signal.aborted) return;
       const isComplete =
-        !isBlocked &&
-        !s.isChapterDeleted &&
-        !hasNewer(findNewer(s, s.view.draft));
+        !isBlocked && !s.deleted && !hasNewer(findNewer(s, s.view.draft));
       commit(s, {
         ...s.view,
         isSaving: false,
@@ -1046,7 +1065,7 @@ export function useChapterEditor({
             canSave: view.canSave,
             missingTextKey: view.missingTextKey,
             newer: view.newer,
-            isChapterDeleted: view.isChapterDeleted,
+            deleted: view.deleted,
             isSaving: view.isSaving,
             isAutoSaving: view.isAutoSaving,
             isSlow: view.isSlow,

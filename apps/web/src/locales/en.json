@@ -183,6 +183,7 @@
     "keepChapter": "Keep the chapter",
     "discardChapter": "Discard the chapter",
     "chapterDeletedElsewhereBlocked": "This chapter was deleted in another tab or on another device. Choose whether to keep it before you save.",
+    "lectureDeletedElsewhere": "This lecture was deleted in another tab or on another device. The chapter can no longer be saved. Copy your text if you still need it.",
     "changedSinceSave": "Your last changes are not saved yet, because you made them during the save. Save again."
   },
   "unsavedChapter": {
