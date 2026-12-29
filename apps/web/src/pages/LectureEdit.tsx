@@ -2,7 +2,7 @@ import { ChevronDown, ChevronUp } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { useLocation, useNavigate, useParams } from 'react-router-dom';
 
-import { useEffect, useEffectEvent, useState } from 'react';
+import { useEffect, useEffectEvent, useRef, useState } from 'react';
 
 import type { Chapter, Question } from '@athena/api';
 
@@ -37,6 +37,7 @@ const LectureEditor = () => {
   const [draftDescription, setDraftDescription] = useState<string | null>(null);
 
   const [newChapterQuestion, setNewChapterQuestion] = useState('');
+  const newChapterInputRef = useRef<HTMLInputElement>(null);
   const [movingChapter, setMovingChapter] = useState<Chapter | null>(null);
   const [showSavedToast, setShowSavedToast] = useState(false);
   const [showReorderErrorToast, setShowReorderErrorToast] = useState(false);
@@ -143,6 +144,8 @@ const LectureEditor = () => {
     e.preventDefault();
     if (!id || !newChapterQuestion.trim()) return;
 
+    // The editor gives the focus back to it. "Add" is disabled by then.
+    newChapterInputRef.current?.focus();
     // A new Chapter is only persisted once the editor saves it.
     chapterEditor.openNew(newChapterQuestion);
     setNewChapterQuestion('');
@@ -186,6 +189,22 @@ const LectureEditor = () => {
       />
     );
   }
+
+  const toasts = (
+    <>
+      <Toast
+        message={t('editChapterModal.autoSaved')}
+        visible={showSavedToast}
+        onDismiss={() => setShowSavedToast(false)}
+      />
+      <Toast
+        message={t('lectureEdit.reorderFailed')}
+        variant="error"
+        visible={showReorderErrorToast}
+        onDismiss={() => setShowReorderErrorToast(false)}
+      />
+    </>
+  );
 
   return (
     <div className="min-h-screen bg-background">
@@ -251,7 +270,7 @@ const LectureEditor = () => {
                 <button
                   type="submit"
                   disabled={updateLecture.isPending}
-                  className="flex-1 bg-primary-600 hover:bg-primary-700 disabled:bg-primary-400 text-on-primary font-medium py-3 px-6 rounded-lg transition-colors"
+                  className="flex-1 bg-primary-600 hover:bg-primary-700 disabled:opacity-50 disabled:cursor-not-allowed text-on-primary font-medium py-3 px-6 rounded-lg transition-colors"
                 >
                   {updateLecture.isPending
                     ? t('lectureEdit.saving')
@@ -279,6 +298,7 @@ const LectureEditor = () => {
             {/* Add Chapter Form */}
             <form onSubmit={handleAddChapter} className="flex gap-3">
               <input
+                ref={newChapterInputRef}
                 type="text"
                 value={newChapterQuestion}
                 onChange={(e) => setNewChapterQuestion(e.target.value)}
@@ -288,7 +308,7 @@ const LectureEditor = () => {
               <button
                 type="submit"
                 disabled={!newChapterQuestion.trim()}
-                className="px-4 py-2 bg-primary-600 hover:bg-primary-700 disabled:bg-primary-400 text-on-primary font-medium rounded-lg transition-colors"
+                className="px-4 py-2 bg-primary-600 hover:bg-primary-700 disabled:opacity-50 disabled:cursor-not-allowed text-on-primary font-medium rounded-lg transition-colors"
               >
                 {t('common.add')}
               </button>
@@ -445,11 +465,15 @@ const LectureEditor = () => {
         </div>
 
         {/* Chapter Edit Modal */}
-        {chapterEditor.edit && (
+        {chapterEditor.edit ? (
           <EditChapterModal
             edit={chapterEditor.edit}
             existingAssociations={existingAssociations}
-          />
+          >
+            {toasts}
+          </EditChapterModal>
+        ) : (
+          toasts
         )}
 
         {/* Move Chapter Modal */}
@@ -468,21 +492,7 @@ const LectureEditor = () => {
           />
         )}
 
-        {/* Auto-save Toast */}
-        <Toast
-          message={t('editChapterModal.autoSaved')}
-          visible={showSavedToast}
-          onDismiss={() => setShowSavedToast(false)}
-        />
-
         <ChapterOpeningToasts editor={chapterEditor} />
-
-        <Toast
-          message={t('lectureEdit.reorderFailed')}
-          variant="error"
-          visible={showReorderErrorToast}
-          onDismiss={() => setShowReorderErrorToast(false)}
-        />
       </main>
     </div>
   );

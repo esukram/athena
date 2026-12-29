@@ -4,6 +4,7 @@ import ReactMarkdown from 'react-markdown';
 import { type BlockerFunction, matchPath } from 'react-router-dom';
 
 import {
+  type ReactNode,
   useCallback,
   useEffect,
   useId,
@@ -15,11 +16,14 @@ import {
 import type { ChapterEdit } from '../hooks/useChapterEditor';
 import { useConfirmLeave } from '../hooks/useConfirmLeave';
 import { isImeKey } from '../utils/isImeKey';
+import { Modal } from './Modal';
 import { NewerText } from './NewerText';
 
 interface EditChapterModalProps {
   edit: ChapterEdit;
   existingAssociations?: string[];
+  /** Messages of the page, which cannot be noticed behind the open editor. */
+  children?: ReactNode;
 }
 
 /**
@@ -40,6 +44,7 @@ const isLeavingEditor: BlockerFunction = ({
 export const EditChapterModal = ({
   edit,
   existingAssociations = [],
+  children,
 }: EditChapterModalProps) => {
   const { t } = useTranslation();
   const id = useId();
@@ -293,322 +298,329 @@ export const EditChapterModal = ({
   ]);
 
   return (
-    <div className="fixed inset-0 bg-ink/40 flex items-center justify-center z-50 p-4">
-      <div className="bg-surface border border-border rounded-xl shadow-sm w-full max-w-4xl max-h-[90vh] flex flex-col">
-        <div className="p-6 border-b border-border">
-          <h3 className="text-xl font-semibold text-on-surface">
-            {t('editChapterModal.editChapter')}
-          </h3>
-        </div>
+    <Modal
+      aria-labelledby={`${id}-title`}
+      // Escape is handled above: it can close the suggestions, or has to ask.
+      closedby="none"
+      // For browsers that do not know `closedby`.
+      onCancel={(e) => e.preventDefault()}
+      className="max-w-4xl"
+    >
+      <div className="p-6 border-b border-border">
+        <h3
+          id={`${id}-title`}
+          className="text-xl font-semibold text-on-surface"
+        >
+          {t('editChapterModal.editChapter')}
+        </h3>
+      </div>
 
-        {isRestored && (
-          <p
-            role="alert"
-            className="px-6 py-3 border-b border-border bg-amber-50 text-sm text-amber-700"
+      {isRestored && (
+        <p
+          role="alert"
+          className="px-6 py-3 border-b border-border bg-amber-50 text-sm text-amber-700"
+        >
+          {t('editChapterModal.restored')}
+        </p>
+      )}
+
+      <div className="p-6 space-y-4 overflow-y-auto flex-1">
+        <div
+          ref={associationRef}
+          className="relative"
+          onBlur={(e) => {
+            // Another window got the focus. It comes back to this element.
+            if (e.target === document.activeElement) return;
+            if (!e.currentTarget.contains(e.relatedTarget)) {
+              closeSuggestions();
+            }
+          }}
+        >
+          <label
+            htmlFor={`${id}-association`}
+            className="block text-sm font-medium text-on-surface mb-2"
           >
-            {t('editChapterModal.restored')}
-          </p>
+            {t('editChapterModal.association')}
+          </label>
+          <input
+            id={`${id}-association`}
+            ref={inputRef}
+            type="text"
+            value={association}
+            onChange={(e) => {
+              onAssociationChange(e.target.value);
+              setShowSuggestions(true);
+              setHighlighted(null);
+            }}
+            onFocus={() => setShowSuggestions(true)}
+            onKeyDown={handleKeyDown}
+            className="w-full px-4 py-2 rounded-lg bg-surface border border-border focus:ring-2 focus:ring-primary-500 focus:border-primary-500 outline-none"
+            placeholder={t('editChapterModal.associationPlaceholder')}
+          />
+          {isListVisible && (
+            <div
+              // Keeps the focus in the input. Safari does not focus a clicked
+              // button, so the blur would close the list before the click.
+              onMouseDown={(e) => e.preventDefault()}
+              className="absolute z-10 w-full mt-1 bg-surface border border-border rounded-lg shadow-sm max-h-48 overflow-y-auto"
+            >
+              {filteredSuggestions.map((suggestion, index) => (
+                <button
+                  key={suggestion}
+                  type="button"
+                  onClick={() => handleSelectSuggestion(suggestion)}
+                  className={`w-full px-4 py-2 text-left hover:bg-primary-50 transition-colors ${
+                    index === highlightedIndex ? 'bg-primary-100' : ''
+                  }`}
+                >
+                  {suggestion}
+                </button>
+              ))}
+            </div>
+          )}
+        </div>
+        {newer.tag !== undefined && (
+          <div className="rounded-lg overflow-hidden">
+            <NewerText onResolve={handleResolveTag}>
+              {newer.tag || t('editChapterModal.noContentYet')}
+            </NewerText>
+          </div>
         )}
 
-        <div className="p-6 space-y-4 overflow-y-auto flex-1">
-          <div
-            ref={associationRef}
-            className="relative"
-            onBlur={(e) => {
-              // Another window got the focus. It comes back to this element.
-              if (e.target === document.activeElement) return;
-              if (!e.currentTarget.contains(e.relatedTarget)) {
-                closeSuggestions();
-              }
-            }}
-          >
-            <label
-              htmlFor={`${id}-association`}
-              className="block text-sm font-medium text-on-surface mb-2"
+        {/* Questions Section */}
+        <div>
+          <div className="flex items-center justify-between mb-3">
+            <h4 className="text-sm font-medium text-on-surface">
+              {t('editChapterModal.questions')}
+            </h4>
+            <button
+              type="button"
+              onClick={handleAddQuestion}
+              className="flex items-center gap-1 px-3 py-1.5 text-sm text-primary-600 hover:bg-primary-50 rounded-lg transition-colors"
             >
-              {t('editChapterModal.association')}
-            </label>
-            <input
-              id={`${id}-association`}
-              ref={inputRef}
-              type="text"
-              value={association}
-              onChange={(e) => {
-                onAssociationChange(e.target.value);
-                setShowSuggestions(true);
-                setHighlighted(null);
-              }}
-              onFocus={() => setShowSuggestions(true)}
-              onKeyDown={handleKeyDown}
-              className="w-full px-4 py-2 rounded-lg bg-surface border border-border focus:ring-2 focus:ring-primary-500 focus:border-primary-500 outline-none"
-              placeholder={t('editChapterModal.associationPlaceholder')}
-            />
-            {isListVisible && (
-              <div
-                // Keeps the focus in the input. Safari does not focus a clicked
-                // button, so the blur would close the list before the click.
-                onMouseDown={(e) => e.preventDefault()}
-                className="absolute z-10 w-full mt-1 bg-surface border border-border rounded-lg shadow-sm max-h-48 overflow-y-auto"
-              >
-                {filteredSuggestions.map((suggestion, index) => (
-                  <button
-                    key={suggestion}
-                    type="button"
-                    onClick={() => handleSelectSuggestion(suggestion)}
-                    className={`w-full px-4 py-2 text-left hover:bg-primary-50 transition-colors ${
-                      index === highlightedIndex ? 'bg-primary-100' : ''
-                    }`}
-                  >
-                    {suggestion}
-                  </button>
-                ))}
-              </div>
-            )}
+              <Plus size={16} />
+              {t('editChapterModal.addQuestion')}
+            </button>
           </div>
-          {newer.tag !== undefined && (
-            <div className="rounded-lg overflow-hidden">
-              <NewerText onResolve={handleResolveTag}>
-                {newer.tag || t('editChapterModal.noContentYet')}
-              </NewerText>
-            </div>
-          )}
 
-          {/* Questions Section */}
-          <div>
-            <div className="flex items-center justify-between mb-3">
-              <h4 className="text-sm font-medium text-on-surface">
-                {t('editChapterModal.questions')}
-              </h4>
-              <button
-                type="button"
-                onClick={handleAddQuestion}
-                className="flex items-center gap-1 px-3 py-1.5 text-sm text-primary-600 hover:bg-primary-50 rounded-lg transition-colors"
-              >
-                <Plus size={16} />
-                {t('editChapterModal.addQuestion')}
-              </button>
-            </div>
-
-            <div className="space-y-3">
-              {questions.map((eq, index) => {
-                const isExpanded = eq.key === expandedKey;
-                const showPreview = previewKeys.has(eq.key);
-                const questionId = `${id}-question-${eq.key}`;
-                const answerId = `${id}-answer-${eq.key}`;
-                const newerText = newer.questions.get(eq.key);
-                return (
-                  <div
-                    key={eq.key}
-                    className="border border-border rounded-lg overflow-hidden"
-                  >
-                    {/* Accordion Header */}
-                    <div className="relative flex items-center gap-2 p-4 bg-bg-tint hover:bg-surface-2 transition-colors">
-                      {/* after: makes the whole header, chevron included, expand on click */}
+          <div className="space-y-3">
+            {questions.map((eq, index) => {
+              const isExpanded = eq.key === expandedKey;
+              const showPreview = previewKeys.has(eq.key);
+              const questionId = `${id}-question-${eq.key}`;
+              const answerId = `${id}-answer-${eq.key}`;
+              const newerText = newer.questions.get(eq.key);
+              return (
+                <div
+                  key={eq.key}
+                  className="border border-border rounded-lg overflow-hidden"
+                >
+                  {/* Accordion Header */}
+                  <div className="relative flex items-center gap-2 p-4 bg-bg-tint hover:bg-surface-2 transition-colors">
+                    {/* after: makes the whole header, chevron included, expand on click */}
+                    <button
+                      ref={(button) => {
+                        if (!button) return;
+                        const buttons = expandButtonsRef.current;
+                        buttons.set(eq.key, button);
+                        return () => {
+                          buttons.delete(eq.key);
+                        };
+                      }}
+                      type="button"
+                      onClick={() => setExpandedKey(isExpanded ? null : eq.key)}
+                      // Enter held on a delete button repeats here, on the
+                      // neighbour that got the focus.
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter' && e.repeat) e.preventDefault();
+                      }}
+                      aria-expanded={isExpanded}
+                      className="flex items-center gap-3 flex-1 min-w-0 text-left after:absolute after:inset-0"
+                    >
+                      <span className="shrink-0 w-6 h-6 flex items-center justify-center bg-primary-100 text-primary-700 font-semibold rounded-full text-xs">
+                        {index + 1}
+                      </span>
+                      <span className="text-on-surface font-medium truncate">
+                        {eq.question || t('editChapterModal.newQuestion')}
+                      </span>
+                    </button>
+                    {questions.length > 1 && (
                       <button
-                        ref={(button) => {
-                          if (!button) return;
-                          const buttons = expandButtonsRef.current;
-                          buttons.set(eq.key, button);
-                          return () => {
-                            buttons.delete(eq.key);
-                          };
-                        }}
                         type="button"
-                        onClick={() =>
-                          setExpandedKey(isExpanded ? null : eq.key)
-                        }
-                        // Enter held on a delete button repeats here, on the
-                        // neighbour that got the focus.
-                        onKeyDown={(e) => {
-                          if (e.key === 'Enter' && e.repeat) e.preventDefault();
-                        }}
-                        aria-expanded={isExpanded}
-                        className="flex items-center gap-3 flex-1 min-w-0 text-left after:absolute after:inset-0"
+                        onClick={() => handleDeleteQuestion(index)}
+                        // The running save would not delete it any more.
+                        disabled={isBlocked}
+                        className="relative grid size-11 place-items-center -my-2.5 text-red-500 hover:bg-red-50 disabled:opacity-50 rounded transition-colors"
+                        title={t('editChapterModal.deleteQuestion')}
+                        aria-label={t('editChapterModal.deleteQuestionNumber', {
+                          number: index + 1,
+                        })}
                       >
-                        <span className="shrink-0 w-6 h-6 flex items-center justify-center bg-primary-100 text-primary-700 font-semibold rounded-full text-xs">
-                          {index + 1}
-                        </span>
-                        <span className="text-on-surface font-medium truncate">
-                          {eq.question || t('editChapterModal.newQuestion')}
-                        </span>
+                        <Trash2 size={16} />
                       </button>
-                      {questions.length > 1 && (
-                        <button
-                          type="button"
-                          onClick={() => handleDeleteQuestion(index)}
-                          // The running save would not delete it any more.
-                          disabled={isBlocked}
-                          className="relative grid size-11 place-items-center -my-2.5 text-red-500 hover:bg-red-50 disabled:opacity-50 rounded transition-colors"
-                          title={t('editChapterModal.deleteQuestion')}
-                        >
-                          <Trash2 size={16} />
-                        </button>
-                      )}
-                      {isExpanded ? (
-                        <ChevronUp size={20} className="text-ink-faint" />
-                      ) : (
-                        <ChevronDown size={20} className="text-ink-faint" />
-                      )}
-                    </div>
-
-                    {newerText && (
-                      <NewerText
-                        onResolve={(keep) =>
-                          handleResolveQuestion(eq.key, keep)
-                        }
-                      >
-                        <p className="font-medium">{newerText.question}</p>
-                        <p>
-                          {newerText.answer ||
-                            t('editChapterModal.noContentYet')}
-                        </p>
-                      </NewerText>
                     )}
-
-                    {/* Accordion Content */}
-                    {isExpanded && (
-                      <div className="p-4 space-y-4 border-t border-border">
-                        <div>
-                          <label
-                            htmlFor={questionId}
-                            className="block text-sm font-medium text-on-surface mb-2"
-                          >
-                            {t('editChapterModal.question')}
-                          </label>
-                          <input
-                            id={questionId}
-                            type="text"
-                            value={eq.question}
-                            onChange={(e) =>
-                              edit.updateQuestion(eq.key, {
-                                question: e.target.value,
-                              })
-                            }
-                            className="w-full px-4 py-2 rounded-lg bg-surface border border-border focus:ring-2 focus:ring-primary-500 focus:border-primary-500 outline-none"
-                            placeholder={t(
-                              'editChapterModal.questionPlaceholder',
-                            )}
-                          />
-                        </div>
-
-                        <div className="relative">
-                          <label
-                            // The preview has no field to point to.
-                            htmlFor={showPreview ? undefined : answerId}
-                            className="block text-sm font-medium text-on-surface mb-2"
-                          >
-                            {t('editChapterModal.answerMarkdown')}
-                          </label>
-
-                          {showPreview ? (
-                            <div className="w-full min-h-[200px] px-4 py-3 rounded-lg border border-border bg-surface prose prose-sm dark:prose-invert max-w-none overflow-y-auto">
-                              {eq.answer ? (
-                                <ReactMarkdown>{eq.answer}</ReactMarkdown>
-                              ) : (
-                                <p className="text-ink-faint italic">
-                                  {t('editChapterModal.noContentYet')}
-                                </p>
-                              )}
-                            </div>
-                          ) : (
-                            <textarea
-                              id={answerId}
-                              value={eq.answer}
-                              onChange={(e) =>
-                                edit.updateQuestion(eq.key, {
-                                  answer: e.target.value,
-                                })
-                              }
-                              onKeyDown={(e) =>
-                                handleAnswerKeyDown(e, eq.key, eq.answer)
-                              }
-                              rows={8}
-                              className="w-full px-4 py-3 rounded-lg bg-surface border border-border focus:ring-2 focus:ring-primary-500 focus:border-primary-500 outline-none font-mono text-sm resize-none"
-                              placeholder={t(
-                                'editChapterModal.answerPlaceholder',
-                              )}
-                            />
-                          )}
-                          {/* Last, so that Tab goes from the question to the answer. */}
-                          <button
-                            type="button"
-                            onClick={() => togglePreview(eq.key)}
-                            className="absolute top-0 right-0 text-sm text-primary-600 hover:text-primary-700"
-                          >
-                            {showPreview
-                              ? t('common.edit')
-                              : t('editChapterModal.preview')}
-                          </button>
-                        </div>
-                      </div>
+                    {isExpanded ? (
+                      <ChevronUp size={20} className="text-ink-faint" />
+                    ) : (
+                      <ChevronDown size={20} className="text-ink-faint" />
                     )}
                   </div>
-                );
-              })}
-            </div>
+
+                  {newerText && (
+                    <NewerText
+                      onResolve={(keep) => handleResolveQuestion(eq.key, keep)}
+                    >
+                      <p className="font-medium">{newerText.question}</p>
+                      <p>
+                        {newerText.answer || t('editChapterModal.noContentYet')}
+                      </p>
+                    </NewerText>
+                  )}
+
+                  {/* Accordion Content */}
+                  {isExpanded && (
+                    <div className="p-4 space-y-4 border-t border-border">
+                      <div>
+                        <label
+                          htmlFor={questionId}
+                          className="block text-sm font-medium text-on-surface mb-2"
+                        >
+                          {t('editChapterModal.question')}
+                        </label>
+                        <input
+                          id={questionId}
+                          type="text"
+                          value={eq.question}
+                          onChange={(e) =>
+                            edit.updateQuestion(eq.key, {
+                              question: e.target.value,
+                            })
+                          }
+                          className="w-full px-4 py-2 rounded-lg bg-surface border border-border focus:ring-2 focus:ring-primary-500 focus:border-primary-500 outline-none"
+                          placeholder={t(
+                            'editChapterModal.questionPlaceholder',
+                          )}
+                        />
+                      </div>
+
+                      <div className="relative">
+                        <label
+                          // The preview has no field to point to.
+                          htmlFor={showPreview ? undefined : answerId}
+                          className="block text-sm font-medium text-on-surface mb-2"
+                        >
+                          {t('editChapterModal.answerMarkdown')}
+                        </label>
+
+                        {showPreview ? (
+                          <div className="w-full min-h-[200px] px-4 py-3 rounded-lg border border-border bg-surface prose prose-sm dark:prose-invert max-w-none overflow-y-auto">
+                            {eq.answer ? (
+                              <ReactMarkdown>{eq.answer}</ReactMarkdown>
+                            ) : (
+                              <p className="text-ink-faint italic">
+                                {t('editChapterModal.noContentYet')}
+                              </p>
+                            )}
+                          </div>
+                        ) : (
+                          <textarea
+                            id={answerId}
+                            value={eq.answer}
+                            onChange={(e) =>
+                              edit.updateQuestion(eq.key, {
+                                answer: e.target.value,
+                              })
+                            }
+                            onKeyDown={(e) =>
+                              handleAnswerKeyDown(e, eq.key, eq.answer)
+                            }
+                            rows={8}
+                            className="w-full px-4 py-3 rounded-lg bg-surface border border-border focus:ring-2 focus:ring-primary-500 focus:border-primary-500 outline-none font-mono text-sm resize-none"
+                            placeholder={t(
+                              'editChapterModal.answerPlaceholder',
+                            )}
+                          />
+                        )}
+                        {/* Last, so that Tab goes from the question to the answer. */}
+                        <button
+                          type="button"
+                          onClick={() => togglePreview(eq.key)}
+                          className="absolute top-0 right-0 text-sm text-primary-600 hover:text-primary-700"
+                        >
+                          {showPreview
+                            ? t('common.edit')
+                            : t('editChapterModal.preview')}
+                        </button>
+                      </div>
+                    </div>
+                  )}
+                </div>
+              );
+            })}
           </div>
         </div>
-
-        <div className="p-6 border-t border-border flex flex-wrap items-center gap-3 justify-end">
-          {/* Always mounted, or screen readers can miss its first message.
-              Polite, because a text is also cleared to retype it. */}
-          <p
-            aria-live="polite"
-            className="mr-auto text-sm text-error empty:absolute"
-          >
-            {blockedMessage}
-          </p>
-          {/* Mounted again after each failure, so that it is announced again. */}
-          {saveFailed && !isAutoSaving && (
-            <p role="alert" className="mr-auto text-sm text-error">
-              {t('editChapterModal.saveFailed')}
-            </p>
-          )}
-          {isSlow && (
-            <p
-              role="alert"
-              className="mr-auto flex items-center gap-2 text-sm text-on-surface"
-            >
-              <Loader2 size={16} className="shrink-0 animate-spin" />
-              {t('editChapterModal.saveSlow')}
-            </p>
-          )}
-          <p
-            aria-live="polite"
-            className="flex items-center gap-2 text-sm empty:absolute"
-          >
-            {isAutoSaveBlocking && (
-              <>
-                <Loader2 size={16} className="animate-spin" />
-                {/* On a phone, the text would push a button into a new row. */}
-                <span className="max-sm:sr-only">{t('common.saving')}</span>
-              </>
-            )}
-          </p>
-          <button
-            onClick={handleCancel}
-            // Not `disabled`: that would drop the focus, also after a failed save.
-            aria-disabled={isBlocked || isAutoSaveBlocking}
-            title={`${t('common.cancel')} (Esc)`}
-            className="min-w-[7rem] px-4 py-2 rounded-lg bg-surface border border-border text-on-surface hover:bg-bg-tint aria-disabled:opacity-50 transition-colors"
-          >
-            {t('common.cancel')}
-          </button>
-          <button
-            onClick={handleSave}
-            disabled={isBlocked || !canSave}
-            title={`${t('common.save')} (Ctrl+Enter)`}
-            className="min-w-[7rem] px-4 py-2 inline-flex items-center justify-center gap-2 bg-primary-600 hover:bg-primary-700 disabled:bg-primary-400 text-on-primary font-medium rounded-lg transition-colors"
-          >
-            {isBlocked && <Loader2 size={16} className="animate-spin" />}
-            {isBlocked
-              ? t('common.saving')
-              : isSlow
-                ? t('common.retry')
-                : t('common.save')}
-          </button>
-        </div>
       </div>
-    </div>
+
+      <div className="p-6 border-t border-border flex flex-wrap items-center gap-3 justify-end">
+        {/* Always mounted, or screen readers can miss its first message.
+              Polite, because a text is also cleared to retype it. */}
+        <p
+          aria-live="polite"
+          className="mr-auto text-sm text-error empty:absolute"
+        >
+          {blockedMessage}
+        </p>
+        {/* Mounted again after each failure, so that it is announced again. */}
+        {saveFailed && !isAutoSaving && (
+          <p role="alert" className="mr-auto text-sm text-error">
+            {t('editChapterModal.saveFailed')}
+          </p>
+        )}
+        {isSlow && (
+          <p
+            role="alert"
+            className="mr-auto flex items-center gap-2 text-sm text-on-surface"
+          >
+            <Loader2 size={16} className="shrink-0 animate-spin" />
+            {t('editChapterModal.saveSlow')}
+          </p>
+        )}
+        <p
+          aria-live="polite"
+          className="flex items-center gap-2 text-sm empty:absolute"
+        >
+          {isAutoSaveBlocking && (
+            <>
+              <Loader2 size={16} className="animate-spin" />
+              {/* On a phone, the text would push a button into a new row. */}
+              <span className="max-sm:sr-only">{t('common.saving')}</span>
+            </>
+          )}
+        </p>
+        <button
+          onClick={handleCancel}
+          // Not `disabled`: that would drop the focus, also after a failed save.
+          aria-disabled={isBlocked || isAutoSaveBlocking}
+          title={`${t('common.cancel')} (Esc)`}
+          className="min-w-[7rem] px-4 py-2 rounded-lg bg-surface border border-border text-on-surface hover:bg-bg-tint aria-disabled:opacity-50 transition-colors"
+        >
+          {t('common.cancel')}
+        </button>
+        <button
+          onClick={handleSave}
+          disabled={isBlocked || !canSave}
+          title={`${t('common.save')} (Ctrl+Enter)`}
+          className="min-w-[7rem] px-4 py-2 inline-flex items-center justify-center gap-2 bg-primary-600 hover:bg-primary-700 disabled:opacity-50 disabled:cursor-not-allowed text-on-primary font-medium rounded-lg transition-colors"
+        >
+          {isBlocked && <Loader2 size={16} className="animate-spin" />}
+          {isBlocked
+            ? t('common.saving')
+            : isSlow
+              ? t('common.retry')
+              : t('common.save')}
+        </button>
+      </div>
+      {children}
+    </Modal>
   );
 };
