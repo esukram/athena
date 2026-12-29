@@ -380,7 +380,11 @@ const LessonForm = ({
               <div
                 // The cards can also change without an action of the author.
                 // The page must not scroll away from what they do then.
-                ref={save.isError ? revealMessage : undefined}
+                ref={
+                  save.error?.data?.code === 'CONFLICT'
+                    ? revealMessage
+                    : undefined
+                }
                 role="alert"
                 className="rounded-lg bg-accent-soft px-4 py-3 text-sm font-medium text-accent-soft-ink"
               >
