@@ -13,6 +13,11 @@ export const newQuestionInput = z.object({
   order: z.number().int().min(0),
 });
 
+/** The texts that a write may replace. Any other one stays. */
+const replacesInput = z
+  .array(z.object({ question: z.string(), answer: z.string() }))
+  .optional();
+
 export const questionsRouter = router({
   getQuestions: publicProcedure
     .input(z.object({ chapterId: z.string() }))
@@ -47,17 +52,14 @@ export const questionsRouter = router({
         answer: z.string().optional(),
         order: z.number().int().min(0).optional(),
         isAnnotated: z.boolean().optional(),
-        /** The texts that may be replaced. Any other one stays. */
-        replaces: z
-          .array(z.object({ question: z.string(), answer: z.string() }))
-          .optional(),
+        replaces: replacesInput,
       }),
     )
     .mutation(({ ctx, input: { writeOrder, ...changes } }) => {
       return updateQuestion(ctx, changes);
     }),
   deleteQuestion: orderedWriteProcedure
-    .input(z.object({ id: z.string() }))
+    .input(z.object({ id: z.string(), replaces: replacesInput }))
     .mutation(({ ctx, input }) => {
       return deleteQuestion(ctx, input);
     }),

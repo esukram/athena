@@ -81,11 +81,9 @@ export function planReorder<T extends OrderedItem>(
 }
 
 /**
- * The next free order value when appending a chapter to a lecture: one past
- * the current maximum, or `0` for an empty lecture.
+ * The next free order value when appending a chapter to a lecture, or a question
+ * to a chapter: one past the current maximum, or `0` if there are none.
  */
-export function nextChapterOrder(chapters: readonly Chapter[]): number {
-  return (
-    chapters.reduce((max, chapter) => Math.max(max, chapter.order), -1) + 1
-  );
+export function nextOrder(items: readonly OrderedItem[]): number {
+  return items.reduce((max, item) => Math.max(max, item.order), -1) + 1;
 }

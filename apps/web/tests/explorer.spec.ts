@@ -126,7 +126,7 @@ async function mockApi(
       }
       case 'questions.deleteQuestion':
         lesson = lesson && { ...lesson, isStale: true };
-        return reply(true);
+        return route.fulfill({ json: { result: {} } });
       case 'lectures.getLectures':
         return reply([{ ...lecture, chapterCount: 2, questionCount: 3 }]);
       case 'lectures.getLecture':

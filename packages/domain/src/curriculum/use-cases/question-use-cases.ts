@@ -1,4 +1,5 @@
 import type { UnitOfWork } from '../../shared/unit-of-work.js';
+import { nextOrder } from '../chapter-ordering.js';
 import type {
   ChapterContentListener,
   New,
@@ -12,8 +13,18 @@ export interface QuestionUseCaseDeps {
   unitOfWork: UnitOfWork;
 }
 
+type QuestionText = Pick<Question, 'question' | 'answer'>;
+
+/** Somebody else has written `stored` since the caller has read or sent `known`. */
+const isNewer = (stored: QuestionText, known: QuestionText[] | undefined) =>
+  known?.every(
+    ({ question, answer }) =>
+      question !== stored.question || answer !== stored.answer,
+  ) ?? false;
+
 /**
- * Creates a Question. A repeated id is a retry whose first request did arrive:
+ * Creates a Question. If another one of the Chapter already has its position, it
+ * becomes the last one. A repeated id is a retry whose first request did arrive:
  * it returns the Question as stored and changes nothing.
  */
 export function createQuestion(
@@ -23,7 +34,12 @@ export function createQuestion(
   return unitOfWork.run(() => {
     const existing = question.id && questionRepository.getById(question.id);
     if (existing) return existing;
-    const created = questionRepository.create(question);
+    const others = questionRepository.getByChapterId(question.chapterId);
+    const isTaken = others.some(({ order }) => order === question.order);
+    const created = questionRepository.create({
+      ...question,
+      order: isTaken ? nextOrder(others) : question.order,
+    });
     contentListener.contentChanged(created.chapterId);
     return created;
   });
@@ -44,20 +60,12 @@ export function updateQuestion(
     ...changes
   }: {
     id: string;
-    replaces?: Pick<Question, 'question' | 'answer'>[];
+    replaces?: QuestionText[];
   } & Partial<Omit<Question, 'id'>>,
 ): Question | undefined {
   return unitOfWork.run(() => {
     const before = questionRepository.getById(id);
-    if (
-      before &&
-      replaces?.every(
-        (known) =>
-          known.question !== before.question || known.answer !== before.answer,
-      )
-    ) {
-      return before;
-    }
+    if (before && isNewer(before, replaces)) return before;
     const after = questionRepository.update(id, changes);
     if (
       before &&
@@ -71,14 +79,21 @@ export function updateQuestion(
   });
 }
 
+/**
+ * With `replaces`, a Question whose text is not one of these stays, and is
+ * returned: somebody else has written a newer one. Returns nothing once the
+ * Question is gone.
+ */
 export function deleteQuestion(
   { questionRepository, contentListener, unitOfWork }: QuestionUseCaseDeps,
-  { id }: { id: string },
-): boolean {
+  { id, replaces }: { id: string; replaces?: QuestionText[] },
+): Question | undefined {
   return unitOfWork.run(() => {
     const question = questionRepository.getById(id);
-    const deleted = questionRepository.delete(id);
-    if (question && deleted) contentListener.contentChanged(question.chapterId);
-    return deleted;
+    if (!question) return undefined;
+    if (isNewer(question, replaces)) return question;
+    questionRepository.delete(id);
+    contentListener.contentChanged(question.chapterId);
+    return undefined;
   });
 }

@@ -167,7 +167,12 @@
     "keepMine": "Keep my text",
     "takeNewer": "Use the newer text",
     "newerQuestion": "Question {{number}} was changed in another tab or on another device. Choose which text to keep before you save.",
-    "newerAssociation": "The association was changed in another tab or on another device. Choose which one to keep before you save."
+    "newerAssociation": "The association was changed in another tab or on another device. Choose which one to keep before you save.",
+    "deletedElsewhere": "This question was deleted in another tab or on another device.",
+    "keepQuestion": "Keep the question",
+    "changedButDeleted": "You deleted this question, but it was changed in another tab or on another device:",
+    "deletedElsewhereQuestion": "Question {{number}} was deleted in another tab or on another device. Choose whether to keep it before you save.",
+    "changedButDeletedQuestion": "You deleted question {{number}}, but it was changed in another tab or on another device. Choose whether to keep it before you save."
   },
   "unsavedChapter": {
     "message": "The new chapter \"{{title}}\" has not been saved.",

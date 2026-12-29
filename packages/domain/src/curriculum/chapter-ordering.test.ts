@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import { ValidationError } from '../shared/errors.js';
 import {
-  nextChapterOrder,
+  nextOrder,
   planNormalization,
   planReorder,
 } from './chapter-ordering.js';
@@ -95,12 +95,12 @@ describe('planReorder', () => {
   });
 });
 
-describe('nextChapterOrder', () => {
+describe('nextOrder', () => {
   it('is 0 for an empty lecture', () => {
-    expect(nextChapterOrder([])).toBe(0);
+    expect(nextOrder([])).toBe(0);
   });
 
   it('is one past the current maximum', () => {
-    expect(nextChapterOrder([chapter('a', 0), chapter('b', 4)])).toBe(5);
+    expect(nextOrder([chapter('a', 0), chapter('b', 4)])).toBe(5);
   });
 });

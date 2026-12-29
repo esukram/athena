@@ -18,7 +18,7 @@ export {
   QuestionNotFoundError,
 } from './errors.js';
 export {
-  nextChapterOrder,
+  nextOrder,
   planNormalization,
   planReorder,
   type OrderedItem,

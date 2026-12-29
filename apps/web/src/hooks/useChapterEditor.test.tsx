@@ -91,17 +91,26 @@ function createBackend() {
         ({
           chapterId,
         }: In['questions']['getQuestions']): Question[] | Promise<Question[]> =>
-          questions.filter((q) => q.chapterId === chapterId),
+          questions
+            .filter((q) => q.chapterId === chapterId)
+            .sort((a, b) => a.order - b.order),
       ),
       createQuestion: vi.fn(
         (
           input: In['questions']['createQuestion'],
         ): Question | Promise<Question> => {
+          const others = questions.filter(
+            (q) => q.chapterId === input.chapterId,
+          );
+          const isTaken = others.some((q) => q.order === input.order);
           const question = {
             id: `new-q${++lastId}`,
             answer: '',
             isAnnotated: false,
             ...input,
+            order: isTaken
+              ? Math.max(...others.map((q) => q.order)) + 1
+              : input.order,
           };
           questions.push(question);
           return question;
@@ -115,7 +124,8 @@ function createBackend() {
         }: In['questions']['updateQuestion']):
           | Out['questions']['updateQuestion']
           | Promise<Out['questions']['updateQuestion']> => {
-          const question = questions.find((q) => q.id === id)!;
+          const question = questions.find((q) => q.id === id);
+          if (!question) return undefined;
           const isKnown = replaces?.some(
             (known) =>
               known.question === question.question &&
@@ -129,13 +139,19 @@ function createBackend() {
       deleteQuestion: vi.fn(
         ({
           id,
+          replaces,
         }: In['questions']['deleteQuestion']):
           | Out['questions']['deleteQuestion']
           | Promise<Out['questions']['deleteQuestion']> => {
           const index = questions.findIndex((q) => q.id === id);
-          if (index === -1) return false;
+          if (index === -1) return undefined;
+          const { question, answer } = questions[index];
+          const isKnown = replaces?.some(
+            (known) => known.question === question && known.answer === answer,
+          );
+          if (isKnown === false) return questions[index];
           questions.splice(index, 1);
-          return true;
+          return undefined;
         },
       ),
     },
@@ -169,6 +185,16 @@ function renderEditor(backend = createBackend()) {
     queryClient,
   };
 }
+
+/** Holds the next update of a Question. Then it is stored. */
+const holdUpdate = ({ questions }: ReturnType<typeof createBackend>) => {
+  const held = deferred<void>();
+  const store = questions.updateQuestion.getMockImplementation()!;
+  questions.updateQuestion.mockImplementationOnce((input) =>
+    held.promise.then(() => store(input)),
+  );
+  return held;
+};
 
 const never = () => new Promise<never>(() => {});
 
@@ -247,7 +273,6 @@ describe('useChapterEditor', () => {
           id: first.key,
           question: 'First',
           answer: 'Answer',
-          order: 0,
         }),
       );
     });
@@ -492,7 +517,6 @@ describe('useChapterEditor', () => {
           id: 'q2',
           question: 'Two!',
           answer: 'A2',
-          order: 1,
         }),
       );
     });
@@ -524,7 +548,6 @@ describe('useChapterEditor', () => {
           id: 'q2',
           question: 'Two',
           answer: 'New',
-          order: 1,
         }),
       );
       expect(backend.questions.createQuestion).not.toHaveBeenCalled();
@@ -837,6 +860,205 @@ describe('useChapterEditor', () => {
     });
   });
 
+  describe('a Question deleted in one tab and changed in another (#579)', () => {
+    const openExisting = async () => {
+      const editor = renderEditor();
+      const { result, backend } = editor;
+      act(() => result.current.openExisting(existingChapter));
+      await waitFor(() => expect(result.current.edit).not.toBeNull());
+      const stored = () =>
+        (backend.questions.getQuestions({ chapterId: 'c1' }) as Question[]).map(
+          (q) => `${q.question}: ${q.answer}`,
+        );
+      return { ...editor, stored };
+    };
+
+    it.each([
+      { keep: 'mine', expected: ['One: Mine', 'Two: A2'] },
+      { keep: 'newer', expected: ['Two: A2'] },
+    ] as const)(
+      'asks before a text is lost that was deleted elsewhere, and keeps $keep',
+      async ({ keep, expected }) => {
+        const { edit, result, backend, stored } = await openExisting();
+        backend.questions.deleteQuestion({ id: 'q1' });
+        act(() => edit().updateQuestion('q1', { answer: 'Mine' }));
+        await act(() => edit().save());
+
+        expect(edit()).toMatchObject({
+          canSave: false,
+          isDirty: true,
+          saveFailed: false,
+        });
+        expect(edit().newer.questions.get('q1')?.conflict).toBe('deleted');
+        expect(edit().draft.questions[0].answer).toBe('Mine');
+
+        act(() => edit().resolveQuestion('q1', keep));
+        await act(() => edit().save());
+        expect(result.current.edit).toBeNull();
+        expect(stored()).toEqual(expected);
+      },
+    );
+
+    it.each([
+      { keep: 'mine', expected: ['Two: A2'] },
+      { keep: 'newer', expected: ['One: Newer', 'Two: A2'] },
+    ] as const)(
+      'brings a deleted Question back that was changed elsewhere, and keeps $keep',
+      async ({ keep, expected }) => {
+        const { edit, result, backend, questionTexts, stored } =
+          await openExisting();
+        backend.questions.updateQuestion({ id: 'q1', answer: 'Newer' });
+        act(() => edit().deleteQuestion('q1'));
+        await act(() => edit().save());
+
+        expect(stored()).toEqual(['One: Newer', 'Two: A2']);
+        expect(questionTexts()).toEqual(['One', 'Two']);
+        expect(edit()).toMatchObject({
+          canSave: false,
+          isDirty: true,
+          saveFailed: false,
+        });
+        expect(edit().newer.questions.get('q1')).toEqual({
+          question: 'One',
+          answer: 'Newer',
+          conflict: 'changedButDeletedHere',
+        });
+
+        act(() => edit().resolveQuestion('q1', keep));
+        await act(() => edit().save());
+        expect(result.current.edit).toBeNull();
+        expect(stored()).toEqual(expected);
+      },
+    );
+
+    it.each([
+      'before its update finds the newer text',
+      'before the editor shows the newer text',
+    ])('brings a Question back that was removed %s', async (time) => {
+      const { edit, result, backend, stored } = await openExisting();
+      backend.questions.updateQuestion({ id: 'q1', answer: 'Newer' });
+      const first = holdUpdate(backend);
+      const second = holdUpdate(backend);
+      act(() => edit().updateQuestion('q1', { answer: 'Mine' }));
+      act(() => edit().updateQuestion('q2', { answer: 'Mine' }));
+      act(() => void edit().addQuestion());
+      await settle();
+      // The editor shows the result of an auto-save once all of it is written.
+      if (time.startsWith('before the editor')) {
+        first.resolve();
+        await settle();
+      }
+      act(() => edit().deleteQuestion('q1'));
+      first.resolve();
+      await act(async () => second.resolve());
+      await act(() => edit().save());
+
+      expect(stored()).toEqual(['One: Newer', 'Two: Mine']);
+      expect(edit().newer.questions.get('q1')?.conflict).toBe(
+        'changedButDeletedHere',
+      );
+      // The user has seen the text now, so the delete button is enough.
+      act(() => edit().deleteQuestion('q1'));
+      await act(() => edit().save());
+      expect(result.current.edit).toBeNull();
+      expect(stored()).toEqual(['Two: Mine']);
+    });
+
+    it('shows a blank Question after the only one is given up', async () => {
+      const { edit, result, backend, questionTexts, stored } =
+        await openExisting();
+      act(() => edit().deleteQuestion('q2'));
+      backend.questions.deleteQuestion({ id: 'q1' });
+      act(() => edit().updateQuestion('q1', { answer: 'Mine' }));
+      await act(() => edit().save());
+      act(() => edit().resolveQuestion('q1', 'newer'));
+
+      expect(questionTexts()).toEqual(['']);
+      await act(() => edit().save());
+      expect(result.current.edit).toBeNull();
+      expect(stored()).toEqual([]);
+    });
+  });
+
+  describe('Questions added in two tabs (#580)', () => {
+    it('come after those of the other tab, in their own sequence', async () => {
+      const { edit, result, backend } = renderEditor();
+      act(() => result.current.openExisting(existingChapter));
+      await waitFor(() => expect(result.current.edit).not.toBeNull());
+      // The other tab leaves a gap, which the second Question must not fill.
+      for (const order of [2, 4]) {
+        backend.questions.createQuestion({
+          chapterId: 'c1',
+          question: `Other ${order}`,
+          order,
+        });
+      }
+      act(() => void edit().addQuestion());
+      act(() => void edit().addQuestion());
+      const [first, second] = edit().draft.questions.slice(2);
+      act(() => edit().updateQuestion(first.key, { question: 'Mine 1' }));
+      act(() => edit().updateQuestion(second.key, { question: 'Mine 2' }));
+      await act(() => edit().save());
+
+      expect(result.current.edit).toBeNull();
+      const stored = backend.questions.getQuestions({
+        chapterId: 'c1',
+      }) as Question[];
+      expect(stored.map((q) => [q.question, q.order])).toEqual([
+        ['One', 0],
+        ['Two', 1],
+        ['Other 2', 2],
+        ['Other 4', 4],
+        ['Mine 1', 5],
+        ['Mine 2', 6],
+      ]);
+      // The new position is no change that has to be written.
+      expect(backend.questions.updateQuestion).not.toHaveBeenCalled();
+    });
+
+    it('keep their sequence after failed writes', async () => {
+      const { edit, result, backend } = renderEditor();
+      act(() => result.current.openExisting(existingChapter));
+      await waitFor(() => expect(result.current.edit).not.toBeNull());
+      for (const order of [2, 4]) {
+        backend.questions.createQuestion({
+          chapterId: 'c1',
+          question: 'Other',
+          order,
+        });
+      }
+      act(() => void edit().addQuestion());
+      act(() => void edit().addQuestion());
+      await settle();
+      const [first, second] = edit().draft.questions.slice(2);
+      act(() => edit().updateQuestion(first.key, { question: 'Mine 1' }));
+      act(() => edit().updateQuestion(second.key, { question: 'Mine 2' }));
+
+      const fail = () => {
+        throw new Error('offline');
+      };
+      const store = backend.questions.createQuestion.getMockImplementation()!;
+      backend.questions.createQuestion
+        .mockImplementationOnce(store)
+        .mockImplementationOnce(fail);
+      await act(() => edit().save());
+      act(() => edit().updateQuestion(first.key, { answer: 'New' }));
+      backend.questions.updateQuestion.mockImplementationOnce(fail);
+      backend.questions.createQuestion.mockImplementationOnce(fail);
+      await act(() => edit().save());
+      await act(() => edit().save());
+
+      expect(result.current.edit).toBeNull();
+      const stored = backend.questions.getQuestions({
+        chapterId: 'c1',
+      }) as Question[];
+      expect(stored.slice(-2).map((q) => q.question)).toEqual([
+        'Mine 1',
+        'Mine 2',
+      ]);
+    });
+  });
+
   describe('the message about a failed save', () => {
     const openWithFailingUpdate = async () => {
       const editor = renderEditor();
@@ -858,10 +1080,7 @@ describe('useChapterEditor', () => {
         await settle();
         expect(edit().saveFailed).toBe(true);
 
-        const updated = deferred<undefined>();
-        backend.questions.updateQuestion.mockImplementationOnce(
-          () => updated.promise,
-        );
+        const updated = holdUpdate(backend);
         // Neither a removal that waits for a save nor typing during the
         // auto-save must keep the message.
         act(() => edit().deleteQuestion('q2'));
@@ -871,7 +1090,7 @@ describe('useChapterEditor', () => {
         });
         await settle();
         act(() => edit().updateQuestion(added!, { question: 'Typed' }));
-        await act(async () => updated.resolve(undefined));
+        await act(async () => updated.resolve());
         await settle();
         expect(edit()).toMatchObject({ saveFailed: false, isDirty: true });
       },
@@ -906,10 +1125,7 @@ describe('useChapterEditor', () => {
 
     it('appears if a Question without text blocks the save after a failed auto-save', async () => {
       const { edit, result, backend } = renderEditor();
-      const updated = deferred<undefined>();
-      backend.questions.updateQuestion.mockImplementationOnce(
-        () => updated.promise,
-      );
+      const updated = holdUpdate(backend);
       act(() => result.current.openExisting(existingChapter));
       await waitFor(() => expect(result.current.edit).not.toBeNull());
       act(() => edit().updateQuestion('q1', { answer: 'New' }));
@@ -924,8 +1140,8 @@ describe('useChapterEditor', () => {
 
     it('does not appear while a save waits for the auto-save that fails', async () => {
       const { edit, result, backend } = await openWithFailingUpdate();
-      const retried = deferred<undefined>();
       act(() => void edit().addQuestion());
+      const retried = deferred<Question>();
       backend.questions.updateQuestion.mockImplementationOnce(
         () => retried.promise,
       );
@@ -934,7 +1150,16 @@ describe('useChapterEditor', () => {
       expect(backend.questions.updateQuestion).toHaveBeenCalledTimes(2);
       expect(edit()).toMatchObject({ isSaving: true, saveFailed: false });
 
-      await act(async () => retried.resolve(undefined));
+      await act(async () =>
+        retried.resolve({
+          id: 'q1',
+          chapterId: 'c1',
+          question: 'One',
+          answer: 'New',
+          order: 0,
+          isAnnotated: false,
+        }),
+      );
       await waitFor(() => expect(result.current.edit).toBeNull());
     });
   });
@@ -1079,10 +1304,7 @@ describe('useChapterEditor', () => {
 
     it('is no longer slow once it ends after all', async () => {
       const { edit, result, backend, onAutoSaved } = renderEditor();
-      const updated = deferred<undefined>();
-      backend.questions.updateQuestion.mockImplementationOnce(
-        () => updated.promise,
-      );
+      const updated = holdUpdate(backend);
       act(() => result.current.openExisting(existingChapter));
       await waitFor(() => expect(result.current.edit).not.toBeNull());
       const [first] = edit().draft.questions;
@@ -1091,18 +1313,15 @@ describe('useChapterEditor', () => {
       await waitUntilSlow();
       expect(edit()).toMatchObject({ isSaving: false, isSlow: true });
 
-      await act(async () => updated.resolve(undefined));
+      await act(async () => updated.resolve());
       await waitFor(() => expect(onAutoSaved).toHaveBeenCalledOnce());
       expect(edit()).toMatchObject({ isDirty: false, isSlow: false });
     });
 
     it('becomes slow when several writes together take too long', async () => {
       const { edit, result, backend } = renderEditor();
-      const first = deferred<undefined>();
-      const second = deferred<undefined>();
-      backend.questions.updateQuestion
-        .mockImplementationOnce(() => first.promise)
-        .mockImplementationOnce(() => second.promise);
+      const first = holdUpdate(backend);
+      const second = holdUpdate(backend);
       act(() => result.current.openExisting(existingChapter));
       await waitFor(() => expect(result.current.edit).not.toBeNull());
       act(() => edit().updateQuestion('q1', { answer: 'New' }));
@@ -1112,13 +1331,13 @@ describe('useChapterEditor', () => {
       act(() => void edit().addQuestion());
 
       await act(() => vi.advanceTimersByTimeAsync(SLOW_AFTER_MS / 2));
-      await act(async () => first.resolve(undefined));
+      await act(async () => first.resolve());
       expect(edit()).toMatchObject({ isAutoSaving: true, isSlow: false });
       await act(() => vi.advanceTimersByTimeAsync(SLOW_AFTER_MS / 2));
       expect(backend.questions.updateQuestion).toHaveBeenCalledTimes(2);
       expect(edit()).toMatchObject({ isAutoSaving: true, isSlow: true });
 
-      await act(async () => second.resolve(undefined));
+      await act(async () => second.resolve());
       expect(edit()).toMatchObject({ isAutoSaving: false, isSlow: false });
     });
 
@@ -1351,10 +1570,7 @@ describe('useChapterEditor', () => {
 
     it('gives nothing back if the next auto-save writes what the first could not', async () => {
       const { edit, result, backend } = renderEditor();
-      const updated = deferred<undefined>();
-      backend.questions.updateQuestion.mockImplementationOnce(
-        () => updated.promise,
-      );
+      const updated = holdUpdate(backend);
       act(() => result.current.openExisting(existingChapter));
       await waitFor(() => expect(result.current.edit).not.toBeNull());
       act(() => edit().updateQuestion('q1', { answer: 'New' }));
@@ -1432,10 +1648,7 @@ describe('useChapterEditor', () => {
       editor: ReturnType<typeof renderEditor>,
     ) => {
       const { edit, result, backend } = editor;
-      const updated = deferred<undefined>();
-      backend.questions.updateQuestion.mockImplementationOnce(
-        () => updated.promise,
-      );
+      const updated = holdUpdate(backend);
       act(() => result.current.openExisting(existingChapter));
       await waitFor(() => expect(result.current.edit).not.toBeNull());
       act(() => edit().updateQuestion('q1', { answer: 'New' }));
@@ -1453,7 +1666,7 @@ describe('useChapterEditor', () => {
       const updated = await reopenDuringSave(editor);
       const loaded = deferred<Question[]>();
       backend.questions.getQuestions.mockReturnValueOnce(loaded.promise);
-      await act(async () => updated.resolve(undefined));
+      await act(async () => updated.resolve());
       await settle();
       expect(result.current).toMatchObject({ isReopening: false, edit: null });
       await act(async () => loaded.resolve([]));
