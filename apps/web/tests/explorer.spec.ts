@@ -461,7 +461,10 @@ for (const withDraft of [false, true]) {
     await expect(form).toBeVisible();
 
     await page.evaluate(() => window.scrollTo(0, 400));
-    await expect.poll(() => page.evaluate(() => window.scrollY)).toBe(400);
+    // Not exactly 400: the page can end up a few pixels off (#527).
+    const scrollY = () => page.evaluate(() => window.scrollY);
+    await expect.poll(scrollY).toBeGreaterThan(390);
+    const reached = await scrollY();
     const header = (await page.getByRole('banner').boundingBox())!;
     const box = (await form.boundingBox())!;
     expect(box.y).toBeGreaterThanOrEqual(header.y + header.height);
@@ -473,7 +476,7 @@ for (const withDraft of [false, true]) {
       await control.evaluate((el) => el.scrollIntoView({ block: 'nearest' }));
       await expect(control).toBeInViewport({ ratio: 1 });
     }
-    expect(await page.evaluate(() => window.scrollY)).toBe(400);
+    expect(Math.abs((await scrollY()) - reached)).toBeLessThan(10);
   });
 }
 
@@ -506,6 +509,89 @@ test('a draft that arrives while the form is scrolled down is announced in view'
   const noticeBox = (await notice.locator('..').boundingBox())!;
   const titleBox = (await title.boundingBox())!;
   expect(titleBox.y).toBeGreaterThanOrEqual(noticeBox.y + noticeBox.height);
+});
+
+// Regression tests for #490: the page showed its messages outside the visible
+// area, so an action seemed to do nothing.
+test('a failed action on the lesson form shows its message in a low window', async ({
+  page,
+}) => {
+  const { cards, setLesson } = await mockApi(page, 'ready');
+  cards[0].answer = 'Long answer\n\n'.repeat(60);
+  setLesson({
+    title: 'Thrombose',
+    intro: 'Mein Text',
+    isStale: false,
+    picture: null,
+  });
+  await page.route(
+    /explorer\.(requestDraft|saveLesson)/,
+    (route) =>
+      route.fulfill({
+        status: 500,
+        json: { error: { message: '', code: -32603, data: {} } },
+      }),
+    { times: 2 },
+  );
+  await page.setViewportSize({ width: 1364, height: 500 });
+  await page.goto(`/#/explore/${lectureId}/c1/edit`);
+  const title = page.getByLabel('Title');
+  await title.fill('Embolie');
+  await page.evaluate(() => window.scrollTo(0, 400));
+
+  await page.getByRole('button', { name: 'Create AI draft' }).click();
+  await expect(page.getByText('That did not work.')).toBeInViewport({
+    ratio: 1,
+  });
+
+  await title.press('Enter');
+  await expect(page.getByText('Saving failed.')).toBeInViewport({ ratio: 1 });
+
+  // Someone changes a card in another tab.
+  cards[1].answer = 'Vier Faktoren';
+  await title.press('Enter');
+  await expect(page.getByText('The cards changed while')).toBeInViewport({
+    ratio: 1,
+  });
+});
+
+test('what is saved while other changes are left is confirmed in view', async ({
+  page,
+}) => {
+  const { cards, picture, setLesson } = await mockApi(page, 'ready');
+  cards[0].answer = 'Long answer\n\n'.repeat(60);
+  picture.current = {
+    id: 'p1',
+    alt: 'Eine Vene',
+    labels: [{ x: 40, y: 50, name: 'Thrombus', text: '' }],
+  };
+  setLesson({
+    title: 'Thrombose',
+    intro: 'Mein Text',
+    isStale: false,
+    picture: picture.current,
+  });
+  await page.setViewportSize({ width: 1364, height: 500 });
+  await page.goto(`/#/explore/${lectureId}/c1/edit`);
+  const intro = page.getByLabel('Intro', { exact: true });
+  const alt = page.getByLabel('Description');
+  const message = page.getByText('Saved. There are more changes');
+
+  await alt.fill('Eine Arterie');
+  // Twice, because the message of the first time is still there.
+  for (const text of ['Ein neuer Text.', 'Noch ein Text.']) {
+    await page.evaluate(() => window.scrollTo(0, 400));
+    await expect(message).not.toBeInViewport();
+    await intro.fill(text);
+    await page.getByRole('button', { name: 'Accept', exact: true }).click();
+    await expect(message).toBeInViewport({ ratio: 1 });
+  }
+
+  await intro.fill('Ein letzter Text.');
+  await alt.fill('Eine Kapillare');
+  await page.getByRole('button', { name: 'Save', exact: true }).click();
+  await expect(message).toBeInViewport({ ratio: 1 });
+  await expect(intro).toHaveValue('Ein letzter Text.');
 });
 
 test('nothing typed into the editor is lost without a question', async ({
