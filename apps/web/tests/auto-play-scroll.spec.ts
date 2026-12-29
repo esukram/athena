@@ -78,7 +78,10 @@ for (const reducedMotion of ['reduce', 'no-preference'] as const) {
 
     // The page positions since the last call, without the one at the start.
     const positions = () =>
-      page.evaluate(() => {
+      page.evaluate(async () => {
+        // The event of a scroll comes only with the next frame. Without the
+        // wait, the next call could count it.
+        await new Promise(requestAnimationFrame);
         const { scrolled = [] } = window as { scrolled?: number[] };
         (window as { scrolled?: number[] }).scrolled = [];
         return scrolled;
