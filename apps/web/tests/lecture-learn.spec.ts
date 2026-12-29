@@ -84,13 +84,10 @@ test.describe('Lecture Learn', () => {
     });
 
     await page.route('**/api/trpc/chapters.searchChapters?*', async (route) => {
-      await route.fulfill({
-        json: {
-          result: {
-            data: [{ ...chapters[2], firstQuestion: firstQuestions.c3 }],
-          },
-        },
-      });
+      const result = route.request().url().includes('Intro')
+        ? { ...chapters[0], firstQuestion: firstQuestions.c1 }
+        : { ...chapters[2], firstQuestion: firstQuestions.c3 };
+      await route.fulfill({ json: { result: { data: [result] } } });
     });
 
     // Start at the lecture learn page
@@ -113,6 +110,21 @@ test.describe('Lecture Learn', () => {
     await expect(page.getByRole('heading', { name: 'Detail 1' })).toBeVisible();
     await expect(page.getByText('Answer Detail 1')).toBeVisible();
 
+    // A header search result that is already open adds no history entry. Here the
+    // first chapter is open without its id in the URL.
+    const historyLength = () => page.evaluate(() => window.history.length);
+    const headerSearch = page
+      .getByRole('banner')
+      .getByPlaceholder('Search chapters...');
+    const openSearchResult = async (query: string, name: string) => {
+      await headerSearch.fill(query);
+      await page.getByRole('banner').getByRole('button', { name }).click();
+    };
+    const lengthAtStart = await historyLength();
+    await openSearchResult('Intro', 'Chapter 1 Intro');
+    await expect(page).toHaveURL(new RegExp(`/learn/${lectureId}/c1$`));
+    expect(await historyLength()).toBe(lengthAtStart);
+
     // Test Navigation: Next Button
     const nextButton = page.getByRole('button', { name: 'Next', exact: true });
     await expect(nextButton).toBeVisible();
@@ -128,16 +140,12 @@ test.describe('Lecture Learn', () => {
     await expect(page.getByText('Answer 2')).toBeVisible();
 
     // Arrow keys with a modifier belong to the browser (Alt+Left is "back").
-    const historyLength = () => page.evaluate(() => window.history.length);
     const lengthBefore = await historyLength();
     for (const modifier of ['Alt', 'Control', 'Meta', 'Shift']) {
       await page.keyboard.press(`${modifier}+ArrowLeft`);
       await page.keyboard.press(`${modifier}+ArrowRight`);
     }
     // In a search field, plain arrow keys only move the text cursor.
-    const headerSearch = page
-      .getByRole('banner')
-      .getByPlaceholder('Search chapters...');
     await headerSearch.press('ArrowRight');
     const main = page.getByRole('main');
     await main.getByRole('button', { name: 'Open search' }).click();
@@ -182,6 +190,17 @@ test.describe('Lecture Learn', () => {
       page.getByRole('heading', { name: 'Chapter 3 End' }),
     ).toBeVisible();
     await pressInOneTask('ArrowLeft', 'ArrowLeft');
+    await expect(page).toHaveURL(new RegExp(`/learn/${lectureId}/c1$`));
+
+    // A double click in the sidebar adds one history entry, and opening the same
+    // chapter from the header search adds none: Back returns to chapter 1.
+    const lengthAtChapter1 = await historyLength();
+    await main.getByRole('button', { name: '3. Chapter 3 End' }).dblclick();
+    await expect(page).toHaveURL(new RegExp(`/learn/${lectureId}/c3$`));
+    expect(await historyLength()).toBe(lengthAtChapter1 + 1);
+    await openSearchResult('End', 'Chapter 3 End');
+    expect(await historyLength()).toBe(lengthAtChapter1 + 1);
+    await page.goBack();
     await expect(page).toHaveURL(new RegExp(`/learn/${lectureId}/c1$`));
   });
 
@@ -306,10 +325,12 @@ test.describe('Lecture Learn', () => {
     const chapters = [
       { id: 'c1', lectureId, order: 0, association: '' },
       { id: 'c2', lectureId, order: 1, association: '' },
+      { id: 'c3', lectureId, order: 2, association: '' },
     ];
     const firstQuestions = {
       c1: { question: 'Chapter 1 Intro' },
       c2: { question: 'Chapter 2 Middle' },
+      c3: { question: 'Chapter 3 End' },
     };
     const c1Questions = [
       {
@@ -383,6 +404,27 @@ test.describe('Lecture Learn', () => {
     );
     await expect(spokenQuestion).toBeVisible();
     await expect(spokenQuestion).toBeInViewport();
+
+    // An arrow key right after the automatic change to chapter 2 starts from
+    // there.
+    await page.getByRole('button', { name: 'Previous' }).click();
+    await expect(page).toHaveURL(new RegExp(`/learn/${lectureId}/c1$`));
+    await page.evaluate(() => {
+      const pushState = history.pushState;
+      history.pushState = function (...args) {
+        history.pushState = pushState;
+        pushState.apply(this, args);
+        queueMicrotask(() =>
+          window.dispatchEvent(
+            new KeyboardEvent('keydown', { key: 'ArrowRight' }),
+          ),
+        );
+      };
+    });
+    await page.getByRole('button', { name: 'Auto-play chapter' }).click();
+    await expect(page).toHaveURL(new RegExp(`/learn/${lectureId}/c3$`), {
+      timeout: 15000,
+    });
   });
 
   test('auto-advance preference persists across reloads', async ({ page }) => {

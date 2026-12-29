@@ -240,6 +240,14 @@ test('leads through a chapter: discover, read, recall', async ({ page }) => {
     await page.keyboard.press(`${modifier}+ArrowRight`);
   }
   expect(await historyLength()).toBe(lengthBefore);
+  // Two quick arrow keys: the second one starts from the chapter that the first
+  // one opened. Both in one task, before a navigation that renders later.
+  await page.evaluate(() => {
+    for (const key of ['ArrowLeft', 'ArrowRight']) {
+      window.dispatchEvent(new KeyboardEvent('keydown', { key }));
+    }
+  });
+  await expect(page).toHaveURL(new RegExp(`#/explore/${lectureId}/c2$`));
   await page.keyboard.press('ArrowLeft');
   await expect(page).toHaveURL(new RegExp(`#/explore/${lectureId}/c1$`));
 });

@@ -75,9 +75,12 @@ const Explorer = () => {
     const first = firstQuestionsQuery.data?.[c.id]?.question;
     return first ? cardTitle(first) : t('common.untitled');
   };
+  // `goTo` and the arrow keys render within the event, so an arrow key right after
+  // it starts from the new Chapter.
   const goTo = (target: string, targetStep: ExplorerStep = 'discover') =>
     navigate(
       `/explore/${lectureId}/${target}${targetStep === 'discover' ? '' : `?step=${targetStep}`}`,
+      { flushSync: true },
     );
 
   useEffect(() => {
@@ -96,7 +99,9 @@ const Explorer = () => {
           : event.key === 'ArrowLeft'
             ? previous
             : undefined;
-      if (target) navigate(`/explore/${lectureId}/${target.id}`);
+      if (target) {
+        navigate(`/explore/${lectureId}/${target.id}`, { flushSync: true });
+      }
     };
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
