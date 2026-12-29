@@ -2,7 +2,7 @@ import { ChevronDown, ChevronUp } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { useLocation, useNavigate, useParams } from 'react-router-dom';
 
-import { useEffect, useEffectEvent, useState } from 'react';
+import { useEffect, useEffectEvent, useRef, useState } from 'react';
 
 import type { Chapter, Question } from '@athena/api';
 
@@ -37,6 +37,7 @@ const LectureEditor = () => {
   const [draftDescription, setDraftDescription] = useState<string | null>(null);
 
   const [newChapterQuestion, setNewChapterQuestion] = useState('');
+  const newChapterInputRef = useRef<HTMLInputElement>(null);
   const [movingChapter, setMovingChapter] = useState<Chapter | null>(null);
   const [showSavedToast, setShowSavedToast] = useState(false);
   const [showReorderErrorToast, setShowReorderErrorToast] = useState(false);
@@ -143,6 +144,8 @@ const LectureEditor = () => {
     e.preventDefault();
     if (!id || !newChapterQuestion.trim()) return;
 
+    // The editor gives the focus back to it. "Add" is disabled by then.
+    newChapterInputRef.current?.focus();
     // A new Chapter is only persisted once the editor saves it.
     chapterEditor.openNew(newChapterQuestion);
     setNewChapterQuestion('');
@@ -295,6 +298,7 @@ const LectureEditor = () => {
             {/* Add Chapter Form */}
             <form onSubmit={handleAddChapter} className="flex gap-3">
               <input
+                ref={newChapterInputRef}
                 type="text"
                 value={newChapterQuestion}
                 onChange={(e) => setNewChapterQuestion(e.target.value)}

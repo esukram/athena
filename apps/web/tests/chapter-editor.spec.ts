@@ -653,6 +653,13 @@ test.describe('Chapter editor', () => {
       }
     }
 
+    // Some browsers close it without asking the page.
+    await editor.evaluate((dialog: HTMLDialogElement) => dialog.close());
+    await expect(editor).toBeFocused();
+    expect(await editor.evaluate((dialog) => dialog.matches(':modal'))).toBe(
+      true,
+    );
+
     // A second Escape must not close it without the question either.
     await page.getByPlaceholder('Enter question').fill('Not saved');
     let questions = 0;
@@ -774,6 +781,7 @@ test.describe('Chapter editor', () => {
       page.keyboard.press('Escape'),
     ]);
     await expect(heading).not.toBeVisible();
+    await expect(page.getByPlaceholder('New chapter question')).toBeFocused();
   });
 
   test('the delete button is large enough for touch and leaves room for the chevron', async ({
