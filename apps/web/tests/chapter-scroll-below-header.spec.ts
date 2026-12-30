@@ -208,4 +208,46 @@ for (const view of ['learn', 'train']) {
     await expect(header.locator(':focus')).toHaveCount(1);
     expect(await page.evaluate(() => window.scrollY)).toBe(700);
   });
+
+  // Regression test for #622: the page got too short to stay scrolled.
+  test(`the page stays where it is while a chapter loads in the ${view} view`, async ({
+    page,
+  }) => {
+    const loaded = Promise.withResolvers<void>();
+    await page.route('**/questions.getQuestions?*', async (route) => {
+      if (route.request().url().includes('c11')) await loaded.promise;
+      await route.fallback();
+    });
+    // In a lower window, the page can stay scrolled also without its content.
+    await page.setViewportSize({ width: 412, height: 840 });
+    // The text would move by a pixel when the font comes in.
+    await page.route('https://fonts.googleapis.com/**', (route) =>
+      route.abort(),
+    );
+    await page.goto(`/#/${view}/${lectureId}/c12`);
+    const main = page.getByRole('main');
+    const content = (chapterId: string) =>
+      view === 'train'
+        ? main.locator('.flip-face').getByText(`Question ${chapterId}`)
+        : main.getByRole('heading', { name: `Question ${chapterId}` });
+    await expect(content('c12')).toBeVisible();
+    await expect(main.getByText('Loading...')).toHaveCount(0);
+
+    const expectSamePlace = async () => {
+      // The browser corrects the position only with the next layout.
+      await page.evaluate(() => new Promise(requestAnimationFrame));
+      expect(await page.evaluate(() => window.scrollY)).toBe(150);
+    };
+    await page.evaluate(() => window.scrollTo(0, 150));
+    await expectSamePlace();
+
+    await chapterEntry(page, 11).click();
+    await expect(main.getByText('Loading...')).toBeVisible();
+    await expectSamePlace();
+
+    loaded.resolve();
+    await expect(main.getByText('Loading...')).toHaveCount(0);
+    await expect(content('c11')).toBeVisible();
+    await expectSamePlace();
+  });
 }

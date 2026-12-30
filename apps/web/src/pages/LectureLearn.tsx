@@ -255,8 +255,13 @@ export const LectureLearn = () => {
             chapterButtonsRef={chapterButtonsRef}
           />
 
-          {/* Chapter Content */}
-          <div className="min-w-0 overflow-hidden bg-surface-container border border-border rounded-xl shadow-sm p-8">
+          {/* Chapter Content. Below the list, it is as high as the window while
+              it loads: a shorter page would scroll and move the list. */}
+          <div
+            className={`min-w-0 overflow-hidden bg-surface-container border border-border rounded-xl shadow-sm p-8 ${
+              questionsQuery.isPending ? 'max-lg:min-h-dvh' : ''
+            }`}
+          >
             {currentChapter ? (
               <>
                 <div className="mb-6">
