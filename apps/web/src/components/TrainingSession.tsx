@@ -12,6 +12,7 @@ import { useLocation, useNavigate, useNavigationType } from 'react-router-dom';
 import {
   useCallback,
   useEffect,
+  useId,
   useLayoutEffect,
   useMemo,
   useRef,
@@ -76,6 +77,7 @@ const TrainingSessionContent = ({
   const chapterButtonsRef = useRef<Map<number, HTMLButtonElement>>(new Map());
   const reviewButtonRef = useRef<HTMLButtonElement>(null);
   const paneRef = useRef<HTMLDivElement>(null);
+  const cardTextId = useId();
 
   const clearFlipTimers = useCallback(() => {
     flipTimersRef.current.forEach((id) => window.clearTimeout(id));
@@ -367,6 +369,11 @@ const TrainingSessionContent = ({
           <div
             ref={paneRef}
             tabIndex={-1}
+            // Without a role and a name, the browser names the focused pane by
+            // all its content. Chrome on Android does not update that name when
+            // the card changes, and a screen reader gets the text of the old one.
+            role="group"
+            aria-labelledby={cardTextId}
             onKeyDown={handlePaneKeyDown}
             // For all buttons in here, also if the click ends outside the one
             // it began on: the turning card covers the buttons around it for
@@ -439,6 +446,7 @@ const TrainingSessionContent = ({
 
                     <div className="mt-5">
                       <FlashCard
+                        textId={cardTextId}
                         question={question.question}
                         answer={question.answer || null}
                         association={currentChapter?.association}

@@ -77,6 +77,10 @@ test.describe('Lecture Train - card focus', () => {
     await expect(page.getByText('Question 2 of 3')).toBeVisible();
     await page.keyboard.press('Space');
     await expect(page.getByText('A2')).toBeVisible();
+    // The focused pane is named by the text that is up, for screen readers.
+    await expect(
+      page.getByRole('group', { name: 'A2', exact: true }),
+    ).toBeFocused();
 
     // The arrow keys show the next card on its question side.
     await page.keyboard.press('ArrowRight');

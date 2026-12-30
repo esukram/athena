@@ -4,6 +4,8 @@ import ReactMarkdown from 'react-markdown';
 import type { ReactNode } from 'react';
 
 export interface FlashCardProps {
+  /** The id of the text on the side that is up. */
+  textId?: string;
   question: string;
   answer: string | null;
   association?: string | null;
@@ -15,6 +17,7 @@ export interface FlashCardProps {
 }
 
 export const FlashCard = ({
+  textId,
   question,
   answer,
   association,
@@ -54,7 +57,10 @@ export const FlashCard = ({
                 {t('lectureTrain.sideQuestion')}
               </span>
             </div>
-            <div className="flex-1 flex items-center justify-center text-center text-2xl md:text-3xl font-medium leading-tight wrap-anywhere text-ink hyphens-auto">
+            <div
+              id={textId}
+              className="flex-1 flex items-center justify-center text-center text-2xl md:text-3xl font-medium leading-tight wrap-anywhere text-ink hyphens-auto"
+            >
               {question}
             </div>
             <div className="mt-5 flex items-center justify-center gap-2 text-sm text-ink-faint">
@@ -74,7 +80,10 @@ export const FlashCard = ({
                 {t('lectureTrain.sideAnswer')}
               </span>
             </div>
-            <div className="flex-1 overflow-y-auto prose prose-lg dark:prose-invert max-w-none wrap-anywhere hyphens-auto">
+            <div
+              id={textId}
+              className="flex-1 overflow-y-auto prose prose-lg dark:prose-invert max-w-none wrap-anywhere hyphens-auto"
+            >
               {answer ? (
                 <ReactMarkdown>{answer}</ReactMarkdown>
               ) : (
