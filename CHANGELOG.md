@@ -7,6 +7,10 @@ Versions before 1.0.0 are not described here. See the [tags](https://github.com/
 
 ## [Unreleased]
 
+### Fixed
+
+- Explorer: another try for a picture that OpenAI's safety filter rejected now asks for a different view of the topic. Before, it asked for almost the same picture, which was often rejected again.
+
 ## [1.1.0] - 2026-12-30
 
 Reviewing drafts and pictures in Explorer is easier to follow, and editing leads back to where you were.

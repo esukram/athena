@@ -312,7 +312,7 @@
     "failed": {
       "denied": "OpenAI erlaubt diesem API-Schlüssel keine Bilder. Prüfe die Berechtigung „Images“ und ob deine Organisation bestätigt ist.",
       "unavailable": "OpenAI ist gerade nicht verfügbar.",
-      "refused": "Der Sicherheitsfilter von OpenAI hat dieses Bild abgelehnt. Ein neuer Versuch klappt oft.",
+      "refused": "Der Sicherheitsfilter von OpenAI hat dieses Bild abgelehnt. Versuche es erneut: Athena wählt dann eine andere Ansicht des Themas.",
       "failed": "Es ist kein Bild entstanden.",
       "interrupted": "Athena wurde neu gestartet, während das Bild entstand.",
       "unsuitable": "Hier gibt es nichts, was ein Bild besser erkennen ließe. Du kannst trotzdem eines erstellen lassen."

@@ -145,6 +145,8 @@ export interface PictureProposal extends PicturePlace {
   isBulk: boolean;
   /** What to paint. Kept, so that waiting for the provider costs nothing. */
   plan: PicturePlan | null;
+  /** What the safety filter refused before. The next plan has to differ. */
+  blockedPrompt: string | null;
   /** A paid call is running. If the server dies now, nobody has its answer. */
   isPainting: boolean;
   illustrationId: string | null;

@@ -79,11 +79,13 @@ export interface Illustrator {
   /**
    * Picks a fitting picture from the library, or describes a new one. With
    * `canDecline`, null if the Questions have nothing to show in a picture.
+   * `blockedPrompt` is a description that was refused: it avoids what it shows.
    */
   plan: (
     questions: readonly Question[],
     library: readonly Illustration[],
     canDecline: boolean,
+    blockedPrompt: string | null,
   ) => Promise<{ reuseId: string } | PicturePlan | null>;
   /** Paints one object on a transparent background. */
   paint: (prompt: string) => Promise<Uint8Array>;

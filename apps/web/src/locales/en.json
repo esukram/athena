@@ -312,7 +312,7 @@
     "failed": {
       "denied": "OpenAI does not allow pictures for this API key. Check the “Images” permission and whether your organization is verified.",
       "unavailable": "OpenAI is not available right now.",
-      "refused": "OpenAI’s safety filter rejected this picture. Trying again often works.",
+      "refused": "OpenAI’s safety filter rejected this picture. Try again: Athena then asks for a different view of the topic.",
       "failed": "No picture was made.",
       "interrupted": "Athena was restarted while the picture was being made.",
       "unsuitable": "There is nothing here that a picture would help to recognise. You can have one made anyway."

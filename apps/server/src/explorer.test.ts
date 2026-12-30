@@ -711,6 +711,24 @@ describe('Explorer pictures', () => {
     expect((await settled()).proposal?.state).toBe('ready');
   });
 
+  it('plans around what the safety filter refused, also after another failure', async () => {
+    const blockedPrompts = () =>
+      illustrator.plan.mock.calls.map((args) => args[3]);
+    illustrator.paint
+      .mockRejectedValueOnce(new GenerationError('refused'))
+      .mockRejectedValueOnce(new GenerationError('failed'));
+    await accept();
+    await settled();
+    illustrator.plan.mockResolvedValue({ ...plan, prompt: 'A cut block' });
+
+    await api.explorer.requestPicture({ chapterId, isNewWanted: false });
+    expect((await settled()).proposal?.error).toBe('failed');
+    await api.explorer.requestPicture({ chapterId, isNewWanted: false });
+    expect((await settled()).proposal?.state).toBe('ready');
+
+    expect(blockedPrompts()).toEqual([null, plan.prompt, plan.prompt]);
+  });
+
   it('reports a picture that was being painted when the server stopped', async () => {
     illustrator.paint.mockReturnValue(new Promise(() => {}));
     await accept();

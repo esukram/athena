@@ -38,6 +38,11 @@ const DECLINE = `Decide first whether a picture is needed; this comes before the
 - or is about a therapy such as massage, or about general knowledge without anything to see.
 A card that describes what it names, such as how it looks, develops or shows itself, always needs a picture, also if it covers several forms or a group of diseases.`;
 
+/** Tested in December 2026 with topics that were refused every time before. */
+const BLOCKED = `The safety filter of the image model blocked the finished picture of the description under "Blocked description". Describe a clearly different picture of the same topic that it will not block, but that a student still recognises at first glance: not the body part from outside, no nipple, no genitals, no pus and no blood.
+Show the inside in section, exactly one step closer than the blocked description: after a body part, a whole organ or a joint, a short segment of it cut across; after such a segment, a small cut block of its wall or tissue; after a small block, a strongly enlarged microscopic view. Never go back to a larger view. If skin belongs to the section, it is a thin closed layer on top, and what bulges stays beneath it.
+Name the tissue, not the body part, and use neutral words for shapes and colours.`;
+
 const planSchema = z.object({
   isNeeded: z.boolean(),
   reuseId: z.string(),
@@ -120,15 +125,15 @@ export function createOpenAiIllustrator(
   };
 
   return {
-    plan: async (questions, library, canDecline) => {
+    plan: async (questions, library, canDecline, blockedPrompt) => {
       const existing = library.map(
         ({ id, alt, labels }) =>
           `- ${id}: ${alt} (${labels.map((label) => label.name).join(', ')})`,
       );
       const plan = await ask(
         planSchema,
-        `${PLAN}\n${canDecline ? DECLINE : 'isNeeded: always true.'}`,
-        `# Existing pictures\n${existing.join('\n') || '(none)'}\n\n# Cards\n${cardsAsPrompt(questions)}`,
+        `${PLAN}\n${canDecline ? DECLINE : 'isNeeded: always true.'}${blockedPrompt ? `\n${BLOCKED}` : ''}`,
+        `# Existing pictures\n${existing.join('\n') || '(none)'}\n\n# Cards\n${cardsAsPrompt(questions)}${blockedPrompt ? `\n\n# Blocked description\n${blockedPrompt}` : ''}`,
       );
       if (canDecline && !plan.isNeeded) return null;
       const reuseId = plan.reuseId.trim();
