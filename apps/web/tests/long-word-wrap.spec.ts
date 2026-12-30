@@ -75,3 +75,37 @@ test('Train breaks a long word on both sides of the card', async ({ page }) => {
   await expect(back).toBeVisible();
   expect(await overflow(back)).toBeLessThanOrEqual(1);
 });
+
+test('the chapter list breaks a long word and does not scroll sideways', async ({
+  page,
+}) => {
+  await page.goto(`/#/learn/${lectureId}`);
+
+  const list = page.getByRole('navigation').filter({ hasText: word });
+  await expect(list).toBeVisible();
+  expect(
+    await list.evaluate((element) => element.scrollWidth - element.clientWidth),
+  ).toBe(0);
+});
+
+test('"Edit lecture" breaks a long word', async ({ page }) => {
+  await page.goto(`/#/edit/${lectureId}`);
+
+  const text = page.getByText(`Question ${word}`);
+  await expect(text).toBeVisible();
+  expect(await overflow(text)).toBeLessThanOrEqual(1);
+  // Nor is its end cut off below the last visible line.
+  expect(
+    await text.evaluate(
+      (element) => element.scrollHeight - element.clientHeight,
+    ),
+  ).toBe(0);
+
+  // From this width on, the buttons are beside the text.
+  await page.setViewportSize({ width: 640, height: 640 });
+  const edit = page.getByRole('button', { name: 'Edit chapter' });
+  const textBox = (await text.boundingBox())!;
+  const editBox = (await edit.boundingBox())!;
+  expect(textBox.x + textBox.width).toBeLessThanOrEqual(editBox.x);
+  expect(await overflow(text)).toBeLessThanOrEqual(1);
+});

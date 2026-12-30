@@ -417,7 +417,7 @@ const LectureEditor = () => {
                               ))}
                             </select>
 
-                            <span className="flex-1 text-on-surface font-medium text-sm sm:text-base line-clamp-2 sm:line-clamp-none">
+                            <span className="flex-1 text-on-surface font-medium text-sm sm:text-base wrap-anywhere hyphens-auto">
                               {firstQuestion?.question || t('common.untitled')}
                             </span>
                           </div>
