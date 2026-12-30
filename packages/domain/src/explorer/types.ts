@@ -108,13 +108,13 @@ export interface PictureLabel {
   text: string;
 }
 
-/** A picture may serve several Chapters; its labels are the same in all. */
+/** A picture may serve several places; its labels are the same in all. */
 export interface Illustration {
   id: string;
   alt: string;
   labels: PictureLabel[];
   prompt: string;
-  /** An author has checked it, so it may be proposed for other Chapters. */
+  /** An author has checked it, so it may be proposed for other places. */
   isAccepted: boolean;
 }
 
@@ -123,13 +123,18 @@ export interface PicturePlan {
   alt: string;
 }
 
-/**
- * A picture on its way to one Chapter. It is due at `dueAt` until the worker is
- * done with it; then `dueAt` is null and `illustrationId` or `error` is set.
- * Learners see it only once it is accepted for this Chapter.
- */
-export interface PictureProposal {
+/** Where a picture is shown: with one Question, or for the Chapter if null. */
+export interface PicturePlace {
   chapterId: string;
+  questionId: string | null;
+}
+
+/**
+ * A picture on its way to one place. It is due at `dueAt` until the worker is
+ * done with it; then `dueAt` is null and `illustrationId` or `error` is set.
+ * Learners see it only once it is accepted for this place.
+ */
+export interface PictureProposal extends PicturePlace {
   dueAt: number | null;
   /** The author wants a new picture, not one that exists. */
   isNewWanted: boolean;
@@ -156,10 +161,10 @@ export interface PictureProposalView {
   error: PictureFailure | null;
 }
 
-export interface ChapterPictureView {
+export interface PlacePictureView {
   /** What learners see. */
   current: PictureView | null;
   proposal: PictureProposalView | null;
-  /** How many Chapters show the picture in question, so its labels too. */
-  usedInChapters: number;
+  /** How many places show the picture at issue, so its labels too. */
+  placeCount: number;
 }

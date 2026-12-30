@@ -57,6 +57,10 @@ export function saveLesson(
     draftRepository.delete(chapterId);
     // Only the first time: accepting a text again must not buy a picture, also
     // not where the author has decided against one.
-    if (!accepted) proposalRepository.save(newProposal(chapterId, now));
+    if (!accepted) {
+      proposalRepository.save(
+        newProposal({ chapterId, questionId: null }, now),
+      );
+    }
   });
 }

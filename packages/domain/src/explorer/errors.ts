@@ -26,7 +26,7 @@ export class LessonNotFoundError extends NotFoundError {
   }
 }
 
-/** The picture is not, or no longer, the one of this Chapter. */
+/** The picture is not, or no longer, the one of this place. */
 export class PictureNotFoundError extends NotFoundError {
   constructor(public readonly illustrationId: string) {
     super(`Picture not found: ${illustrationId}`);

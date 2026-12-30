@@ -116,6 +116,8 @@ docker exec athena node dist/import-drafts.js /tmp/intros.json
 
 When someone accepts an intro and the chapter has no picture yet, Athena looks for one. AI first checks whether an accepted picture of another chapter already shows this topic; a healthy organ is not enough for a disease. If not, it describes a new one, has it painted and labels it. Where a chapter compares two things, the picture shows both side by side. Someone then corrects the labels and accepts the picture, for each chapter separately. Accepting an intro again never starts another picture; a new one takes a click.
 
+One picture cannot show every disease of a long chapter. So each question can have its own, too: below the intro, "Create picture" starts one from that question alone. Once accepted, it stands beside the answer in the exam knowledge step.
+
 Pictures are stored in the `explorer` folder next to the database, in Docker on the `/data` volume. Back up the whole folder, not only `athena.db`.
 
 ### Costs

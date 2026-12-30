@@ -5,6 +5,7 @@ import {
   type KeyboardEvent,
   type PointerEvent,
   useEffect,
+  useId,
   useRef,
   useState,
 } from 'react';
@@ -36,6 +37,12 @@ const changesOf = ({ alt, labels }: Pick<PictureView, 'alt' | 'labels'>) => ({
   })),
 });
 
+const isEqual = (a: unknown, b: unknown) =>
+  JSON.stringify(a) === JSON.stringify(b);
+
+const withKeys = (labels: readonly PictureLabel[]) =>
+  labels.map((label) => ({ ...label, key: newClientKey() }));
+
 interface PictureFormProps {
   picture: PictureView;
   saveLabel: string;
@@ -59,16 +66,25 @@ export const PictureForm = ({
   children,
 }: PictureFormProps) => {
   const { t } = useTranslation();
+  const altId = useId();
   const imageRef = useRef<HTMLImageElement>(null);
   /** By pointer: how far from the center of its label it went down. */
   const gripsRef = useRef(new Map<number, { x: number; y: number }>());
   const [alt, setAlt] = useState(picture.alt);
-  const [labels, setLabels] = useState(() =>
-    picture.labels.map((label) => ({ ...label, key: newClientKey() })),
-  );
+  const [labels, setLabels] = useState(() => withKeys(picture.labels));
   const changes = changesOf({ alt, labels });
-  const isDirty =
-    JSON.stringify(changes) !== JSON.stringify(changesOf(picture));
+  const saved = changesOf(picture);
+  const isDirty = !isEqual(changes, saved);
+  // The same picture can be corrected in another place, also on this page. What
+  // the author has not changed here follows.
+  const [base, setBase] = useState(saved);
+  if (!isEqual(saved, base)) {
+    setBase(saved);
+    if (changes.alt === base.alt) setAlt(picture.alt);
+    if (isEqual(changes.labels, base.labels)) {
+      setLabels(withKeys(picture.labels));
+    }
+  }
   useEffect(() => {
     onDirtyChange(isDirty);
     return () => onDirtyChange(false);
@@ -161,13 +177,13 @@ export const PictureForm = ({
         <div className="space-y-4">
           <div>
             <label
-              htmlFor="picture-alt"
+              htmlFor={altId}
               className="mb-1.5 block text-sm font-semibold"
             >
               {t('pictureEdit.alt')}
             </label>
             <textarea
-              id="picture-alt"
+              id={altId}
               value={alt}
               rows={2}
               maxLength={300}

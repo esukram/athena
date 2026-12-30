@@ -79,6 +79,7 @@ const renderPage = (path: string, element: ReactElement) => {
       getStatus: () => 'ready',
       getLesson: () => null,
       getLessonTitles: () => ({}),
+      getQuestionPictures: () => ({ pictures: {}, pauseReason: null }),
       getReviewList: () => ({ chapterIds: [], nextDueAt: null }),
     },
   });

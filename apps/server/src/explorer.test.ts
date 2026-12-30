@@ -530,7 +530,7 @@ describe('Explorer pictures', () => {
 
     expect(await settled(second)).toMatchObject({
       proposal: { state: 'ready', picture: { id: first.id } },
-      usedInChapters: 1,
+      placeCount: 1,
     });
     expect(illustrator.plan.mock.lastCall?.[1]).toMatchObject([
       { id: first.id },
@@ -542,6 +542,55 @@ describe('Explorer pictures', () => {
     await api.explorer.discardPicture({ chapterId: second });
     expect(files.has(first.id)).toBe(true);
     expect(await shown()).toMatchObject({ id: first.id });
+  });
+
+  it('paints one for a single question, apart from the one of the chapter', async () => {
+    const place = { chapterId, questionId: first.id };
+    const pictures = async () =>
+      (await api.explorer.getQuestionPictures({ chapterId })).pictures;
+    await accept();
+    const ofChapter = (await settled()).proposal!.picture!;
+
+    await api.explorer.requestPicture({ ...place, isNewWanted: false });
+    await vi.waitFor(async () =>
+      expect((await pictures())[first.id]?.proposal?.state).toBe('ready'),
+    );
+    // Asking again, such as from another tab, must not pay again.
+    await api.explorer.requestPicture({ ...place, isNewWanted: false });
+    expect((await pictures())[first.id].proposal?.state).toBe('ready');
+    expect(illustrator.plan.mock.lastCall?.[0]).toMatchObject([
+      { id: first.id },
+    ]);
+    const proposed = (await pictures())[first.id].proposal!.picture!;
+    await api.explorer.savePicture({
+      ...place,
+      illustrationId: proposed.id,
+      alt: proposed.alt,
+      labels,
+    });
+    expect(await pictures()).toEqual({
+      [first.id]: { current: proposed, proposal: null, placeCount: 1 },
+    });
+    // The chapter still has its own proposal and shows nothing yet.
+    expect((await getPicture()).proposal?.picture?.id).toBe(ofChapter.id);
+    expect(await shown()).toBeNull();
+
+    // Removing the intro leaves it alone, deleting the question does not.
+    await api.explorer.deleteLesson({ chapterId });
+    expect(Object.keys(await pictures())).toEqual([first.id]);
+    await api.questions.deleteQuestion({ id: first.id });
+    expect(await pictures()).toEqual({});
+  });
+
+  it('refuses a picture for a question of another chapter', async () => {
+    const other = (await api.chapters.createChapter({ lectureId })).id;
+    await expect(
+      api.explorer.requestPicture({
+        chapterId: other,
+        questionId: first.id,
+        isNewWanted: false,
+      }),
+    ).rejects.toMatchObject({ code: 'NOT_FOUND' });
   });
 
   it('deletes a picture that is turned down', async () => {

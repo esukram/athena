@@ -5,9 +5,10 @@ import { TRPCError } from '@trpc/server';
 import {
   deleteLesson,
   discardPicture,
-  getChapterPicture,
   getDraft,
   getLesson,
+  getPicture,
+  getQuestionPictures,
   getReviewList,
   removePicture,
   requestDraft,
@@ -31,6 +32,10 @@ const explorerProcedure = publicProcedure.use(({ ctx, next }) => {
 });
 
 const chapterInput = z.object({ chapterId: z.string() });
+/** Without a question, the picture is for the chapter. */
+const pictureInput = chapterInput.extend({
+  questionId: z.string().nullable().default(null),
+});
 const lectureInput = z.object({ lectureId: z.string() });
 
 export const explorerRouter = router({
@@ -76,21 +81,27 @@ export const explorerRouter = router({
     .input(chapterInput)
     .mutation(({ ctx, input }) => deleteLesson(ctx, input)),
   getPicture: explorerProcedure.input(chapterInput).query(({ ctx, input }) => ({
-    ...getChapterPicture(ctx, input),
+    ...getPicture(ctx, { ...input, questionId: null }),
     pauseReason: ctx.explorerWorker.pauseReason('picture'),
   })),
+  getQuestionPictures: explorerProcedure
+    .input(chapterInput)
+    .query(({ ctx, input }) => ({
+      pictures: getQuestionPictures(ctx, input),
+      pauseReason: ctx.explorerWorker.pauseReason('picture'),
+    })),
   requestPicture: explorerProcedure
-    .input(chapterInput.extend({ isNewWanted: z.boolean() }))
+    .input(pictureInput.extend({ isNewWanted: z.boolean() }))
     .mutation(async ({ ctx, input }) => {
       await requestPicture(ctx, { ...input, now: Date.now() });
       ctx.explorerWorker.wake();
     }),
   discardPicture: explorerProcedure
-    .input(chapterInput)
+    .input(pictureInput)
     .mutation(({ ctx, input }) => discardPicture(ctx, input)),
   savePicture: explorerProcedure
     .input(
-      chapterInput.extend({
+      pictureInput.extend({
         illustrationId: z.string(),
         alt: z.string().trim().min(1).max(300),
         labels: z
@@ -107,6 +118,6 @@ export const explorerRouter = router({
     )
     .mutation(({ ctx, input }) => savePicture(ctx, input)),
   removePicture: explorerProcedure
-    .input(chapterInput)
+    .input(pictureInput)
     .mutation(({ ctx, input }) => removePicture(ctx, input)),
 });

@@ -310,8 +310,8 @@
       "interrupted": "Athena wurde neu gestartet, während das Bild entstand."
     },
     "proposal": "Dieses Bild sehen Lernende erst, wenn du es übernimmst. Prüfe, ob es stimmt und jede Beschriftung an der richtigen Stelle sitzt.",
-    "shared_one": "Dieses Bild wird auch in einem anderen Kapitel gezeigt. Änderungen gelten dort ebenso.",
-    "shared_other": "Dieses Bild wird auch in {{count}} anderen Kapiteln gezeigt. Änderungen gelten dort ebenso.",
+    "shared_one": "Dieses Bild wird auch an einer anderen Stelle gezeigt. Änderungen gelten dort ebenso.",
+    "shared_other": "Dieses Bild wird auch an {{count}} anderen Stellen gezeigt. Änderungen gelten dort ebenso.",
     "accept": "Bild übernehmen",
     "another": "Neues Bild malen",
     "without": "Ohne Bild",
@@ -326,5 +326,17 @@
     "name": "Name",
     "text": "Ein kurzer Satz dazu",
     "addLabel": "Beschriftung hinzufügen"
+  },
+  "questionPictures": {
+    "title": "Bilder zum Prüfungswissen",
+    "hint": "Jedes Bild zeigt eine Krankheit oder ein Thema neben der Antwort zur Frage.",
+    "open": "Anzeigen",
+    "close": "Schließen",
+    "state": {
+      "waiting": "Entsteht gerade",
+      "failed": "Nicht entstanden",
+      "ready": "Zu prüfen",
+      "shown": "Übernommen"
+    }
   }
 }

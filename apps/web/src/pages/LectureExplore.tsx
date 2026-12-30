@@ -5,7 +5,11 @@ import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { useEffect, useState } from 'react';
 
 import type { Chapter, Question } from '@athena/api';
-import { cardTitle, isImportant } from '@athena/domain/explorer';
+import {
+  type PlacePictureView,
+  cardTitle,
+  isImportant,
+} from '@athena/domain/explorer';
 
 import { ChapterMenu } from '../components/ChapterMenu';
 import { ErrorState } from '../components/ErrorState';
@@ -67,13 +71,17 @@ const Explorer = () => {
     { chapterId: chapter?.id ?? '' },
     { enabled: !!chapter },
   );
+  const questionPicturesQuery = trpc.explorer.getQuestionPictures.useQuery(
+    { chapterId: chapter?.id ?? '' },
+    { enabled: !!chapter },
+  );
 
   const queries = [
     lectureQuery,
     chaptersQuery,
     firstQuestionsQuery,
     titlesQuery,
-    ...(chapter ? [questionsQuery, lessonQuery] : []),
+    ...(chapter ? [questionsQuery, lessonQuery, questionPicturesQuery] : []),
   ];
   // Not by truthiness: a Chapter without a lesson has `null`.
   const isPageShown =
@@ -168,7 +176,7 @@ const Explorer = () => {
 
   return (
     <>
-      <main className="relative isolate flex flex-1 flex-col overflow-hidden">
+      <main className="relative isolate flex flex-1 flex-col overflow-clip">
         {/* Without a picture, the first letter stands large in its place. */}
         <div className="explorer-backdrop" aria-hidden>
           {!picture && title.charAt(0).toUpperCase()}
@@ -224,11 +232,13 @@ const Explorer = () => {
         >
           <div
             className={
-              step !== 'discover'
-                ? 'w-full max-w-4xl'
-                : picture
-                  ? 'my-auto grid items-center gap-x-10 gap-y-6 lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)]'
-                  : 'my-auto max-w-3xl'
+              step === 'read'
+                ? 'w-full'
+                : step === 'recall'
+                  ? 'w-full max-w-4xl'
+                  : picture
+                    ? 'my-auto grid items-center gap-x-10 gap-y-6 lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)]'
+                    : 'my-auto max-w-3xl'
             }
           >
             {step === 'discover' && picture && (
@@ -255,6 +265,7 @@ const Explorer = () => {
                 // Editing the cards starts the step again.
                 key={questions.map((q) => q.id).join()}
                 questions={questions}
+                pictures={questionPicturesQuery.data?.pictures ?? {}}
                 onContinue={() => goTo(chapter.id, 'recall')}
               />
             )}
@@ -381,9 +392,12 @@ const QuestionOutline = ({ questions }: { questions: Question[] }) => {
 
 const Read = ({
   questions,
+  pictures,
   onContinue,
 }: {
   questions: Question[];
+  /** By Question id. */
+  pictures: Record<string, PlacePictureView>;
   onContinue: () => void;
 }) => {
   const { t } = useTranslation();
@@ -396,12 +410,13 @@ const Read = ({
       <p className="explorer-lead italic">{t('lectureTrain.noContentYet')}</p>
     );
   }
+  const picture = pictures[question.id]?.current;
   return (
     <>
       {questions.length > 1 && (
         <nav
           aria-label={t('explorer.questionsInChapter')}
-          className="mb-6 flex flex-wrap gap-2"
+          className="mb-6 flex max-w-4xl flex-wrap gap-2"
         >
           {questions.map((q, i) => (
             <button
@@ -420,23 +435,38 @@ const Read = ({
           ))}
         </nav>
       )}
-      <h2 className="explorer-heading">{cardTitle(question.question)}</h2>
-      <ExplorerAnswer answer={question.answer} />
-      <div className="mt-7 flex flex-wrap items-center gap-4">
-        <Button
-          size="lg"
-          onClick={() => (isLast ? onContinue() : setIndex(index + 1))}
-          className="flex items-center gap-2"
-        >
-          {isLast ? t('explorer.startRecall') : t('explorer.nextQuestion')}
-          <ArrowRight size={18} />
-        </Button>
-        <span className="text-sm font-semibold text-ink-soft">
-          {t('lectureTrain.questionProgress', {
-            current: index + 1,
-            total: questions.length,
-          })}
-        </span>
+      <div
+        className={
+          picture
+            ? 'grid items-start gap-x-10 gap-y-8 lg:grid-cols-[minmax(0,7fr)_minmax(0,5fr)]'
+            : 'max-w-4xl'
+        }
+      >
+        <div className="min-w-0">
+          <h2 className="explorer-heading">{cardTitle(question.question)}</h2>
+          <ExplorerAnswer answer={question.answer} />
+          <div className="mt-7 flex flex-wrap items-center gap-4">
+            <Button
+              size="lg"
+              onClick={() => (isLast ? onContinue() : setIndex(index + 1))}
+              className="flex items-center gap-2"
+            >
+              {isLast ? t('explorer.startRecall') : t('explorer.nextQuestion')}
+              <ArrowRight size={18} />
+            </Button>
+            <span className="text-sm font-semibold text-ink-soft">
+              {t('lectureTrain.questionProgress', {
+                current: index + 1,
+                total: questions.length,
+              })}
+            </span>
+          </div>
+        </div>
+        {picture && (
+          <div className="lg:sticky lg:top-below-app-header">
+            <ExplorerPicture key={picture.id} picture={picture} />
+          </div>
+        )}
       </div>
     </>
   );

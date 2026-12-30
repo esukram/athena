@@ -21,6 +21,7 @@ import { Button } from '../components/buttons/Button';
 import { DraftPanel } from '../components/explorer/DraftPanel';
 import { ExplorerGate } from '../components/explorer/ExplorerGate';
 import { PictureSection } from '../components/explorer/PictureSection';
+import { QuestionPictures } from '../components/explorer/QuestionPictures';
 import { useConfirmLeave } from '../hooks/useConfirmLeave';
 import { useLoadedFresh } from '../hooks/useLoadedFresh';
 import { useReviewList } from '../hooks/useReviewList';
@@ -138,8 +139,10 @@ const LessonForm = ({
   };
   const isStart = title.trim() === start.title && intro.trim() === start.intro;
   if (hasNewStart && (!isDirty || isStart)) startOver();
-  // Text and picture are saved apart. Saving one must not lose the other.
-  const [isPictureDirty, setIsPictureDirty] = useState(false);
+  // Text and pictures are saved apart. Saving one must not lose the others.
+  const [isChapterPictureDirty, setIsChapterPictureDirty] = useState(false);
+  const [isQuestionPictureDirty, setIsQuestionPictureDirty] = useState(false);
+  const isPictureDirty = isChapterPictureDirty || isQuestionPictureDirty;
   const [isPartlySaved, setIsPartlySaved] = useState(false);
   if (isPartlySaved && !isDirty && !isPictureDirty) setIsPartlySaved(false);
 
@@ -242,14 +245,24 @@ const LessonForm = ({
   // The locked page loses the focus. If the author is still here afterwards,
   // they go on where they were, without scrolling away from the message.
   const focusedRef = useRef<Element | null>(null);
+  const fallbackRef = useRef<HTMLElement | undefined>(undefined);
   useEffect(() => {
     const focused = focusedRef.current;
     if (isLocked || document.activeElement !== document.body) return;
-    if (focused instanceof HTMLElement) focused.focus({ preventScroll: true });
+    // Safari does not focus a button that is clicked.
+    const isLost = focused === document.body || !focused?.isConnected;
+    if (focused instanceof HTMLElement && !isLost) {
+      focused.focus({ preventScroll: true });
+    } else if (fallbackRef.current) {
+      // What was open has closed, so this can be far above the screen.
+      fallbackRef.current.scrollIntoView({ block: 'nearest' });
+      fallbackRef.current.focus({ preventScroll: true });
+    }
   }, [isLocked]);
   /** Call it before each action, in either form. */
-  const startAction = () => {
+  const startAction = (fallback?: HTMLElement) => {
     focusedRef.current = document.activeElement;
+    fallbackRef.current = fallback;
     setIsPartlySaved(false);
   };
 
@@ -476,12 +489,22 @@ const LessonForm = ({
         <PictureSection
           lectureId={lectureId}
           chapterId={chapterId}
-          isDirty={isPictureDirty}
+          isDirty={isChapterPictureDirty}
           onStart={startAction}
-          onAccepted={() => (isDirty ? setIsPartlySaved(true) : leave())}
-          onDirtyChange={setIsPictureDirty}
+          onAccepted={() =>
+            isDirty || isQuestionPictureDirty ? setIsPartlySaved(true) : leave()
+          }
+          onDirtyChange={setIsChapterPictureDirty}
         />
       )}
+      <QuestionPictures
+        lectureId={lectureId}
+        chapterId={chapterId}
+        questions={questions}
+        isDirty={isQuestionPictureDirty}
+        onStart={startAction}
+        onDirtyChange={setIsQuestionPictureDirty}
+      />
     </main>
   );
 };

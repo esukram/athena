@@ -1,4 +1,3 @@
-import type { QuestionRepository } from '../../curriculum/ports.js';
 import { GenerationError } from '../errors.js';
 import type { GenerationBudget, Illustrator } from '../ports.js';
 import type { PictureProposal } from '../types.js';
@@ -6,7 +5,6 @@ import type { PictureDeps } from './pictures.js';
 import type { WorkResult } from './work-result.js';
 
 export interface PaintDuePictureDeps extends PictureDeps {
-  questionRepository: QuestionRepository;
   budget: GenerationBudget;
   illustrator: Illustrator;
 }
@@ -29,20 +27,21 @@ export async function paintDuePicture(
 
   const due = proposalRepository.getNextDue(now());
   if (!due) return { result: 'idle' };
-  const { chapterId } = due;
   if (!deps.budget.take('picture')) return { result: 'daily-limit' };
 
   /** Stores progress; false if the author has dropped or renewed the request. */
   const update = (changes: Partial<PictureProposal>): boolean =>
     deps.unitOfWork.run(() => {
-      const current = proposalRepository.getByChapterId(chapterId);
+      const current = proposalRepository.getByPlace(due);
       if (current?.dueAt !== due.dueAt) return false;
       proposalRepository.save({ ...current, ...changes });
       return true;
     });
 
   try {
-    const questions = deps.questionRepository.getByChapterId(chapterId);
+    const questions = deps.questionRepository
+      .getByChapterId(due.chapterId)
+      .filter(({ id }) => due.questionId === null || due.questionId === id);
     let { plan } = due;
     if (!plan) {
       const library = due.isNewWanted
@@ -108,7 +107,10 @@ export async function tidyUpPictures({
   proposalRepository,
   illustrationRepository,
   pictureFiles,
-}: Omit<PictureDeps, 'lessonRepository' | 'unitOfWork'>): Promise<void> {
+}: Pick<
+  PictureDeps,
+  'proposalRepository' | 'illustrationRepository' | 'pictureFiles'
+>): Promise<void> {
   for (const proposal of proposalRepository.getPainting()) {
     proposalRepository.save({
       ...proposal,

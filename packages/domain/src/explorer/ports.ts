@@ -6,6 +6,7 @@ import type {
   LessonDraft,
   PaidWork,
   PictureLabel,
+  PicturePlace,
   PicturePlan,
   PictureProposal,
 } from './types.js';
@@ -42,22 +43,25 @@ export interface LessonDrafter {
 
 export interface IllustrationRepository {
   getById: (id: string) => Illustration | undefined;
-  /** The pictures that may be proposed for further Chapters. */
+  /** The pictures that may be proposed for further places. */
   getAccepted: () => Illustration[];
   /** Pictures nobody accepted whose proposal has gone, e.g. with its Chapter. */
   getOrphanedIds: () => string[];
-  countLessons: (id: string) => number;
+  /** How many Chapters and Questions show it. */
+  countPlaces: (id: string) => number;
+  getIdForQuestion: (questionId: string) => string | null;
+  setForQuestion: (questionId: string, id: string | null) => void;
   save: (illustration: Illustration) => void;
   delete: (id: string) => boolean;
 }
 
 export interface PictureProposalRepository {
-  getByChapterId: (chapterId: string) => PictureProposal | undefined;
+  getByPlace: (place: PicturePlace) => PictureProposal | undefined;
   getByLectureId: (lectureId: string) => PictureProposal[];
   getNextDue: (now: number) => PictureProposal | undefined;
   getPainting: () => PictureProposal[];
   save: (proposal: PictureProposal) => void;
-  delete: (chapterId: string) => boolean;
+  delete: (place: PicturePlace) => boolean;
 }
 
 /** The image files of the illustrations, stored on the instance. */

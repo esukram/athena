@@ -310,8 +310,8 @@
       "interrupted": "Athena was restarted while the picture was being made."
     },
     "proposal": "Learners will not see this picture until you accept it. Check that it is right and that every label is in the right place.",
-    "shared_one": "This picture is also shown in another chapter. Changes apply there, too.",
-    "shared_other": "This picture is also shown in {{count}} other chapters. Changes apply there, too.",
+    "shared_one": "This picture is also shown in another place. Changes apply there, too.",
+    "shared_other": "This picture is also shown in {{count}} other places. Changes apply there, too.",
     "accept": "Accept picture",
     "another": "Paint a new picture",
     "without": "No picture",
@@ -326,5 +326,17 @@
     "name": "Name",
     "text": "A short sentence about it",
     "addLabel": "Add label"
+  },
+  "questionPictures": {
+    "title": "Pictures for the exam knowledge",
+    "hint": "Each picture shows one disease or topic beside the answer to its question.",
+    "open": "Show",
+    "close": "Close",
+    "state": {
+      "waiting": "Is being made",
+      "failed": "Not made",
+      "ready": "To review",
+      "shown": "Accepted"
+    }
   }
 }
