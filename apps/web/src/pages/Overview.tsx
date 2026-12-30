@@ -33,6 +33,15 @@ export const Overview = () => {
   const reorderLecture = trpc.lectures.reorderLecture.useMutation({
     onMutate: () => setShowErrorToast(false),
     onError: () => setShowErrorToast(true),
+    // Also if the reload fails, the list shows what is saved.
+    onSuccess: (_, { lectureId, newOrder }) =>
+      utils.lectures.getLectures.setData(undefined, (old) => {
+        const moved = old?.find(({ id }) => id === lectureId);
+        if (!old || !moved) return old;
+        const others = old.filter((lecture) => lecture !== moved);
+        others.splice(newOrder, 0, moved);
+        return others;
+      }),
     onSettled: async () => {
       await utils.lectures.getLectures.invalidate();
       setOrder(null);
@@ -56,6 +65,10 @@ export const Overview = () => {
     onError: () => setShowDeleteErrorToast(true),
     onSuccess: (_, { id }) => {
       moveFocusOutOfCard(id);
+      // Also if the reload fails, the deleted Lecture is gone.
+      utils.lectures.getLectures.setData(undefined, (old) =>
+        old?.filter((lecture) => lecture.id !== id),
+      );
       utils.lectures.getLectures.invalidate();
     },
   });
@@ -67,15 +80,23 @@ export const Overview = () => {
     }
   };
 
-  if (lecturesQuery.isLoading) {
+  // Pending, not only loading: a request that waits offline has no answer yet.
+  if (lecturesQuery.isPending) {
     return <LoadingState />;
   }
 
-  if (lecturesQuery.isError) {
-    return <ErrorState message={t('overview.errorLoading')} />;
+  // A failed refetch keeps what is on the page.
+  if (lecturesQuery.isLoadingError) {
+    return (
+      <ErrorState
+        message={t('overview.errorLoading')}
+        actionLabel={t('common.retry')}
+        onAction={() => void lecturesQuery.refetch()}
+      />
+    );
   }
 
-  const lectures = lecturesQuery.data ?? [];
+  const lectures = lecturesQuery.data;
   // Ids the overlay doesn't know about (a refetch added one mid-drag) keep
   // their server position instead of collapsing to the front on indexOf -1.
   const rank = new Map(order?.map((id, i) => [id, i]));

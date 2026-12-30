@@ -71,7 +71,11 @@ vi.mock('../utils/trpc', () => ({
     },
     lectures: {
       getLectures: {
-        useQuery: () => ({ data: lectures, isLoading: false, isError: false }),
+        useQuery: () => ({
+          data: lectures,
+          isPending: false,
+          isLoadingError: false,
+        }),
       },
       reorderLecture: {
         useMutation: (options: { onError?: () => void }) => {

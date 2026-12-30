@@ -20,6 +20,7 @@ import { EditLecture } from './LectureEdit';
 import { LectureExplore } from './LectureExplore';
 import { LectureLearn } from './LectureLearn';
 import { LectureTrain } from './LectureTrain';
+import { Overview } from './Overview';
 
 vi.mock('react-i18next', () => ({
   useTranslation: () => ({
@@ -269,5 +270,88 @@ describe('Learn', () => {
     expect(screen.queryByText('lectureTrain.noContentYet')).toBeNull();
     await retry();
     await screen.findByText('lectureTrain.noAnswerYet');
+  });
+});
+
+describe('Overview', () => {
+  const renderOverview = () => {
+    const lectures = ['Alpha', 'Beta', 'Gamma'].map((title, order) => ({
+      id: title,
+      title,
+      description: '',
+      order,
+      chapterCount: 0,
+      questionCount: 0,
+    }));
+    const getLectures = vi.fn(() => lectures);
+    const { Wrapper, queryClient } = createTrpcTestWrapper({
+      lectures: {
+        getLectures,
+        deleteLecture: () => true,
+        reorderLecture: () => lectures[0],
+      },
+      explorer: { getStatus: () => 'off' },
+    });
+    const router = createMemoryRouter([{ path: '/', element: <Overview /> }]);
+    render(<RouterProvider router={router} />, { wrapper: Wrapper });
+    return { getLectures, queryClient };
+  };
+  const titles = () =>
+    screen.getAllByRole('heading', { level: 2 }).map((h) => h.textContent);
+  const grips = () =>
+    screen.getAllByRole('button', { name: 'overview.dragHandle' });
+
+  it('offers a retry if the lectures fail to load', async () => {
+    const { getLectures } = renderOverview();
+    getLectures.mockImplementation(fail);
+
+    await screen.findByText('overview.errorLoading');
+    getLectures.mockReset();
+    await retry();
+    await screen.findByText('Alpha');
+  });
+
+  it('keeps the lectures if a refetch fails', async () => {
+    const { getLectures, queryClient } = renderOverview();
+    await screen.findByText('Alpha');
+
+    getLectures.mockImplementation(fail);
+    await act(() => queryClient.invalidateQueries());
+
+    expect(getLectures).toHaveBeenCalledTimes(2);
+    expect(titles()).toEqual(['Alpha', 'Beta', 'Gamma']);
+  });
+
+  it('removes a deleted lecture and keeps the focus if the reload fails', async () => {
+    vi.spyOn(window, 'confirm').mockReturnValue(true);
+    const { getLectures } = renderOverview();
+    await screen.findByText('Alpha');
+
+    getLectures.mockImplementation(fail);
+    await userEvent.click(screen.getAllByTestId('lecture-delete-button')[1]);
+
+    await waitFor(() => expect(getLectures).toHaveBeenCalledTimes(2));
+    await waitFor(() => expect(titles()).toEqual(['Alpha', 'Gamma']));
+    expect(grips()[1]).toHaveFocus();
+  });
+
+  it('keeps the new order if the reload after a move fails', async () => {
+    const { getLectures, queryClient } = renderOverview();
+    await screen.findByText('Alpha');
+
+    getLectures.mockImplementation(fail);
+    fireEvent.keyDown(grips()[0], { altKey: true, key: 'ArrowDown' });
+
+    await waitFor(() => expect(getLectures).toHaveBeenCalledTimes(2));
+    // Until the move is settled, the page shows its own order.
+    await waitFor(() => expect(queryClient.isMutating()).toBe(0));
+    expect(titles()).toEqual(['Beta', 'Alpha', 'Gamma']);
+  });
+
+  it('does not show an empty list while its request waits offline', () => {
+    onlineManager.setOnline(false);
+    renderOverview();
+
+    expect(screen.getByText('common.loading')).toBeInTheDocument();
   });
 });
