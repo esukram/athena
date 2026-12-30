@@ -30,7 +30,7 @@ export const PictureSection = ({
       aria-labelledby="lesson-picture"
       className="mt-7 rounded-xl border border-border bg-surface p-5 sm:p-6"
     >
-      <h2 id="lesson-picture" className="mb-4 text-lg">
+      <h2 id="lesson-picture" tabIndex={-1} className="mb-4 text-lg">
         {t('pictureEdit.title')}
       </h2>
       <PictureEditor
