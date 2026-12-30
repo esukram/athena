@@ -68,3 +68,34 @@ test('add a new lecture', async ({ page }) => {
   // Verify the new lecture is visible
   await expect(page.getByText(lectureTitle).first()).toBeVisible();
 });
+
+test.describe('in German', () => {
+  test.use({ locale: 'de-DE' });
+
+  test('a failed save shows a German message without the text of the server', async ({
+    page,
+  }) => {
+    await page.route('**/api/trpc/lectures.createLecture*', (route) =>
+      route.fulfill({
+        status: 500,
+        json: {
+          error: {
+            message: 'Server message',
+            code: -32603,
+            data: { code: 'INTERNAL_SERVER_ERROR', httpStatus: 500 },
+          },
+        },
+      }),
+    );
+
+    await page.goto('/#/add-lecture');
+    await page.getByLabel('Titel').fill('Biologie');
+    await page.getByLabel('Beschreibung').fill('Zellen und Gewebe');
+    await page.getByRole('button', { name: 'Fach erstellen' }).click();
+
+    await expect(
+      page.getByText('Speichern fehlgeschlagen. Bitte erneut versuchen.'),
+    ).toBeVisible();
+    await expect(page.getByText('Server message')).toBeHidden();
+  });
+});
