@@ -12,6 +12,7 @@ import {
   getReviewList,
   removePicture,
   requestDraft,
+  requestMissingPictures,
   requestPicture,
   saveLesson,
   savePicture,
@@ -94,6 +95,12 @@ export const explorerRouter = router({
     .input(pictureInput.extend({ isNewWanted: z.boolean() }))
     .mutation(async ({ ctx, input }) => {
       await requestPicture(ctx, { ...input, now: Date.now() });
+      ctx.explorerWorker.wake();
+    }),
+  requestMissingPictures: explorerProcedure
+    .input(chapterInput.extend({ questionIds: z.array(z.string()) }))
+    .mutation(({ ctx, input }) => {
+      requestMissingPictures(ctx, { ...input, now: Date.now() });
       ctx.explorerWorker.wake();
     }),
   discardPicture: explorerProcedure

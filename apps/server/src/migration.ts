@@ -213,6 +213,13 @@ export function runMigrations(db: Database) {
           ON explorer_picture_proposals (chapterId, COALESCE(questionId, ''));
       `);
     },
+    // Migration 10: Explorer pictures asked for together
+    (db: Database) => {
+      db.exec(`
+        ALTER TABLE explorer_picture_proposals
+          ADD COLUMN isBulk INTEGER NOT NULL DEFAULT 0;
+      `);
+    },
   ];
 
   for (let i = currentVersion; i < migrations.length; i++) {

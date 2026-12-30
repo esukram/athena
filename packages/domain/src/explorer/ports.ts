@@ -58,7 +58,11 @@ export interface IllustrationRepository {
 export interface PictureProposalRepository {
   getByPlace: (place: PicturePlace) => PictureProposal | undefined;
   getByLectureId: (lectureId: string) => PictureProposal[];
-  getNextDue: (now: number) => PictureProposal | undefined;
+  /** The one due the longest at `now`, if wanted among the bulk ones only. */
+  getNextDue: (
+    now: number,
+    isBulkOnly?: boolean,
+  ) => PictureProposal | undefined;
   getPainting: () => PictureProposal[];
   save: (proposal: PictureProposal) => void;
   delete: (place: PicturePlace) => boolean;
@@ -72,11 +76,15 @@ export interface PictureFiles {
 
 /** All methods throw `GenerationError`. */
 export interface Illustrator {
-  /** Picks a fitting picture from the library, or describes a new one. */
+  /**
+   * Picks a fitting picture from the library, or describes a new one. With
+   * `canDecline`, null if the Questions have nothing to show in a picture.
+   */
   plan: (
     questions: readonly Question[],
     library: readonly Illustration[],
-  ) => Promise<{ reuseId: string } | PicturePlan>;
+    canDecline: boolean,
+  ) => Promise<{ reuseId: string } | PicturePlan | null>;
   /** Paints one object on a transparent background. */
   paint: (prompt: string) => Promise<Uint8Array>;
   /**

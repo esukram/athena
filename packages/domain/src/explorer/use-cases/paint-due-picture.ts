@@ -25,9 +25,14 @@ export async function paintDuePicture(
 ): Promise<WorkResult> {
   const { proposalRepository, illustrationRepository, illustrator } = deps;
 
-  const due = proposalRepository.getNextDue(now());
-  if (!due) return { result: 'idle' };
-  if (!deps.budget.take('picture')) return { result: 'daily-limit' };
+  const next = proposalRepository.getNextDue(now());
+  if (!next) return { result: 'idle' };
+  // Those whose cost is confirmed go on while the others wait for tomorrow.
+  const due =
+    next.isBulk || deps.budget.take('picture')
+      ? next
+      : proposalRepository.getNextDue(now(), true);
+  if (!due) return { result: 'daily-limit' };
 
   /** Stores progress; false if the author has dropped or renewed the request. */
   const update = (changes: Partial<PictureProposal>): boolean =>
@@ -47,8 +52,12 @@ export async function paintDuePicture(
       const library = due.isNewWanted
         ? []
         : illustrationRepository.getAccepted();
-      const found = await illustrator.plan(questions, library);
+      const found = await illustrator.plan(questions, library, due.isBulk);
       if (isStopped()) return { result: 'idle' };
+      if (!found) {
+        update({ dueAt: null, error: 'unsuitable' });
+        return { result: 'done' };
+      }
       if ('reuseId' in found) {
         update({ dueAt: null, illustrationId: found.reuseId });
         return { result: 'done' };
@@ -90,7 +99,7 @@ export async function paintDuePicture(
         ? cause
         : new GenerationError('failed', undefined, { cause });
     if (error.reason === 'unavailable') {
-      deps.budget.giveBack('picture');
+      if (!due.isBulk) deps.budget.giveBack('picture');
       update({ isPainting: false, dueAt: now() });
     } else {
       update({ dueAt: null, isPainting: false, error: error.reason });

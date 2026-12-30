@@ -307,7 +307,8 @@
       "unavailable": "OpenAI ist gerade nicht verfügbar.",
       "refused": "Der Sicherheitsfilter von OpenAI hat dieses Bild abgelehnt. Ein neuer Versuch klappt oft.",
       "failed": "Es ist kein Bild entstanden.",
-      "interrupted": "Athena wurde neu gestartet, während das Bild entstand."
+      "interrupted": "Athena wurde neu gestartet, während das Bild entstand.",
+      "unsuitable": "Hier gibt es nichts, was ein Bild besser erkennen ließe. Du kannst trotzdem eines erstellen lassen."
     },
     "proposal": "Dieses Bild sehen Lernende erst, wenn du es übernimmst. Prüfe, ob es stimmt und jede Beschriftung an der richtigen Stelle sitzt.",
     "shared_one": "Dieses Bild wird auch an einer anderen Stelle gezeigt. Änderungen gelten dort ebenso.",
@@ -336,7 +337,22 @@
       "waiting": "Entsteht gerade",
       "failed": "Nicht entstanden",
       "ready": "Zu prüfen",
-      "shown": "Übernommen"
-    }
+      "shown": "Übernommen",
+      "unsuitable": "Kein Bild nötig"
+    },
+    "createMissing": "Fehlende Bilder erstellen ({{count}})"
+  },
+  "confirmCosts": {
+    "title": "Alle fehlenden Bilder erstellen?",
+    "pictures": "Fehlende Bilder",
+    "each": "Kosten je Bild, etwa",
+    "total": "Gesamtkosten, höchstens etwa",
+    "time": "Dauer, bis zu etwa",
+    "minutes_one": "{{count}} Minute",
+    "minutes_other": "{{count}} Minuten",
+    "noLimit": "Das Tageslimit gilt hier nicht. OpenAI rechnet die Kosten über dein Konto ab.",
+    "skipped": "Fragen, die kein Bild brauchen, werden übersprungen.",
+    "review": "Lernende sehen ein Bild erst, wenn du es geprüft und übernommen hast.",
+    "confirm": "Kosten bestätigen"
   }
 }

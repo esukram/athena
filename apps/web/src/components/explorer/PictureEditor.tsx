@@ -59,6 +59,9 @@ export const PictureEditor = ({
   const isBusy = mutations.some((mutation) => mutation.isPending);
 
   const { current, proposal, placeCount } = view;
+  // The daily limit does not hold up those whose cost is confirmed.
+  const pause =
+    proposal?.isBulk && pauseReason === 'daily-limit' ? null : pauseReason;
 
   // The actions share one message. Starting one removes it, so that it appears
   // anew if this one fails, too.
@@ -115,19 +118,29 @@ export const PictureEditor = ({
       {proposal?.state === 'waiting' && (
         <div className="flex flex-wrap items-center justify-between gap-3">
           <p role="status" className="flex items-center gap-2 text-sm">
-            {!pauseReason && <Loader2 size={16} className="animate-spin" />}
-            {t(`pictureEdit.waiting.${pauseReason ?? 'working'}`)}
+            {!pause && <Loader2 size={16} className="animate-spin" />}
+            {t(`pictureEdit.waiting.${pause ?? 'working'}`)}
           </p>
           {discardButton(t('common.cancel'))}
         </div>
       )}
       {proposal?.state === 'failed' && (
         <>
-          <p role="alert" className="mb-4 text-sm font-medium text-error">
+          <p
+            role={proposal.error === 'unsuitable' ? undefined : 'alert'}
+            className={`mb-4 text-sm font-medium ${proposal.error === 'unsuitable' ? 'text-ink-soft' : 'text-error'}`}
+          >
             {t(`pictureEdit.failed.${proposal.error ?? 'failed'}`)}
           </p>
           <div className="flex flex-wrap gap-3">
-            {requestButton(t('common.retry'), proposal.isNewWanted)}
+            {requestButton(
+              t(
+                proposal.error === 'unsuitable'
+                  ? 'pictureEdit.request'
+                  : 'common.retry',
+              ),
+              proposal.isNewWanted,
+            )}
             {discardButton(t('pictureEdit.without'))}
           </div>
         </>

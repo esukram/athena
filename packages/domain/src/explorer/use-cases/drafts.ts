@@ -74,7 +74,9 @@ export function getReviewList(
 ): ReviewList {
   const items = [
     ...draftRepository.getByLectureId(lectureId),
-    ...proposalRepository.getByLectureId(lectureId),
+    ...proposalRepository
+      .getByLectureId(lectureId)
+      .filter(({ error }) => error !== 'unsuitable'),
   ];
   const waiting = new Set(
     items.filter((item) => item.dueAt === null).map((item) => item.chapterId),

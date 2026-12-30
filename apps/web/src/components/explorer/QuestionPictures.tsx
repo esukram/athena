@@ -1,15 +1,21 @@
+import { ImagePlus } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 
 import { useRef, useState } from 'react';
 
 import type { Question } from '@athena/api';
-import { type PlacePictureView, cardTitle } from '@athena/domain/explorer';
+import {
+  type PlacePictureView,
+  cardTitle,
+  isPictureMissing,
+} from '@athena/domain/explorer';
 
 import { useLoadedFresh } from '../../hooks/useLoadedFresh';
 import { useRefreshPictures } from '../../hooks/useRefreshPictures';
 import { revealMessage } from '../../utils/revealMessage';
 import { trpc } from '../../utils/trpc';
 import { Button } from '../buttons/Button';
+import { ConfirmCostsModal } from './ConfirmCostsModal';
 import { PictureEditor, type PictureEditorProps } from './PictureEditor';
 
 type QuestionPicturesProps = Omit<
@@ -23,7 +29,9 @@ type QuestionPicturesProps = Omit<
 };
 
 const stateOf = ({ current, proposal }: PlacePictureView) =>
-  proposal?.state ?? (current ? 'shown' : 'none');
+  proposal?.error === 'unsuitable'
+    ? 'unsuitable'
+    : (proposal?.state ?? (current ? 'shown' : 'none'));
 
 /** The pictures beside the exam content, one per Question. */
 export const QuestionPictures = ({
@@ -52,9 +60,23 @@ export const QuestionPictures = ({
   const request = trpc.explorer.requestPicture.useMutation({
     onSuccess: refresh,
   });
+  const requestMissing = trpc.explorer.requestMissingPictures.useMutation({
+    onSuccess: refresh,
+  });
+  const requests = [request, requestMissing];
+  const isBusy = requests.some((mutation) => mutation.isPending);
+  const [isConfirming, setIsConfirming] = useState(false);
   const isLoaded = useLoadedFresh([query]);
   if (!isLoaded || !query.data || questions.length === 0) return null;
   const { pictures, pauseReason } = query.data;
+  const missingIds = questions
+    .filter(({ id, answer }) => answer.trim() && isPictureMissing(pictures[id]))
+    .map(({ id }) => id);
+  /** The actions share one message: starting one removes it. */
+  const start = (fallback?: HTMLElement) => {
+    onStart(fallback);
+    requests.forEach((mutation) => mutation.reset());
+  };
 
   const open = (id: string | null) => {
     if (isDirty && !confirm(t('lessonEdit.confirmDiscard'))) return;
@@ -72,7 +94,29 @@ export const QuestionPictures = ({
       <p className="mb-4 max-w-2xl text-sm text-ink-soft">
         {t('questionPictures.hint')}
       </p>
-      {request.isError && (
+      {missingIds.length > 1 && (
+        <Button
+          variant="secondary"
+          disabled={isBusy}
+          onClick={() => setIsConfirming(true)}
+          className="mb-4 flex items-center gap-2"
+        >
+          <ImagePlus size={17} />
+          {t('questionPictures.createMissing', { count: missingIds.length })}
+        </Button>
+      )}
+      {isConfirming && (
+        <ConfirmCostsModal
+          count={missingIds.length}
+          onCancel={() => setIsConfirming(false)}
+          onConfirm={() => {
+            setIsConfirming(false);
+            start(buttonsRef.current.get(missingIds[0]));
+            requestMissing.mutate({ chapterId, questionIds: missingIds });
+          }}
+        />
+      )}
+      {requests.some((mutation) => mutation.isError) && (
         <p
           ref={revealMessage}
           role="alert"
@@ -120,12 +164,12 @@ export const QuestionPictures = ({
                   size="sm"
                   className="shrink-0 scroll-mt-below-app-header"
                   variant={state === 'none' ? 'secondary' : 'ghost'}
-                  disabled={request.isPending}
+                  disabled={isBusy}
                   aria-expanded={view && isOpen}
                   aria-describedby={`picture-of-${id} picture-state-${id}`}
                   onClick={() => {
                     if (view) return open(isOpen ? null : id);
-                    onStart();
+                    start();
                     request.mutate({
                       chapterId,
                       questionId: id,

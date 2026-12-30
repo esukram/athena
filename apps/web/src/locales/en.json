@@ -307,7 +307,8 @@
       "unavailable": "OpenAI is not available right now.",
       "refused": "OpenAI’s safety filter rejected this picture. Trying again often works.",
       "failed": "No picture was made.",
-      "interrupted": "Athena was restarted while the picture was being made."
+      "interrupted": "Athena was restarted while the picture was being made.",
+      "unsuitable": "There is nothing here that a picture would help to recognise. You can have one made anyway."
     },
     "proposal": "Learners will not see this picture until you accept it. Check that it is right and that every label is in the right place.",
     "shared_one": "This picture is also shown in another place. Changes apply there, too.",
@@ -336,7 +337,22 @@
       "waiting": "Is being made",
       "failed": "Not made",
       "ready": "To review",
-      "shown": "Accepted"
-    }
+      "shown": "Accepted",
+      "unsuitable": "No picture needed"
+    },
+    "createMissing": "Create missing pictures ({{count}})"
+  },
+  "confirmCosts": {
+    "title": "Create all missing pictures?",
+    "pictures": "Missing pictures",
+    "each": "Cost per picture, about",
+    "total": "Total cost, at most about",
+    "time": "Time, up to about",
+    "minutes_one": "{{count}} minute",
+    "minutes_other": "{{count}} minutes",
+    "noLimit": "The daily limit does not apply. OpenAI charges the costs to your account.",
+    "skipped": "Questions that need no picture are skipped.",
+    "review": "Learners see a picture only after you have checked and accepted it.",
+    "confirm": "Confirm costs"
   }
 }

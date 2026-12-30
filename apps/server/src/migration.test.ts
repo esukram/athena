@@ -104,6 +104,7 @@ describe('runMigrations picture proposals', () => {
       ...place,
       dueAt: 5,
       isNewWanted: true,
+      isBulk: false,
       plan: null,
       isPainting: false,
       illustrationId: null,

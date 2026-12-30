@@ -108,6 +108,7 @@ async function mockApi(
           proposal: {
             state: 'ready',
             isNewWanted: false,
+            isBulk: false,
             error: null,
             picture: {
               id: 'q-picture',
@@ -146,6 +147,21 @@ async function mockApi(
         lesson = lesson && { ...lesson, picture: saved };
         return reply(null);
       }
+      case 'explorer.requestMissingPictures':
+        for (const id of route.request().postDataJSON().questionIds) {
+          questionPictures[id] = {
+            current: null,
+            proposal: {
+              state: 'waiting',
+              isNewWanted: false,
+              isBulk: true,
+              error: null,
+              picture: null,
+            },
+            placeCount: 0,
+          };
+        }
+        return reply(null);
       case 'explorer.removePicture':
         delete questionPictures[route.request().postDataJSON().questionId];
         return reply(null);
@@ -515,6 +531,7 @@ test('a picture is corrected and accepted, then explains its parts', async ({
   picture.proposal = {
     state: 'ready',
     isNewWanted: false,
+    isBulk: false,
     error: null,
     picture: {
       id: 'p1',
@@ -614,6 +631,33 @@ test('a picture for one question is accepted and shown beside its answer', async
     page.getByRole('heading', { name: 'Virchow-Trias' }),
   ).toBeVisible();
   await expect(image).toHaveCount(0);
+});
+
+test('all missing pictures are made only after their cost is confirmed', async ({
+  page,
+}) => {
+  const { questionPictures } = await mockApi(page, 'ready');
+  await page.goto(`/#/explore/${lectureId}/c1/edit`);
+  const create = page.getByRole('button', {
+    name: 'Create missing pictures (2)',
+  });
+  await create.click();
+  const dialog = page.getByRole('dialog', {
+    name: 'Create all missing pictures?',
+  });
+  await expect(dialog.getByText('$0.16')).toBeVisible();
+  await dialog.getByRole('button', { name: 'Cancel' }).click();
+  await expect(dialog).toHaveCount(0);
+  await expect(create).toBeFocused();
+  expect(questionPictures).toEqual({});
+
+  await create.click();
+  await dialog.getByRole('button', { name: 'Confirm costs' }).click();
+  await expect(page.getByText('Is being made')).toHaveCount(2);
+  await expect(create).toHaveCount(0);
+  await expect(
+    page.getByRole('button', { name: 'Show' }).first(),
+  ).toBeFocused();
 });
 
 test('a correction reaches the other form of the same picture', async ({
