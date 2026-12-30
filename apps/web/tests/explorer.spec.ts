@@ -593,14 +593,18 @@ test('reviewing goes from one draft to the next', async ({ page }) => {
   drafts.set('c1', readyDraft('Thrombose'));
   drafts.set('c2', readyDraft('Embolie'));
   await page.goto(`/#/explore/${lectureId}/c2`);
-  await page.getByRole('button', { name: 'To review (2)' }).click();
+  await page.getByRole('button', { name: '2 chapters to review' }).click();
 
-  await expect(page.getByText('2 drafts left to review')).toBeVisible();
+  await expect(
+    page.getByText('Chapter 1 · 2 chapters left to review'),
+  ).toBeVisible();
   await expect(page.getByLabel('Title')).toHaveValue('Thrombose');
   await page.getByRole('button', { name: 'Accept' }).click();
 
   await expect(page).toHaveURL(/c2\/edit\?review&from=c2$/);
-  await expect(page.getByText('1 draft left to review')).toBeVisible();
+  await expect(
+    page.getByText('Chapter 2 · 1 chapter left to review'),
+  ).toBeVisible();
   await expect(page.getByLabel('Title')).toHaveValue('Embolie');
   await page.getByRole('button', { name: 'Skip' }).click();
   await expect(page).toHaveURL(new RegExp(`#/explore/${lectureId}/c2$`));
@@ -614,10 +618,10 @@ test('a review ends at the question where it was started', async ({ page }) => {
     drafts.set('c2', readyDraft('Embolie'));
     await page.goto('/');
     await page.goto(`/#/explore/${lectureId}/c1?step=read&question=q2`);
-    await page.getByRole('button', { name: 'To review (2)' }).click();
+    await page.getByRole('button', { name: '2 chapters to review' }).click();
     await page.getByRole('button', { name: 'Accept' }).click();
     // The last draft is one of another chapter.
-    await expect(page.getByText('1 draft left to review')).toBeVisible();
+    await expect(page.getByText('1 chapter left to review')).toBeVisible();
     await expect(page.getByLabel('Title')).toHaveValue('Embolie');
   };
   const heading = page.getByRole('heading', { name: 'Virchow-Trias' });
@@ -711,6 +715,13 @@ test('a picture for one question is accepted and shown beside its answer', async
   });
   await row.getByRole('button', { name: 'Create picture' }).click();
   await expect(row.getByText('To review')).toBeVisible();
+  // The picture is far below the text, so the top of the page leads to it.
+  const jump = page.getByRole('button', {
+    name: '1 picture to review in this chapter',
+  });
+  await jump.click();
+  await expect(row.getByRole('heading')).toBeFocused();
+  await expect(row.getByRole('heading')).toBeInViewport();
 
   await row.getByRole('button', { name: 'Show' }).click();
   await row.getByLabel('Name of label 1').fill('Gerinnsel');
@@ -720,6 +731,7 @@ test('a picture for one question is accepted and shown beside its answer', async
   await row.getByRole('button', { name: 'Accept picture' }).click();
   // The author stays, as there can be more to check.
   await expect(row.getByText('Accepted')).toBeVisible();
+  await expect(jump).toHaveCount(0);
   await expect(row.getByRole('button', { name: 'Show' })).toBeFocused();
 
   await page.goto(`/#/explore/${lectureId}/c1?step=read`);

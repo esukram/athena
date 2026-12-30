@@ -26,6 +26,7 @@ import { Button } from '../components/buttons/Button';
 import { DraftPanel } from '../components/explorer/DraftPanel';
 import { ExplorerGate } from '../components/explorer/ExplorerGate';
 import { PictureSection } from '../components/explorer/PictureSection';
+import { PicturesToReview } from '../components/explorer/PicturesToReview';
 import { QuestionPictures } from '../components/explorer/QuestionPictures';
 import { pathFromEditor } from '../components/explorer/steps';
 import { useConfirmLeave } from '../hooks/useConfirmLeave';
@@ -39,8 +40,8 @@ const INTRO_MAX = 600;
 
 /**
  * `#/explore/:id/:chapterId/edit`: writes the way into one Chapter. With
- * `?review`, it goes on to the next draft that awaits the author. It
- * leads back to the `?step=&question=` it was opened from.
+ * `?review`, it goes on to the next Chapter that awaits the author. It leads
+ * back to the `?step=&question=` it was opened from.
  */
 export const LessonEdit = () => {
   const { id, chapterId } = useParams<{ id: string; chapterId: string }>();
@@ -173,6 +174,10 @@ const LessonForm = ({
   const { search, state } = useLocation();
   const isReview = searchParams.has('review');
   const toReview = useReviewList(lectureId);
+  const { data: chapters = [] } = trpc.chapters.getChapters.useQuery({
+    lectureId,
+  });
+  const number = chapters.findIndex(({ id }) => id === chapterId) + 1;
   const goOn = () => {
     const position = toReview.indexOf(chapterId);
     const next = [
@@ -291,10 +296,16 @@ const LessonForm = ({
       <h1 className="text-3xl md:text-4xl">{t('lessonEdit.title')}</h1>
       {isReview && toReview.length > 0 && (
         <p className="mt-2 text-sm font-semibold text-accent-soft-ink">
+          {number > 0 && `${t('lessonEdit.chapter', { number })} · `}
           {t('lessonEdit.toReview', { count: toReview.length })}
         </p>
       )}
       <p className="mt-2 max-w-2xl text-ink-soft">{t('lessonEdit.subtitle')}</p>
+      <PicturesToReview
+        chapterId={chapterId}
+        questions={questions}
+        hasLesson={lesson !== null}
+      />
       {lesson?.isStale && (
         <p
           role="status"

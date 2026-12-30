@@ -238,7 +238,7 @@ const Explorer = () => {
                   {t('explorer.toReview', { count: toReview.length })}
                 </span>
                 <span aria-hidden className="sm:hidden">
-                  {toReview.length}
+                  {t('explorer.toReviewShort', { count: toReview.length })}
                 </span>
               </Button>
             )}
