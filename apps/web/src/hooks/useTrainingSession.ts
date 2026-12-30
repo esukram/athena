@@ -3,7 +3,6 @@ import { useLocation, useNavigate, useNavigationType } from 'react-router-dom';
 import {
   useCallback,
   useEffect,
-  useLayoutEffect,
   useRef,
   useState,
   useSyncExternalStore,
@@ -354,13 +353,10 @@ export function useTrainingSession({
       toQuestionId?: string,
       {
         replace = false,
-        flushSync = false,
         toSeed = seed,
         state,
       }: {
         replace?: boolean;
-        /** Render within the call. Not possible in an effect. */
-        flushSync?: boolean;
         toSeed?: number;
         state?: Pick<
           TrainingLocationState,
@@ -375,7 +371,6 @@ export function useTrainingSession({
         },
         {
           replace,
-          flushSync,
           state: {
             ...(replace && {
               skipReview,
@@ -431,48 +426,15 @@ export function useTrainingSession({
     if (start) goTo(start, undefined, { replace: true });
   }, [start, goTo]);
 
-  // Where the learner is on the way to. The page stays until the navigation has
-  // rendered, so the second click of a double click still reaches it: it must
-  // neither add another history entry nor save the flag again. Reset instead of
-  // comparing keys, because Back returns to an entry with the same key. Back can
-  // also overtake the navigation: then the key never changes, and only
-  // `popstate` tells.
-  // A layout effect, so that no click on the new card finds the guard still set.
-  const pendingRef = useRef<string | null>(null);
-  useLayoutEffect(() => {
-    const release = () => {
-      pendingRef.current = null;
-    };
-    release();
-    window.addEventListener('popstate', release);
-    return () => window.removeEventListener('popstate', release);
-  }, [location.key]);
-
-  /** Navigates, unless the learner is already on the way to that target. */
-  const leaveFor = (target: string, leave: () => void) => {
-    if (pendingRef.current === target) return;
-    pendingRef.current = target;
-    leave();
-  };
-
-  /** `goTo` from anywhere on the page: the last of several targets wins. */
-  const jumpTo = (...args: Parameters<typeof goTo>) =>
-    leaveFor(`${args[0]}/${args[1] ?? ''}`, () => goTo(...args));
-
-  /** `goTo` for leaving the current card, at most once until that rendered. */
-  const stepTo: typeof jumpTo = (...args) => {
-    if (pendingRef.current === null) jumpTo(...args);
-  };
-
   /** To a Question where the learner is: in the Chapter or in the round. */
   const goToQuestion = (id: string, finished?: boolean) => {
     if (!isReview) {
-      stepTo(routeChapter?.id, id, { state: { finished } });
+      goTo(routeChapter?.id, id, { state: { finished } });
       return;
     }
     // Always with the order: a reload shuffles the remaining cards differently.
     const queue = questions.map((q) => q.id);
-    stepTo(REVIEW_CHAPTER, id, {
+    goTo(REVIEW_CHAPTER, id, {
       state: { roundId, queue, afterTraining, finished },
     });
   };
@@ -483,7 +445,7 @@ export function useTrainingSession({
     if (step?.kind === 'question') {
       goToQuestion(questions[step.questionIndex].id);
     } else if (step?.kind === 'chapter-start') {
-      stepTo(chapters[step.chapterIndex].id);
+      goTo(chapters[step.chapterIndex].id);
     }
   };
 
@@ -497,36 +459,30 @@ export function useTrainingSession({
     if (step?.kind === 'question') {
       goToQuestion(questions[step.questionIndex].id);
     } else if (step?.kind === 'chapter-end') {
-      stepTo(chapters[step.chapterIndex].id, LAST_QUESTION);
+      goTo(chapters[step.chapterIndex].id, LAST_QUESTION);
     }
   };
 
-  // The jumps from the sidebar render within the click. If the new place is loaded,
-  // an arrow key right after it starts from there, instead of being ignored as a
-  // second step. A second click finds the new place too: `replace` handles that.
-
-  /** Opens the Chapter at its start; if it is there, without a new entry. */
+  /**
+   * Opens the Chapter at its start; if it is there, without a new entry. So the
+   * second click of a double click adds none.
+   */
   const selectChapter = (target: Chapter) =>
-    jumpTo(target.id, undefined, {
-      flushSync: true,
+    goTo(target.id, undefined, {
       replace:
-        pendingRef.current === null &&
-        target.id === chapterId &&
-        questionIndex === 0 &&
-        status !== 'finished',
+        target.id === chapterId && questionIndex === 0 && status !== 'finished',
     });
 
   /** Opens the Review with a new round of what is flagged by now. */
   const startReview = () =>
-    jumpTo(REVIEW_CHAPTER, undefined, {
-      flushSync: true,
-      replace: pendingRef.current === null && isReview && !questionId,
+    goTo(REVIEW_CHAPTER, undefined, {
+      replace: isReview && !questionId,
       state: { afterTraining: afterTraining || status === 'finished' },
     });
 
   /** From a card of the Review to the same card in its Chapter. */
   const goToOrigin = () => {
-    if (chapter && question) stepTo(chapter.id, question.id);
+    if (chapter && question) goTo(chapter.id, question.id);
   };
 
   /** Switches the order. That is not a new start, so it skips the Review. */
@@ -537,7 +493,7 @@ export function useTrainingSession({
       focusShuffle: byKeyboard,
       afterTraining,
     };
-    leaveFor(path, () => navigate(path, { state }));
+    navigate(path, { state });
   };
 
   // Resolve the placeholder once the Chapter's Questions are known. The
@@ -614,7 +570,7 @@ export function useTrainingSession({
    * comes up again at the end of the round; as the last card, right away.
    */
   const reviewAgain = () => {
-    if (!question || pendingRef.current !== null) return;
+    if (!question) return;
     updateQuestion.mutate({ id: question.id, isAnnotated: true });
     if (!isReview) {
       gotIt();
@@ -624,7 +580,7 @@ export function useTrainingSession({
       .map((q) => q.id)
       .filter((id) => id !== question.id);
     const following = questions[questionIndex + 1];
-    stepTo(REVIEW_CHAPTER, (following ?? question).id, {
+    goTo(REVIEW_CHAPTER, (following ?? question).id, {
       replace: !following,
       state: { roundId, queue: [...others, question.id], afterTraining },
     });
@@ -632,7 +588,7 @@ export function useTrainingSession({
 
   /** Take the current Question out of the Review, then move on. */
   const mastered = () => {
-    if (!question || pendingRef.current !== null) return;
+    if (!question) return;
     updateQuestion.mutate({ id: question.id, isAnnotated: false });
     gotIt();
   };

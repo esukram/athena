@@ -178,52 +178,12 @@ test.describe('Reorder Chapters', () => {
     page,
   }) => {
     await page.goto('/#/edit/lecture-1');
-    await expect(page.getByText('Introduction')).toBeVisible();
+    const row = page.locator('[data-chapter-id="chapter-2"]');
+    const position = row.getByRole('combobox', { name: 'Chapter position' });
 
-    // Second chapter's up button should be enabled
-    const upButtons = page.getByRole('button', { name: 'Move up' });
-    await expect(upButtons.nth(1)).toBeEnabled();
-
-    // Click should not throw an error
-    await upButtons.nth(1).click();
-
-    // Button should still be visible after click (UI doesn't break)
-    await expect(upButtons.nth(0)).toBeVisible();
-  });
-
-  test('clicking down arrow on first chapter triggers reorder', async ({
-    page,
-  }) => {
-    await page.goto('/#/edit/lecture-1');
-    await expect(page.getByText('Introduction')).toBeVisible();
-
-    // First chapter's down button should be enabled
-    const downButtons = page.getByRole('button', { name: 'Move down' });
-    await expect(downButtons.first()).toBeEnabled();
-
-    // Click should not throw an error
-    await downButtons.first().click();
-
-    // Button should still be visible after click (UI doesn't break)
-    await expect(downButtons.first()).toBeVisible();
-  });
-
-  test('selecting position from dropdown triggers reorder', async ({
-    page,
-  }) => {
-    await page.goto('/#/edit/lecture-1');
-    await expect(page.getByText('Introduction')).toBeVisible();
-
-    // Get the first chapter's position dropdown
-    const dropdowns = page.getByRole('combobox', { name: 'Chapter position' });
-    const firstDropdown = dropdowns.first();
-
-    // Should be able to select a different position
-    await expect(firstDropdown).toBeEnabled();
-    await firstDropdown.selectOption('2');
-
-    // Dropdown should still be visible after selection (UI doesn't break)
-    await expect(firstDropdown).toBeVisible();
+    await expect(position).toHaveValue('1');
+    await row.getByRole('button', { name: 'Move up' }).click();
+    await expect(position).toHaveValue('0');
   });
 
   test('the focus stays on the button of a chapter that moves', async ({

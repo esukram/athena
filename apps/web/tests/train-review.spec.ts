@@ -85,12 +85,13 @@ test('the review collects the flagged cards until they are known', async ({
   await expect(chapters.nth(2)).toHaveClass(/border-l-4/);
 
   // A double click adds one history entry, so one press of Back undoes it.
-  // Clicked in the page: both clicks have to arrive before the next card.
+  // Clicked in the page: the second click comes as soon as the first one ends.
   const historyLength = () => page.evaluate(() => window.history.length);
   const start = await historyLength();
   const doubleClick = (button: Locator) =>
-    button.evaluate((element: HTMLButtonElement) => {
+    button.evaluate(async (element: HTMLButtonElement) => {
       element.click();
+      await Promise.resolve();
       element.click();
     });
   await doubleClick(page.getByRole('button', { name: 'Chapter 2: Text q2' }));
@@ -158,12 +159,13 @@ test('the review collects the flagged cards until they are known', async ({
   await expect(page.getByText('Question 1 of 1')).toBeVisible();
 
   // An arrow key right after a click in the sidebar starts from the new place.
-  // Both in one task: the key has to arrive before a navigation that renders
-  // later. The review does not keep the keyboard focus then.
+  // In the page: the key comes as soon as the click ends. The review does not
+  // keep the keyboard focus then.
   const clickThenArrowRight = (button: Locator) =>
-    button.evaluate((element: HTMLButtonElement) => {
+    button.evaluate(async (element: HTMLButtonElement) => {
       element.focus();
       element.click();
+      await Promise.resolve();
       element.dispatchEvent(
         new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true }),
       );

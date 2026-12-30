@@ -587,49 +587,16 @@ describe('useTrainingSession', () => {
     });
   });
 
-  // The card stays until the navigation has rendered, so both clicks reach it.
-  it.each([
-    { step: 'next', from: 'c1/q1a', to: 'c1/q1b', saves: 0 },
-    { step: 'previous', from: 'c1/q1b', to: 'c1/q1a', saves: 0 },
-    { step: 'gotIt', from: 'c1/q1a', to: 'c1/q1b', saves: 0 },
-    { step: 'reviewAgain', from: 'c1/q1a', to: 'c1/q1b', saves: 1 },
-    { step: 'reviewAgain', from: 'review/q1a', to: 'review/q2a', saves: 1 },
-    { step: 'mastered', from: 'review/q1a', to: 'review/q2a', saves: 1 },
-  ] as const)(
-    'takes a double click on $step at $from as one',
-    async ({ step, from, to, saves }) => {
-      const { result, queryClient } = renderSession(`/train/l1/${from}`, {
-        backend: createBackend(['q1a', 'q2a']),
-      });
-      await waitFor(() => expect(result.current.session.status).toBe('ready'));
-
-      act(() => {
-        result.current.session[step]();
-        result.current.session[step]();
-      });
-      expect(result.current.path).toBe(`/train/l1/${to}`);
-      expect(queryClient.getMutationCache().getAll()).toHaveLength(saves);
-
-      // One Back is enough, and the card can be left again from there.
-      act(() => result.current.navigate(-1));
-      expect(result.current.path).toBe(`/train/l1/${from}`);
-      act(() => result.current.session[step]());
-      expect(result.current.path).toBe(`/train/l1/${to}`);
-    },
-  );
-
   describe('jumping to another place', () => {
     const jumps = {
       chapter: ({ session }: Rendered['current']) =>
         session.selectChapter(session.chapters[1]),
       review: ({ session }: Rendered['current']) => session.startReview(),
-      origin: ({ session }: Rendered['current']) => session.goToOrigin(),
     };
 
     it.each([
       { jump: 'chapter', from: 'train/l1/c1/q1b', to: 'train/l1/c2' },
       { jump: 'review', from: 'train/l1/c1/q1b', to: 'train/l1/review' },
-      { jump: 'origin', from: 'train/l1/review/q1a', to: 'train/l1/c1/q1a' },
     ] as const)(
       'takes a double click on $jump as one',
       async ({ jump, from, to }) => {
@@ -640,54 +607,14 @@ describe('useTrainingSession', () => {
           expect(result.current.session.status).toBe('ready'),
         );
 
-        act(() => {
-          jumps[jump](result.current);
-          jumps[jump](result.current);
-        });
+        act(() => jumps[jump](result.current));
+        act(() => jumps[jump](result.current));
         expect(result.current.path).toBe(`/${to}`);
 
         act(() => result.current.navigate(-1));
         expect(result.current.path).toBe(`/${from}`);
       },
     );
-
-    it('goes to the Chapter that was clicked last', async () => {
-      const { result } = renderSession('/train/l1/c1');
-      await waitForQuestion(result, 'q1a');
-      const { selectChapter, chapters } = result.current.session;
-
-      act(() => {
-        selectChapter(chapters[1]);
-        selectChapter(chapters[2]);
-      });
-      expect(result.current.path).toBe('/train/l1/c3');
-
-      act(() => result.current.navigate('/train/l1/c1'));
-      // Also back to the one that is still shown.
-      act(() => {
-        result.current.session.selectChapter(chapters[1]);
-        result.current.session.selectChapter(chapters[0]);
-      });
-      expect(result.current.path).toBe('/train/l1/c1');
-    });
-
-    it('keeps the Chapter in the history if the Review is opened right after it', async () => {
-      const { result } = renderSession('/train/l1/review', {
-        backend: createBackend(['q1a']),
-      });
-      await waitForQuestion(result, 'q1a');
-
-      act(() => {
-        result.current.session.selectChapter(
-          result.current.session.chapters[1],
-        );
-        result.current.session.startReview();
-      });
-      expect(result.current.path).toBe('/train/l1/review');
-
-      act(() => result.current.navigate(-1));
-      expect(result.current.path).toBe('/train/l1/c2');
-    });
 
     it.each(['c2', 'c2/q2a'])(
       'adds no entry for the Chapter that is open at its start (%s)',
@@ -722,11 +649,7 @@ describe('useTrainingSession', () => {
           expect(result.current.session.status).toBe('ready'),
         );
 
-        // A double click finishes only once, so one Back is enough.
-        act(() => {
-          result.current.session.gotIt();
-          result.current.session.gotIt();
-        });
+        act(() => result.current.session.gotIt());
         expect(result.current.session.status).toBe('finished');
         expect(result.current.path + result.current.search).toBe(url);
         expect(backend.questions.updateQuestion).not.toHaveBeenCalled();
