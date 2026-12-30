@@ -239,7 +239,9 @@
     "explored": "Completed",
     "loadFailed": "The chapter could not be loaded.",
     "listen": "Read intro aloud",
-    "toReview": "To review ({{count}})",
+    "toReview_one": "1 chapter to review",
+    "toReview_other": "{{count}} chapters to review",
+    "toReviewShort": "{{count}} ch.",
     "closeLabel": "Close explanation"
   },
   "lessonEdit": {
@@ -262,8 +264,11 @@
     "cardsChanged": "The cards changed while you were writing. Check whether your text still fits.",
     "cardsReviewed": "Checked",
     "skip": "Skip",
-    "toReview_one": "1 draft left to review",
-    "toReview_other": "{{count}} drafts left to review",
+    "chapter": "Chapter {{number}}",
+    "toReview_one": "1 chapter left to review",
+    "toReview_other": "{{count}} chapters left to review",
+    "picturesToReview_one": "1 picture to review in this chapter",
+    "picturesToReview_other": "{{count}} pictures to review in this chapter",
     "savedPartly": "Saved. There are more changes on this page that are not saved yet."
   },
   "lessonDraft": {

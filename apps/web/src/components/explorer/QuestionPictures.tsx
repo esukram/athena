@@ -147,6 +147,7 @@ export const QuestionPictures = ({
                 <div className="min-w-0 flex-1">
                   <h3
                     id={`picture-of-${id}`}
+                    tabIndex={-1}
                     className="text-base wrap-break-word"
                   >
                     {cardTitle(question)}

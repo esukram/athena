@@ -239,7 +239,9 @@
     "explored": "Abgeschlossen",
     "loadFailed": "Das Kapitel konnte nicht geladen werden.",
     "listen": "Einstieg vorlesen",
-    "toReview": "Zu prüfen ({{count}})",
+    "toReview_one": "1 Kapitel zu prüfen",
+    "toReview_other": "{{count}} Kapitel zu prüfen",
+    "toReviewShort": "{{count}} Kap.",
     "closeLabel": "Erklärung schließen"
   },
   "lessonEdit": {
@@ -262,8 +264,11 @@
     "cardsChanged": "Die Karten haben sich geändert, während du geschrieben hast. Prüfe, ob dein Text noch passt.",
     "cardsReviewed": "Geprüft",
     "skip": "Überspringen",
-    "toReview_one": "Noch 1 Entwurf zu prüfen",
-    "toReview_other": "Noch {{count}} Entwürfe zu prüfen",
+    "chapter": "Kapitel {{number}}",
+    "toReview_one": "Noch 1 Kapitel zu prüfen",
+    "toReview_other": "Noch {{count}} Kapitel zu prüfen",
+    "picturesToReview_one": "1 Bild in diesem Kapitel zu prüfen",
+    "picturesToReview_other": "{{count}} Bilder in diesem Kapitel zu prüfen",
     "savedPartly": "Gespeichert. Auf dieser Seite gibt es noch weitere Änderungen, die nicht gespeichert sind."
   },
   "lessonDraft": {
