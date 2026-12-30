@@ -185,7 +185,7 @@ export function ChapterSidebar<T extends ChapterItem>({
                     : 'text-on-surface hover:bg-bg-tint'
                 }`}
               >
-                <span className="text-sm wrap-break-words flex items-center gap-2">
+                <span className="text-sm wrap-anywhere hyphens-auto flex items-center gap-2">
                   <span className="flex-1">
                     {originalIndex + 1}. {getDisplayText(chapter)}
                   </span>
