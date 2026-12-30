@@ -9,16 +9,13 @@
 .github
 .husky
 .claude
-.gemini
-.windsurf
 .vscode
-.agent
+.agents
 .env*
 athena.db
 /explorer/
 *.md
 LICENSE
-skills
 apps/web/tests
 apps/web/playwright.config.ts
 apps/web/vitest.config.ts
