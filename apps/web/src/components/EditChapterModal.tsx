@@ -47,6 +47,8 @@ const deletedTexts = {
 
 interface EditChapterModalProps {
   edit: ChapterEdit;
+  /** The Question to start with. Without it, or if it is gone, the first one. */
+  initialQuestionId?: string;
   existingAssociations?: string[];
 }
 
@@ -67,6 +69,7 @@ const isLeavingEditor: BlockerFunction = ({
 
 export const EditChapterModal = ({
   edit,
+  initialQuestionId,
   existingAssociations = [],
 }: EditChapterModalProps) => {
   const { t } = useTranslation();
@@ -109,9 +112,13 @@ export const EditChapterModal = ({
     { isLeaving: isLeavingEditor, onLeave: close },
   );
 
-  // Accordion: at most one Question expanded, the first one on open.
+  // The editor already starts at the first Question, so that needs no scrolling.
+  const [scrollToKey] = useState(
+    () => questions.slice(1).find((q) => q.key === initialQuestionId)?.key,
+  );
+  // Accordion: at most one Question expanded.
   const [expandedKey, setExpandedKey] = useState<string | null>(
-    questions[0]?.key ?? null,
+    scrollToKey ?? questions[0]?.key ?? null,
   );
   const [previewKeys, setPreviewKeys] = useState<ReadonlySet<string>>(
     () => new Set(),
@@ -127,6 +134,14 @@ export const EditChapterModal = ({
     if (key) setExpandedKey(key);
   };
   const expandButtonsRef = useRef(new Map<string, HTMLButtonElement>());
+  // Runs after the layout effect of `Modal`, which opens the dialog.
+  useLayoutEffect(() => {
+    const button = scrollToKey && expandButtonsRef.current.get(scrollToKey);
+    if (!button) return;
+    button.scrollIntoView({ block: 'start' });
+    // Tab goes on from here. Not a field: that would open a phone's keyboard.
+    button.focus({ preventScroll: true });
+  }, [scrollToKey]);
   // The focused button disappears with its Question, so move the focus to a
   // neighbour first.
   const focusNeighbour = (index: number) => {
@@ -497,7 +512,7 @@ export const EditChapterModal = ({
                         if (e.key === 'Enter' && e.repeat) e.preventDefault();
                       }}
                       aria-expanded={isExpanded}
-                      className="flex items-center gap-3 flex-1 min-w-0 text-left after:absolute after:inset-0"
+                      className="flex items-center gap-3 flex-1 min-w-0 scroll-mt-4 text-left after:absolute after:inset-0"
                     >
                       <span className="shrink-0 w-6 h-6 flex items-center justify-center bg-primary-100 text-primary-700 font-semibold rounded-full text-xs">
                         {index + 1}

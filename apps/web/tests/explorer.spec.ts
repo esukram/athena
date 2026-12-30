@@ -439,6 +439,59 @@ for (const [step, first] of [
   });
 }
 
+test('the chapter editor starts at the question on the page', async ({
+  page,
+}) => {
+  const { cards } = await mockApi(page, 'ready');
+  // Too many for the window. The first one has nothing to recall.
+  cards[0].answer = '';
+  for (let order = 2; order < 20; order++) {
+    cards.push({ ...cards[1], id: `more-${order}`, question: `More ${order}` });
+  }
+  const dialog = page.getByRole('dialog');
+  const row = (name: string) => dialog.getByRole('button', { name });
+  const openEditor = () =>
+    page.getByRole('button', { name: 'Edit Chapter' }).click();
+  const expectFirst = async () => {
+    await expect(row('1 ! Thrombose')).toHaveAttribute('aria-expanded', 'true');
+    await expect(dialog.getByLabel('Association')).toBeInViewport();
+    await dialog.getByRole('button', { name: 'Cancel' }).click();
+  };
+
+  for (const step of ['read', 'recall']) {
+    await page.goto(`/#/explore/${lectureId}/c1?step=${step}&question=more-12`);
+    await openEditor();
+    await expect(row('More 12')).toHaveAttribute('aria-expanded', 'true');
+    await expect(row('More 12')).toBeFocused();
+    await expect(
+      dialog.getByLabel('Question', { exact: true }),
+    ).toBeInViewport();
+    await expect(dialog.getByLabel('Answer')).toBeInViewport({ ratio: 1 });
+    await dialog.getByRole('button', { name: 'Cancel' }).click();
+  }
+
+  await page.goto(`/#/explore/${lectureId}/c1`);
+  await openEditor();
+  await expectFirst();
+
+  // The end of the recall step shows no question.
+  await page.goto(`/#/explore/${lectureId}/c1?step=recall&question=more-19`);
+  await page.getByRole('button', { name: 'Reveal answer' }).click();
+  await page.getByRole('button', { name: 'Got it' }).click();
+  await openEditor();
+  await expectFirst();
+
+  // Deleted in another tab while the page shows it.
+  await page.goto(`/#/explore/${lectureId}/c1?step=recall&question=more-12`);
+  await expect(page.getByRole('heading', { name: 'More 12' })).toBeVisible();
+  cards.splice(
+    cards.findIndex((card) => card.id === 'more-12'),
+    1,
+  );
+  await openEditor();
+  await expectFirst();
+});
+
 test('a mark that waits for the network says so, then leads on', async ({
   page,
   context,
