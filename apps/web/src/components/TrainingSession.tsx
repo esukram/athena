@@ -335,6 +335,7 @@ const TrainingSessionContent = ({
             getDisplayText={(chapter) =>
               highlightText(titleOf(chapter), searchQuery)
             }
+            hasTitles={session.hasFirstQuestions}
             highlightedChapterIds={session.annotatedChapterIds}
             searchInputRef={searchInputRef}
             chapterButtonsRef={chapterButtonsRef}

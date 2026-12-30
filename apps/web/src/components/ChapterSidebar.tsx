@@ -36,6 +36,8 @@ interface ChapterSidebarProps<T extends ChapterItem> {
   onSearchChange: (value: string) => void;
   /** Function to get display text for each chapter */
   getDisplayText: (chapter: T) => React.ReactNode;
+  /** Whether `getDisplayText` knows the titles; not while they load */
+  hasTitles?: boolean;
   /** Optional set of chapter IDs to highlight (e.g., annotated chapters) */
   highlightedChapterIds?: Set<string>;
   /** Optional ref for search input */
@@ -60,6 +62,7 @@ export function ChapterSidebar<T extends ChapterItem>({
   searchQuery,
   onSearchChange,
   getDisplayText,
+  hasTitles = true,
   highlightedChapterIds,
   searchInputRef,
   chapterButtonsRef,
@@ -68,6 +71,7 @@ export function ChapterSidebar<T extends ChapterItem>({
   const { t } = useTranslation();
   const listRef = useRef<HTMLElement>(null);
   const focusAtBlurRef = useRef<Element>(null);
+  const scrolledAwayFromRef = useRef<number>(null);
 
   // `scrollIntoView` would also scroll the page, which can be somewhere else.
   const scrollListToActiveEntry = useEffectEvent(() => {
@@ -88,6 +92,28 @@ export function ChapterSidebar<T extends ChapterItem>({
   useLayoutEffect(() => {
     if (!isFiltered) scrollListToActiveEntry();
   }, [isFiltered]);
+
+  // Titles that arrive late make the rows higher, which can push the active
+  // entry out of the list. If the user has scrolled away from it, it stays out.
+  const handleTitles = useEffectEvent(() => {
+    if (!isFiltered && scrolledAwayFromRef.current !== selectedIndex) {
+      scrollListToActiveEntry();
+    }
+  });
+  useLayoutEffect(() => {
+    if (hasTitles) handleTitles();
+  }, [hasTitles]);
+
+  // Not `scroll`: the entry is also out of view while the list scrolls to it.
+  const handleScrollEnd = ({ currentTarget }: React.UIEvent<HTMLElement>) => {
+    const entry = chapterButtonsRef?.current?.get(selectedIndex);
+    if (!entry) return;
+    const listBox = currentTarget.getBoundingClientRect();
+    const entryBox = entry.getBoundingClientRect();
+    const isOutside =
+      entryBox.bottom <= listBox.top || entryBox.top >= listBox.bottom;
+    scrolledAwayFromRef.current = isOutside ? selectedIndex : null;
+  };
 
   // The browser takes a control behind the sticky app header for visible, and
   // does not scroll to it when it gets the focus with the keyboard.
@@ -149,6 +175,7 @@ export function ChapterSidebar<T extends ChapterItem>({
 
       <nav
         ref={listRef}
+        onScrollEnd={handleScrollEnd}
         className={`space-y-1 max-h-40 md:max-h-48 lg:max-h-96 overflow-y-auto`}
       >
         {filteredChapters.length === 0 ? (
