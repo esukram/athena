@@ -5,6 +5,7 @@ import { useRef, useState } from 'react';
 
 import type { Question } from '@athena/api';
 import {
+  type PauseReason,
   type PlacePictureView,
   cardTitle,
   isPictureMissing,
@@ -28,10 +29,14 @@ type QuestionPicturesProps = Omit<
   onStart: (fallback?: HTMLElement) => void;
 };
 
-const stateOf = ({ current, proposal }: PlacePictureView) =>
-  proposal?.error === 'unsuitable'
-    ? 'unsuitable'
-    : (proposal?.state ?? (current ? 'shown' : 'none'));
+const stateOf = (
+  { current, proposal }: PlacePictureView,
+  pause: PauseReason | null,
+) => {
+  if (proposal?.error === 'unsuitable') return 'unsuitable';
+  if (proposal?.state === 'waiting') return pause ?? 'waiting';
+  return proposal?.state ?? (current ? 'shown' : 'none');
+};
 
 /** The pictures beside the exam content, one per Question. */
 export const QuestionPictures = ({
@@ -129,7 +134,12 @@ export const QuestionPictures = ({
       <ul className="divide-y divide-border">
         {questions.map(({ id, question }) => {
           const view = pictures[id];
-          const state = view ? stateOf(view) : 'none';
+          // The daily limit does not hold up those whose cost is confirmed.
+          const pause =
+            pauseReason === 'daily-limit' && view?.proposal?.isBulk
+              ? null
+              : pauseReason;
+          const state = view ? stateOf(view, pause) : 'none';
           const isOpen = view !== undefined && id === openId;
           return (
             <li key={id} className="py-3">
@@ -192,7 +202,7 @@ export const QuestionPictures = ({
                   <PictureEditor
                     place={{ chapterId, questionId: id }}
                     view={view}
-                    pauseReason={pauseReason}
+                    pauseReason={pause}
                     {...props}
                     onStart={() => onStart(buttonsRef.current.get(id))}
                     onAccepted={() => setOpenId(null)}

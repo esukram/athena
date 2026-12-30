@@ -99,7 +99,7 @@ async function mockApi(
       case 'explorer.getQuestionPictures':
         return reply({
           pictures: input.chapterId === 'c1' ? questionPictures : {},
-          pauseReason: null,
+          pauseReason: 'daily-limit',
         });
       case 'explorer.requestPicture': {
         const { questionId } = route.request().postDataJSON();
@@ -636,7 +636,20 @@ test('a picture for one question is accepted and shown beside its answer', async
 test('all missing pictures are made only after their cost is confirmed', async ({
   page,
 }) => {
-  const { questionPictures } = await mockApi(page, 'ready');
+  const { cards, questionPictures } = await mockApi(page, 'ready');
+  cards.push({ ...cards[0], id: 'q4', question: 'Embolus', order: 2 });
+  // Asked for alone, beyond the daily limit.
+  questionPictures.q4 = {
+    current: null,
+    proposal: {
+      state: 'waiting',
+      isNewWanted: false,
+      isBulk: false,
+      error: null,
+      picture: null,
+    },
+    placeCount: 0,
+  };
   await page.goto(`/#/explore/${lectureId}/c1/edit`);
   const create = page.getByRole('button', {
     name: 'Create missing pictures (2)',
@@ -649,11 +662,12 @@ test('all missing pictures are made only after their cost is confirmed', async (
   await dialog.getByRole('button', { name: 'Cancel' }).click();
   await expect(dialog).toHaveCount(0);
   await expect(create).toBeFocused();
-  expect(questionPictures).toEqual({});
+  expect(Object.keys(questionPictures)).toEqual(['q4']);
 
   await create.click();
   await dialog.getByRole('button', { name: 'Confirm costs' }).click();
   await expect(page.getByText('Is being made')).toHaveCount(2);
+  await expect(page.getByText('Waits until tomorrow')).toHaveCount(1);
   await expect(create).toHaveCount(0);
   await expect(
     page.getByRole('button', { name: 'Show' }).first(),

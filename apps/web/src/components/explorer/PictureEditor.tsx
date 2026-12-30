@@ -59,9 +59,6 @@ export const PictureEditor = ({
   const isBusy = mutations.some((mutation) => mutation.isPending);
 
   const { current, proposal, placeCount } = view;
-  // The daily limit does not hold up those whose cost is confirmed.
-  const pause =
-    proposal?.isBulk && pauseReason === 'daily-limit' ? null : pauseReason;
 
   // The actions share one message. Starting one removes it, so that it appears
   // anew if this one fails, too.
@@ -118,8 +115,8 @@ export const PictureEditor = ({
       {proposal?.state === 'waiting' && (
         <div className="flex flex-wrap items-center justify-between gap-3">
           <p role="status" className="flex items-center gap-2 text-sm">
-            {!pause && <Loader2 size={16} className="animate-spin" />}
-            {t(`pictureEdit.waiting.${pause ?? 'working'}`)}
+            {!pauseReason && <Loader2 size={16} className="animate-spin" />}
+            {t(`pictureEdit.waiting.${pauseReason ?? 'working'}`)}
           </p>
           {discardButton(t('common.cancel'))}
         </div>

@@ -338,7 +338,9 @@
       "failed": "Nicht entstanden",
       "ready": "Zu prüfen",
       "shown": "Übernommen",
-      "unsuitable": "Kein Bild nötig"
+      "unsuitable": "Kein Bild nötig",
+      "daily-limit": "Wartet bis morgen",
+      "provider": "Wartet auf OpenAI"
     },
     "createMissing": "Fehlende Bilder erstellen ({{count}})"
   },

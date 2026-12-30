@@ -338,7 +338,9 @@
       "failed": "Not made",
       "ready": "To review",
       "shown": "Accepted",
-      "unsuitable": "No picture needed"
+      "unsuitable": "No picture needed",
+      "daily-limit": "Waits until tomorrow",
+      "provider": "Waits for OpenAI"
     },
     "createMissing": "Create missing pictures ({{count}})"
   },

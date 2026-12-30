@@ -88,7 +88,7 @@ beforeEach(async () => {
       ...deps,
       drafter: { draft },
       illustrator,
-      budget: createGenerationBudget(db),
+      budget: createGenerationBudget(db, { text: 50, picture: 20 }),
     },
     new AbortController().signal,
   );
