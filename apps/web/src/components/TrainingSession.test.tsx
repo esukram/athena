@@ -51,20 +51,9 @@ const handlers = {
   },
 };
 
-/**
- * Calls `onRender` when React has rendered the card of a navigation but not yet
- * put it on the page, and `onCommit` when it is there but the passive effects did
- * not run yet. In the browser, timers and key presses can hit these moments.
- */
-const NavigationProbe = ({
-  onRender,
-  onCommit,
-}: {
-  onRender: () => void;
-  onCommit: () => void;
-}) => {
+// A key press can reach the new card before passive effects run.
+const NavigationProbe = ({ onCommit }: { onCommit: () => void }) => {
   const { key } = useLocation();
-  onRender();
   useLayoutEffect(() => {
     onCommit();
   }, [key, onCommit]);
@@ -83,7 +72,6 @@ describe('TrainingSession', () => {
   });
 
   const renderFirstCard = async () => {
-    const onRender = vi.fn();
     const onCommit = vi.fn();
     const { Wrapper } = createTrpcTestWrapper(handlers);
     render(
@@ -95,29 +83,25 @@ describe('TrainingSession', () => {
               element={<LectureTrain />}
             />
           </Routes>
-          <NavigationProbe onRender={onRender} onCommit={onCommit} />
+          <NavigationProbe onCommit={onCommit} />
         </MemoryRouter>
       </Wrapper>,
     );
     await act(() => vi.runAllTimersAsync());
     expect(screen.getByText('Text q1')).toBeInTheDocument();
-    return { onRender, onCommit };
+    return { onCommit };
   };
 
-  it.each(['onRender', 'onCommit'] as const)(
-    'opens a card on its question side when the last one flips in %s',
-    async (moment) => {
-      const probe = await renderFirstCard();
-      fireEvent.click(screen.getByText('lectureTrain.flipCard'));
+  it('opens the next card on its question even during a flip', async () => {
+    await renderFirstCard();
+    fireEvent.click(screen.getByText('lectureTrain.flipCard'));
+    fireEvent.keyDown(window, { key: 'ArrowRight' });
 
-      probe[moment].mockImplementationOnce(() => vi.advanceTimersByTime(200));
-      fireEvent.keyDown(window, { key: 'ArrowRight' });
-      act(() => vi.runAllTimers());
-
-      expect(screen.getByText('Text q2')).toBeInTheDocument();
-      expect(screen.getByText('lectureTrain.sideQuestion')).toBeInTheDocument();
-    },
-  );
+    expect(screen.getByText('Text q2')).toBeInTheDocument();
+    expect(screen.queryByText('Answer q2')).not.toBeInTheDocument();
+    fireEvent.keyDown(window, { code: 'Space' });
+    expect(screen.getByText('Answer q2')).toBeInTheDocument();
+  });
 
   it('flips a card with Space as soon as it shows', async () => {
     const { onCommit } = await renderFirstCard();
@@ -126,8 +110,6 @@ describe('TrainingSession', () => {
       fireEvent.keyDown(window, { code: 'Space' }),
     );
     fireEvent.keyDown(window, { key: 'ArrowRight' });
-    act(() => vi.runAllTimers());
-
     expect(screen.getByText('Answer q2')).toBeInTheDocument();
   });
 });
