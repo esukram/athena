@@ -599,11 +599,38 @@ test('reviewing goes from one draft to the next', async ({ page }) => {
   await expect(page.getByLabel('Title')).toHaveValue('Thrombose');
   await page.getByRole('button', { name: 'Accept' }).click();
 
-  await expect(page).toHaveURL(/c2\/edit\?review$/);
+  await expect(page).toHaveURL(/c2\/edit\?review&from=c2$/);
   await expect(page.getByText('1 draft left to review')).toBeVisible();
   await expect(page.getByLabel('Title')).toHaveValue('Embolie');
   await page.getByRole('button', { name: 'Skip' }).click();
   await expect(page).toHaveURL(new RegExp(`#/explore/${lectureId}/c2$`));
+});
+
+test('a review ends at the question where it was started', async ({ page }) => {
+  const { drafts } = await mockApi(page, 'ready');
+  const address = /c1\?step=read&question=q2$/;
+  const start = async () => {
+    drafts.set('c1', readyDraft('Thrombose'));
+    drafts.set('c2', readyDraft('Embolie'));
+    await page.goto('/');
+    await page.goto(`/#/explore/${lectureId}/c1?step=read&question=q2`);
+    await page.getByRole('button', { name: 'To review (2)' }).click();
+    await page.getByRole('button', { name: 'Accept' }).click();
+    // The last draft is one of another chapter.
+    await expect(page.getByText('1 draft left to review')).toBeVisible();
+    await expect(page.getByLabel('Title')).toHaveValue('Embolie');
+  };
+  const heading = page.getByRole('heading', { name: 'Virchow-Trias' });
+
+  await start();
+  await page.getByRole('button', { name: 'Skip' }).click();
+  await expect(page).toHaveURL(address);
+  await expect(heading).toBeVisible();
+
+  await start();
+  await page.getByRole('link', { name: 'Back to chapter' }).click();
+  await expect(page).toHaveURL(address);
+  await expect(heading).toBeVisible();
 });
 
 test('a picture is corrected and accepted, then explains its parts', async ({

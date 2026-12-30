@@ -108,6 +108,11 @@ const Explorer = () => {
   const question: Question | undefined =
     stepQuestions.find((q) => q.id === questionId) ?? stepQuestions[0];
 
+  const position = explorerSearch(
+    step,
+    step === 'discover' ? undefined : question?.id,
+  );
+
   const titleOf = (c: Chapter) => {
     const lessonTitle = titlesQuery.data?.[c.id];
     if (lessonTitle) return lessonTitle;
@@ -221,7 +226,10 @@ const Explorer = () => {
               <Button
                 variant="secondary"
                 onClick={() =>
-                  navigate(`/explore/${lectureId}/${toReview[0]}/edit?review`)
+                  navigate(
+                    `/explore/${lectureId}/${toReview[0]}/edit?review&from=${chapter.id}${position.replace('?', '&')}`,
+                    { state: recallProgress },
+                  )
                 }
                 className="flex items-center gap-2"
               >
@@ -240,13 +248,7 @@ const Explorer = () => {
               key={`${lectureId}/${chapterId ?? ''}`}
               chapter={chapter}
               lectureId={lectureId}
-              explorerPosition={{
-                search: explorerSearch(
-                  step,
-                  step === 'discover' ? undefined : question?.id,
-                ),
-                state: recallProgress,
-              }}
+              explorerPosition={{ search: position, state: recallProgress }}
             />
             <Button
               variant="ghost"

@@ -170,7 +170,7 @@ const LessonForm = ({
     t('lessonEdit.confirmDiscard'),
   );
   const [searchParams] = useSearchParams();
-  const { state } = useLocation();
+  const { search, state } = useLocation();
   const isReview = searchParams.has('review');
   const toReview = useReviewList(lectureId);
   const goOn = () => {
@@ -180,7 +180,7 @@ const LessonForm = ({
       ...toReview.slice(0, Math.max(position, 0)),
     ][0];
     if (isReview && next) {
-      navigate(`/explore/${lectureId}/${next}/edit?review`);
+      navigate(`/explore/${lectureId}/${next}/edit${search}`, { state });
     } else {
       navigate(pathFromEditor(lectureId, chapterId, searchParams), { state });
     }

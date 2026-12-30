@@ -21,14 +21,15 @@ export const explorerSearch = (step: ExplorerStep, questionId?: string) => {
 
 /**
  * From the lesson editor back to where it was opened: its URL has the same step
- * and Question.
+ * and Question. A review also visits other Chapters, so there `from` is the one
+ * it was started in.
  */
 export const pathFromEditor = (
   lectureId: string,
   chapterId: string,
   search: URLSearchParams,
 ) =>
-  `/explore/${lectureId}/${chapterId}${explorerSearch(
+  `/explore/${lectureId}/${search.get('from') ?? chapterId}${explorerSearch(
     parseStep(search.get('step')),
     search.get('question') ?? undefined,
   )}`;
