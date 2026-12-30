@@ -6,6 +6,11 @@ import { useLocation, useNavigate, useParams } from 'react-router-dom';
 import { useEffect, useEffectEvent, useRef, useState } from 'react';
 
 import type { Chapter, Question } from '@athena/api';
+import {
+  type OrderUpdate,
+  planNormalization,
+  planReorder,
+} from '@athena/domain/curriculum';
 
 import { Accordion } from '../components/Accordion';
 import { Card } from '../components/Card';
@@ -21,6 +26,14 @@ import { IconButtonEdit } from '../components/buttons/IconButtonEdit';
 import { IconButtonMove } from '../components/buttons/IconButtonMove';
 import { useChapterEditor } from '../hooks/useChapterEditor';
 import { trpc } from '../utils/trpc';
+
+/** Like the server, which returns the Chapters in their order. */
+const withOrders = (chapters: Chapter[], updates: OrderUpdate[]) => {
+  const orders = new Map(updates.map(({ id, order }) => [id, order]));
+  return chapters
+    .map((c) => ({ ...c, order: orders.get(c.id) ?? c.order }))
+    .sort((a, b) => a.order - b.order);
+};
 
 export const EditLecture = () => {
   const { id } = useParams<{ id: string }>();
@@ -132,13 +145,21 @@ const LectureEditor = () => {
     target?.focus();
   };
 
+  // Also if the reload fails, the list shows what is saved. The orders have to
+  // be those of the server, because the next reorder sends one of them.
+  const removeFromList = (chapterId: string) => {
+    moveFocusOutOfRow(chapterId);
+    utils.chapters.getChapters.setData({ lectureId: id! }, (old) => {
+      const remaining = old?.filter((chapter) => chapter.id !== chapterId);
+      return remaining && withOrders(remaining, planNormalization(remaining));
+    });
+    utils.chapters.getChapters.invalidate({ lectureId: id! });
+  };
+
   const deleteChapter = trpc.chapters.deleteChapter.useMutation({
     onMutate: () => setShowDeleteErrorToast(false),
     onError: () => setShowDeleteErrorToast(true),
-    onSuccess: (_, { id: chapterId }) => {
-      moveFocusOutOfRow(chapterId);
-      utils.chapters.getChapters.invalidate({ lectureId: id! });
-    },
+    onSuccess: (_, { id: chapterId }) => removeFromList(chapterId),
   });
 
   const moveChapter = trpc.chapters.moveChapter.useMutation({
@@ -151,15 +172,20 @@ const LectureEditor = () => {
       flushSync(() =>
         setMovingChapter((open) => (open?.id === chapterId ? null : open)),
       );
-      moveFocusOutOfRow(chapterId);
-      utils.chapters.getChapters.invalidate({ lectureId: id! });
+      removeFromList(chapterId);
     },
   });
 
   const reorderChapter = trpc.chapters.reorderChapter.useMutation({
     onMutate: () => setShowReorderErrorToast(false),
     onError: () => setShowReorderErrorToast(true),
-    onSuccess: () => {
+    onSuccess: (_, { chapterId, newOrder }) => {
+      utils.chapters.getChapters.setData({ lectureId: id! }, (old) =>
+        // A reload may have removed the Chapter in the meantime.
+        old?.some((chapter) => chapter.id === chapterId)
+          ? withOrders(old, planReorder(old, chapterId, newOrder))
+          : old,
+      );
       utils.chapters.getChapters.invalidate({ lectureId: id! });
     },
   });
