@@ -181,11 +181,11 @@ export const GlobalSearch = () => {
       // containing block of the search and its list there.
       className="group md:relative max-md:focus-within:absolute max-md:focus-within:inset-0 max-md:focus-within:z-10 max-md:focus-within:flex max-md:focus-within:items-center max-md:focus-within:bg-surface max-md:focus-within:px-4"
     >
-      {/* Tapping anywhere (notably the collapsed icon on narrow screens)
-          focuses the width-0 input, which expands it via focus-within. */}
+      {/* On narrow screens, the closed input lies unseen over the icon, so that
+          a tap and a screen reader find it. Its focus opens the search. */}
       <div
         onClick={() => inputRef.current?.focus()}
-        className="flex items-center gap-2 rounded-xl border border-border bg-surface-2 px-3 py-2 min-w-[200px] transition-all focus-within:border-accent focus-within:ring-3 focus-within:ring-accent-soft max-md:min-w-0 max-md:w-[42px] max-md:cursor-text max-md:justify-center max-md:px-0 max-md:group-focus-within:w-full max-md:group-focus-within:justify-start max-md:group-focus-within:px-3"
+        className="flex items-center gap-2 rounded-xl border border-border bg-surface-2 px-3 py-2 min-w-[200px] transition-all focus-within:border-accent focus-within:ring-3 focus-within:ring-accent-soft max-md:relative max-md:min-w-0 max-md:h-[38px] max-md:w-[42px] max-md:cursor-text max-md:justify-center max-md:px-0 max-md:group-focus-within:w-full max-md:group-focus-within:justify-start max-md:group-focus-within:px-3"
       >
         <Search size={18} className="text-ink-faint shrink-0" />
         <input
@@ -202,7 +202,7 @@ export const GlobalSearch = () => {
           }}
           placeholder={t('globalSearch.searchChapters')}
           aria-label={t('globalSearch.openSearch')}
-          className="w-full border-0 bg-transparent text-sm text-ink outline-none placeholder:text-ink-faint max-md:w-0 max-md:group-focus-within:w-full"
+          className="w-full border-0 bg-transparent text-sm text-ink outline-none placeholder:text-ink-faint max-md:not-group-focus-within:absolute max-md:not-group-focus-within:inset-0 max-md:not-group-focus-within:h-full max-md:not-group-focus-within:opacity-0"
         />
         {query && (
           <button

@@ -34,8 +34,7 @@ test('the header search fits on a small phone', async ({ page }) => {
   const answer = page.getByText('Mass times acceleration');
   await expect(answer).toBeVisible();
   const header = page.getByRole('banner');
-  const search = header.getByRole('textbox');
-  const icon = header.locator('.lucide-search');
+  const search = header.getByRole('textbox', { name: 'Open search' });
   const menu = header.getByTestId('nav-menu-button');
 
   // Only the icon of the back link is visible, but the link keeps its name.
@@ -45,7 +44,9 @@ test('the header search fits on a small phone', async ({ page }) => {
   const logo = await box(header.getByRole('link', { name: 'Athena' }));
   await expect(menu).toBeInViewport({ ratio: 1 });
 
-  await icon.click();
+  // Without a size, Android hides the closed field from a screen reader.
+  await search.click();
+  await expect(search).toBeFocused();
   await search.fill('force');
   const list = header.getByRole('list');
   await expect(list).toBeInViewport({ ratio: 1 });
