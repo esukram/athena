@@ -10,6 +10,7 @@ import {
   render,
   screen,
   waitFor,
+  within,
 } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { getQueryKey } from '@trpc/react-query';
@@ -270,6 +271,100 @@ describe('Learn', () => {
     expect(screen.queryByText('lectureTrain.noContentYet')).toBeNull();
     await retry();
     await screen.findByText('lectureTrain.noAnswerYet');
+  });
+});
+
+describe('lecture page, if the reload after a change fails', () => {
+  const renderEditor = async () => {
+    vi.spyOn(window, 'confirm').mockReturnValue(true);
+    const ids = ['c1', 'c2', 'c3', 'c4'];
+    const getChapters = vi.fn(() =>
+      ids.map((id, order) => ({ id, lectureId: 'l1', order, association: '' })),
+    );
+    const reorderChapter = vi.fn(() => chapters[0]);
+    const { Wrapper, queryClient } = createTrpcTestWrapper({
+      lectures: {
+        getLecture: () => lecture,
+        getLectures: () => [
+          { ...lecture, id: 'l2', chapterCount: 0, questionCount: 0 },
+        ],
+      },
+      chapters: {
+        getChapters,
+        getDistinctAssociations: () => [],
+        deleteChapter: () => true,
+        moveChapter: () => chapters[0],
+        reorderChapter,
+      },
+      questions: { getFirstQuestionsByLecture: () => ({}) },
+    });
+    const router = createMemoryRouter(
+      [{ path: '/edit/:id', element: <EditLecture /> }],
+      { initialEntries: ['/edit/l1'] },
+    );
+    render(<RouterProvider router={router} />, { wrapper: Wrapper });
+    await waitFor(() => expect(shownIds()).toEqual(ids));
+    getChapters.mockImplementation(fail);
+
+    /** Resolves once the change is saved and the reload has failed. */
+    const settled = async (reloads = 1) => {
+      await waitFor(() =>
+        expect(getChapters).toHaveBeenCalledTimes(1 + reloads),
+      );
+      await waitFor(() => {
+        expect(queryClient.isMutating()).toBe(0);
+        expect(queryClient.isFetching()).toBe(0);
+      });
+    };
+    return { reorderChapter, settled };
+  };
+  const shownIds = () =>
+    [...document.querySelectorAll<HTMLElement>('[data-chapter-id]')].map(
+      (row) => row.dataset.chapterId,
+    );
+  const buttonOf = (chapterId: string, name: string) =>
+    within(
+      document.querySelector<HTMLElement>(`[data-chapter-id="${chapterId}"]`)!,
+    ).getByRole('button', { name });
+
+  it('removes a deleted chapter, and the next reorder has the right target', async () => {
+    const { reorderChapter, settled } = await renderEditor();
+
+    await userEvent.click(buttonOf('c2', 'lectureEdit.deleteChapter'));
+    await settled();
+    expect(shownIds()).toEqual(['c1', 'c3', 'c4']);
+    expect(buttonOf('c3', 'lectureEdit.moveChapterTooltip')).toHaveFocus();
+
+    // The server has renumbered the chapters: c3 is the second one now.
+    await userEvent.click(buttonOf('c1', 'lectureEdit.moveDown'));
+    await settled(2);
+    expect(reorderChapter).toHaveBeenCalledWith({
+      chapterId: 'c1',
+      lectureId: 'l1',
+      newOrder: 1,
+    });
+    expect(shownIds()).toEqual(['c3', 'c1', 'c4']);
+  });
+
+  it('removes a moved chapter', async () => {
+    const { settled } = await renderEditor();
+
+    await userEvent.click(buttonOf('c2', 'lectureEdit.moveChapterTooltip'));
+    await userEvent.click(screen.getByRole('button', { name: 'Physics' }));
+    await userEvent.click(
+      screen.getByRole('button', { name: 'lectureEdit.moveToLecture' }),
+    );
+    await settled();
+    expect(shownIds()).toEqual(['c1', 'c3', 'c4']);
+  });
+
+  it('shows the new order', async () => {
+    const { settled } = await renderEditor();
+
+    await userEvent.click(buttonOf('c3', 'lectureEdit.moveUp'));
+    await settled();
+    expect(shownIds()).toEqual(['c1', 'c3', 'c2', 'c4']);
+    expect(buttonOf('c3', 'lectureEdit.moveUp')).toHaveFocus();
   });
 });
 
