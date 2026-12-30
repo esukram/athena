@@ -8,6 +8,7 @@ import type {
   IllustrationRepository,
   LessonDraft,
   LessonDraftRepository,
+  PaidWork,
   PictureProposal,
   PictureProposalRepository,
 } from '@athena/domain';
@@ -187,12 +188,18 @@ export function createIllustrationRepository(
 
 type ProposalRow = Omit<
   PictureProposal,
-  'isNewWanted' | 'isPainting' | 'plan'
-> & { isNewWanted: 0 | 1; isPainting: 0 | 1; plan: string | null };
+  'isNewWanted' | 'isBulk' | 'isPainting' | 'plan'
+> & {
+  isNewWanted: 0 | 1;
+  isBulk: 0 | 1;
+  isPainting: 0 | 1;
+  plan: string | null;
+};
 
 const toProposal = (row: ProposalRow): PictureProposal => ({
   ...row,
   isNewWanted: row.isNewWanted === 1,
+  isBulk: row.isBulk === 1,
   isPainting: row.isPainting === 1,
   plan:
     row.plan === null
@@ -224,11 +231,13 @@ export function createPictureProposalRepository(
           )
           .all(lectureId) as ProposalRow[]
       ).map(toProposal),
-    getNextDue: (now) =>
+    getNextDue: (now, isBulkOnly = false) =>
       one(
+        // Those asked for together are due at once: in the order of the cards.
         `SELECT * FROM explorer_picture_proposals
-         WHERE dueAt <= ? ORDER BY dueAt LIMIT 1`,
+         WHERE dueAt <= ? AND isBulk >= ? ORDER BY dueAt, rowid LIMIT 1`,
         now,
+        isBulkOnly ? 1 : 0,
       ),
     getPainting: () =>
       (
@@ -241,12 +250,13 @@ export function createPictureProposalRepository(
     save: (proposal) => {
       db.prepare(
         `INSERT OR REPLACE INTO explorer_picture_proposals
-           (chapterId, questionId, dueAt, isNewWanted, plan, isPainting, illustrationId, error)
+           (chapterId, questionId, dueAt, isNewWanted, isBulk, plan, isPainting, illustrationId, error)
          VALUES
-           (@chapterId, @questionId, @dueAt, @isNewWanted, @plan, @isPainting, @illustrationId, @error)`,
+           (@chapterId, @questionId, @dueAt, @isNewWanted, @isBulk, @plan, @isPainting, @illustrationId, @error)`,
       ).run({
         ...proposal,
         isNewWanted: proposal.isNewWanted ? 1 : 0,
+        isBulk: proposal.isBulk ? 1 : 0,
         isPainting: proposal.isPainting ? 1 : 0,
         plan: proposal.plan && JSON.stringify(proposal.plan),
       });
@@ -261,19 +271,30 @@ export function createPictureProposalRepository(
   };
 }
 
-const DAILY_LIMIT = { text: 50, picture: 20 };
+const DAILY_LIMIT: Record<PaidWork, number> = { text: 50, picture: 20 };
+
+/** `EXPLORER_PICTURES_PER_DAY`, if it is a whole number. */
+const picturesPerDay = (value: string | undefined): number =>
+  value && /^\d+$/.test(value.trim()) ? Number(value) : DAILY_LIMIT.picture;
 
 /** The budget survives a restart; a new day (UTC) starts a new one. */
-export function createGenerationBudget(db: Database): GenerationBudget {
+export function createGenerationBudget(
+  db: Database,
+  limits: Record<PaidWork, number> = {
+    ...DAILY_LIMIT,
+    picture: picturesPerDay(process.env.EXPLORER_PICTURES_PER_DAY),
+  },
+): GenerationBudget {
   const today = () => new Date().toISOString().slice(0, 10);
   return {
     take: (kind) =>
+      limits[kind] > 0 &&
       db
         .prepare(
           `INSERT INTO explorer_usage (day, kind, calls) VALUES (?, ?, 1)
            ON CONFLICT (day, kind) DO UPDATE SET calls = calls + 1 WHERE calls < ?`,
         )
-        .run(today(), kind, DAILY_LIMIT[kind]).changes > 0,
+        .run(today(), kind, limits[kind]).changes > 0,
     giveBack: (kind) => {
       db.prepare(
         'UPDATE explorer_usage SET calls = calls - 1 WHERE day = ? AND kind = ? AND calls > 0',

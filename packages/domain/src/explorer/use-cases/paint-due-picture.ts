@@ -9,6 +9,12 @@ export interface PaintDuePictureDeps extends PictureDeps {
   illustrator: Illustrator;
 }
 
+interface PaintOptions {
+  now: () => number;
+  newId: () => string;
+  isStopped: () => boolean;
+}
+
 /**
  * Finds or paints the picture that has been due the longest, and names what can
  * be seen on it. Every step is stored at once, because a picture is paid for as
@@ -17,17 +23,25 @@ export interface PaintDuePictureDeps extends PictureDeps {
  */
 export async function paintDuePicture(
   deps: PaintDuePictureDeps,
-  {
-    now,
-    newId,
-    isStopped,
-  }: { now: () => number; newId: () => string; isStopped: () => boolean },
+  options: PaintOptions,
+): Promise<WorkResult> {
+  const next = deps.proposalRepository.getNextDue(options.now());
+  if (!next) return { result: 'idle' };
+  if (next.isBulk || deps.budget.take('picture')) {
+    return paint(deps, next, options);
+  }
+  // Those whose cost is confirmed go on while the others wait for tomorrow.
+  const bulk = deps.proposalRepository.getNextDue(options.now(), true);
+  if (!bulk) return { result: 'daily-limit' };
+  return { ...(await paint(deps, bulk, options)), isLimitReached: true };
+}
+
+async function paint(
+  deps: PaintDuePictureDeps,
+  due: PictureProposal,
+  { now, newId, isStopped }: PaintOptions,
 ): Promise<WorkResult> {
   const { proposalRepository, illustrationRepository, illustrator } = deps;
-
-  const due = proposalRepository.getNextDue(now());
-  if (!due) return { result: 'idle' };
-  if (!deps.budget.take('picture')) return { result: 'daily-limit' };
 
   /** Stores progress; false if the author has dropped or renewed the request. */
   const update = (changes: Partial<PictureProposal>): boolean =>
@@ -47,8 +61,12 @@ export async function paintDuePicture(
       const library = due.isNewWanted
         ? []
         : illustrationRepository.getAccepted();
-      const found = await illustrator.plan(questions, library);
+      const found = await illustrator.plan(questions, library, due.isBulk);
       if (isStopped()) return { result: 'idle' };
+      if (!found) {
+        update({ dueAt: null, error: 'unsuitable' });
+        return { result: 'done' };
+      }
       if ('reuseId' in found) {
         update({ dueAt: null, illustrationId: found.reuseId });
         return { result: 'done' };
@@ -90,7 +108,7 @@ export async function paintDuePicture(
         ? cause
         : new GenerationError('failed', undefined, { cause });
     if (error.reason === 'unavailable') {
-      deps.budget.giveBack('picture');
+      if (!due.isBulk) deps.budget.giveBack('picture');
       update({ isPainting: false, dueAt: now() });
     } else {
       update({ dueAt: null, isPainting: false, error: error.reason });

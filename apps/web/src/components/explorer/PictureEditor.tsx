@@ -123,11 +123,21 @@ export const PictureEditor = ({
       )}
       {proposal?.state === 'failed' && (
         <>
-          <p role="alert" className="mb-4 text-sm font-medium text-error">
+          <p
+            role={proposal.error === 'unsuitable' ? undefined : 'alert'}
+            className={`mb-4 text-sm font-medium ${proposal.error === 'unsuitable' ? 'text-ink-soft' : 'text-error'}`}
+          >
             {t(`pictureEdit.failed.${proposal.error ?? 'failed'}`)}
           </p>
           <div className="flex flex-wrap gap-3">
-            {requestButton(t('common.retry'), proposal.isNewWanted)}
+            {requestButton(
+              t(
+                proposal.error === 'unsuitable'
+                  ? 'pictureEdit.request'
+                  : 'common.retry',
+              ),
+              proposal.isNewWanted,
+            )}
             {discardButton(t('pictureEdit.without'))}
           </div>
         </>

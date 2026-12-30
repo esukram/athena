@@ -138,6 +138,11 @@ export interface PictureProposal extends PicturePlace {
   dueAt: number | null;
   /** The author wants a new picture, not one that exists. */
   isNewWanted: boolean;
+  /**
+   * Asked for with all missing ones of a Chapter: the author has confirmed the
+   * cost, so no daily limit applies, and the AI may find that none is needed.
+   */
+  isBulk: boolean;
   /** What to paint. Kept, so that waiting for the provider costs nothing. */
   plan: PicturePlan | null;
   /** A paid call is running. If the server dies now, nobody has its answer. */
@@ -146,7 +151,8 @@ export interface PictureProposal extends PicturePlace {
   error: PictureFailure | null;
 }
 
-export type PictureFailure = GenerationFailure | 'interrupted';
+/** `unsuitable`: nothing went wrong, but there is nothing to show in a picture. */
+export type PictureFailure = GenerationFailure | 'interrupted' | 'unsuitable';
 
 export interface PictureView {
   id: string;
@@ -157,6 +163,7 @@ export interface PictureView {
 export interface PictureProposalView {
   state: 'waiting' | 'ready' | 'failed';
   isNewWanted: boolean;
+  isBulk: boolean;
   picture: PictureView | null;
   error: PictureFailure | null;
 }

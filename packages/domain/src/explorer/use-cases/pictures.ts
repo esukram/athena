@@ -2,6 +2,7 @@ import { QuestionNotFoundError } from '../../curriculum/errors.js';
 import type { QuestionRepository } from '../../curriculum/ports.js';
 import type { UnitOfWork } from '../../shared/unit-of-work.js';
 import { LessonNotFoundError, PictureNotFoundError } from '../errors.js';
+import { isPictureMissing } from '../missing-pictures.js';
 import type {
   ExplorerLessonRepository,
   IllustrationRepository,
@@ -28,12 +29,13 @@ export interface PictureDeps {
 export const newProposal = (
   { chapterId, questionId }: PicturePlace,
   now: number,
-  isNewWanted = false,
+  { isNewWanted = false, isBulk = false } = {},
 ): PictureProposal => ({
   chapterId,
   questionId,
   dueAt: now,
   isNewWanted,
+  isBulk,
   plan: null,
   isPainting: false,
   illustrationId: null,
@@ -114,6 +116,7 @@ export function getPicture(
     proposal: {
       state: !isDone ? 'waiting' : picture ? 'ready' : 'failed',
       isNewWanted: proposal.isNewWanted,
+      isBulk: proposal.isBulk,
       picture,
       error: proposal.error,
     },
@@ -173,10 +176,32 @@ export async function requestPicture(
     const existing = deps.proposalRepository.getByPlace(place);
     if (!isNewWanted && existing && !existing.error) return null;
     const id = dropProposal(deps, place);
-    deps.proposalRepository.save(newProposal(place, now, isNewWanted));
+    deps.proposalRepository.save(newProposal(place, now, { isNewWanted }));
     return id;
   });
   if (unwantedId) await deps.pictureFiles.delete(unwantedId);
+}
+
+/**
+ * Asks for a picture for each of these Questions that has none, all or nothing.
+ * The author names them, so that it costs no more than they have confirmed.
+ */
+export function requestMissingPictures(
+  deps: PictureDeps,
+  {
+    chapterId,
+    questionIds,
+    now,
+  }: { chapterId: string; questionIds: string[]; now: number },
+): void {
+  deps.unitOfWork.run(() => {
+    for (const questionId of questionIds) {
+      const place = { chapterId, questionId };
+      assertPlace(deps, place);
+      if (!isPictureMissing(getPicture(deps, place))) continue;
+      deps.proposalRepository.save(newProposal(place, now, { isBulk: true }));
+    }
+  });
 }
 
 export async function discardPicture(

@@ -26,6 +26,7 @@ export {
   getPicture,
   getQuestionPictures,
   removePicture,
+  requestMissingPictures,
   requestPicture,
   savePicture,
   type PictureDeps,

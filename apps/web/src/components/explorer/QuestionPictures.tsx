@@ -1,15 +1,22 @@
+import { ImagePlus } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 
 import { useRef, useState } from 'react';
 
 import type { Question } from '@athena/api';
-import { type PlacePictureView, cardTitle } from '@athena/domain/explorer';
+import {
+  type PauseReason,
+  type PlacePictureView,
+  cardTitle,
+  isPictureMissing,
+} from '@athena/domain/explorer';
 
 import { useLoadedFresh } from '../../hooks/useLoadedFresh';
 import { useRefreshPictures } from '../../hooks/useRefreshPictures';
 import { revealMessage } from '../../utils/revealMessage';
 import { trpc } from '../../utils/trpc';
 import { Button } from '../buttons/Button';
+import { ConfirmCostsModal } from './ConfirmCostsModal';
 import { PictureEditor, type PictureEditorProps } from './PictureEditor';
 
 type QuestionPicturesProps = Omit<
@@ -22,8 +29,14 @@ type QuestionPicturesProps = Omit<
   onStart: (fallback?: HTMLElement) => void;
 };
 
-const stateOf = ({ current, proposal }: PlacePictureView) =>
-  proposal?.state ?? (current ? 'shown' : 'none');
+const stateOf = (
+  { current, proposal }: PlacePictureView,
+  pause: PauseReason | null,
+) => {
+  if (proposal?.error === 'unsuitable') return 'unsuitable';
+  if (proposal?.state === 'waiting') return pause ?? 'waiting';
+  return proposal?.state ?? (current ? 'shown' : 'none');
+};
 
 /** The pictures beside the exam content, one per Question. */
 export const QuestionPictures = ({
@@ -52,9 +65,24 @@ export const QuestionPictures = ({
   const request = trpc.explorer.requestPicture.useMutation({
     onSuccess: refresh,
   });
+  const requestMissing = trpc.explorer.requestMissingPictures.useMutation({
+    onSuccess: refresh,
+  });
+  const requests = [request, requestMissing];
+  const isBusy = requests.some((mutation) => mutation.isPending);
+  // As shown when the dialog opened: what is confirmed must not grow meanwhile.
+  const [toConfirm, setToConfirm] = useState<string[] | null>(null);
   const isLoaded = useLoadedFresh([query]);
   if (!isLoaded || !query.data || questions.length === 0) return null;
   const { pictures, pauseReason } = query.data;
+  const missingIds = questions
+    .filter(({ id, answer }) => answer.trim() && isPictureMissing(pictures[id]))
+    .map(({ id }) => id);
+  /** The actions share one message: starting one removes it. */
+  const start = (fallback?: HTMLElement) => {
+    onStart(fallback);
+    requests.forEach((mutation) => mutation.reset());
+  };
 
   const open = (id: string | null) => {
     if (isDirty && !confirm(t('lessonEdit.confirmDiscard'))) return;
@@ -72,7 +100,29 @@ export const QuestionPictures = ({
       <p className="mb-4 max-w-2xl text-sm text-ink-soft">
         {t('questionPictures.hint')}
       </p>
-      {request.isError && (
+      {missingIds.length > 0 && (
+        <Button
+          variant="secondary"
+          disabled={isBusy}
+          onClick={() => setToConfirm(missingIds)}
+          className="mb-4 flex items-center gap-2"
+        >
+          <ImagePlus size={17} />
+          {t('questionPictures.createMissing', { count: missingIds.length })}
+        </Button>
+      )}
+      {toConfirm && (
+        <ConfirmCostsModal
+          count={toConfirm.length}
+          onCancel={() => setToConfirm(null)}
+          onConfirm={() => {
+            setToConfirm(null);
+            start(buttonsRef.current.get(toConfirm[0]));
+            requestMissing.mutate({ chapterId, questionIds: toConfirm });
+          }}
+        />
+      )}
+      {requests.some((mutation) => mutation.isError) && (
         <p
           ref={revealMessage}
           role="alert"
@@ -84,7 +134,12 @@ export const QuestionPictures = ({
       <ul className="divide-y divide-border">
         {questions.map(({ id, question }) => {
           const view = pictures[id];
-          const state = view ? stateOf(view) : 'none';
+          // The daily limit does not hold up those whose cost is confirmed.
+          const pause =
+            pauseReason === 'daily-limit' && view?.proposal?.isBulk
+              ? null
+              : pauseReason;
+          const state = view ? stateOf(view, pause) : 'none';
           const isOpen = view !== undefined && id === openId;
           return (
             <li key={id} className="py-3">
@@ -120,12 +175,12 @@ export const QuestionPictures = ({
                   size="sm"
                   className="shrink-0 scroll-mt-below-app-header"
                   variant={state === 'none' ? 'secondary' : 'ghost'}
-                  disabled={request.isPending}
+                  disabled={isBusy}
                   aria-expanded={view && isOpen}
                   aria-describedby={`picture-of-${id} picture-state-${id}`}
                   onClick={() => {
                     if (view) return open(isOpen ? null : id);
-                    onStart();
+                    start();
                     request.mutate({
                       chapterId,
                       questionId: id,
@@ -147,7 +202,7 @@ export const QuestionPictures = ({
                   <PictureEditor
                     place={{ chapterId, questionId: id }}
                     view={view}
-                    pauseReason={pauseReason}
+                    pauseReason={pause}
                     {...props}
                     onStart={() => onStart(buttonsRef.current.get(id))}
                     onAccepted={() => setOpenId(null)}

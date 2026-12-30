@@ -30,7 +30,13 @@ x und y: ein Punkt mitten auf der Struktur, in Prozent der Bildbreite und Bildh�
 name: deutscher Fachbegriff, höchstens 20 Zeichen.
 text: ein kurzer Satz zur Struktur, höchstens 140 Zeichen.`;
 
+const DECLINE = `Decide first whether a picture is needed; this comes before the rule about overviews above. Set isNeeded to false and leave the rest empty if the card
+- is an overview that only lists the names of several diseases, causes or forms, such as "Pathologien des ..." or "Ursachen für ...": each of them has its own card, and a healthy organ does not help here,
+- or is about a therapy such as massage, or about general knowledge without anything to see.
+A card that describes what it names, such as how it looks, develops or shows itself, always needs a picture, also if it covers several forms or a group of diseases.`;
+
 const planSchema = z.object({
+  isNeeded: z.boolean(),
   reuseId: z.string(),
   prompt: z.string(),
   alt: z.string(),
@@ -111,16 +117,17 @@ export function createOpenAiIllustrator(
   };
 
   return {
-    plan: async (questions, library) => {
+    plan: async (questions, library, canDecline) => {
       const existing = library.map(
         ({ id, alt, labels }) =>
           `- ${id}: ${alt} (${labels.map((label) => label.name).join(', ')})`,
       );
       const plan = await ask(
         planSchema,
-        PLAN,
+        `${PLAN}\n${canDecline ? DECLINE : 'isNeeded: always true.'}`,
         `# Existing pictures\n${existing.join('\n') || '(none)'}\n\n# Cards\n${cardsAsPrompt(questions)}`,
       );
+      if (canDecline && !plan.isNeeded) return null;
       const reuseId = plan.reuseId.trim();
       if (library.some((picture) => picture.id === reuseId)) return { reuseId };
       const prompt = plan.prompt.trim();

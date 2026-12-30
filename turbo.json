@@ -10,7 +10,8 @@
     "GOOGLE_APPLICATION_CREDENTIALS",
     "GOOGLE_TTS_VOICE",
     "OPENAI_API_KEY",
-    "OPENAI_API_KEY_FILE"
+    "OPENAI_API_KEY_FILE",
+    "EXPLORER_PICTURES_PER_DAY"
   ],
   "tasks": {
     "build": {

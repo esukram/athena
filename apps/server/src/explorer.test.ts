@@ -88,7 +88,7 @@ beforeEach(async () => {
       ...deps,
       drafter: { draft },
       illustrator,
-      budget: createGenerationBudget(db),
+      budget: createGenerationBudget(db, { text: 50, picture: 20 }),
     },
     new AbortController().signal,
   );
@@ -476,6 +476,7 @@ describe('Explorer pictures', () => {
     expect(proposal).toEqual({
       state: 'ready',
       isNewWanted: false,
+      isBulk: false,
       picture,
       error: null,
     });
@@ -582,6 +583,70 @@ describe('Explorer pictures', () => {
     expect(await pictures()).toEqual({});
   });
 
+  it('makes all missing pictures beyond the daily limit, once confirmed', async () => {
+    const [, second] = await api.questions.getQuestions({ chapterId });
+    const pictures = async () =>
+      (await api.explorer.getQuestionPictures({ chapterId })).pictures;
+    const stateOf = async (id: string) => (await pictures())[id]?.proposal;
+    const settle = (id: string) =>
+      vi.waitFor(async () =>
+        expect((await stateOf(id))?.state).not.toBe('waiting'),
+      );
+    const place = { chapterId, questionId: first.id };
+    for (let i = 0; i < 20; i++) {
+      await api.explorer.requestPicture({ ...place, isNewWanted: true });
+      await settle(first.id);
+    }
+    await api.explorer.requestPicture({ ...place, isNewWanted: true });
+    await vi.waitFor(async () =>
+      expect(
+        (await api.explorer.getQuestionPictures({ chapterId })).pauseReason,
+      ).toBe('daily-limit'),
+    );
+
+    const third = await api.questions.createQuestion({
+      chapterId,
+      question: 'Überblick',
+      answer: 'a',
+      order: 2,
+    });
+    let pauseReason: string | null = null;
+    illustrator.plan
+      .mockResolvedValueOnce(plan)
+      .mockImplementationOnce(async () => {
+        pauseReason = worker.pauseReason('picture');
+        return null;
+      });
+    const missing = {
+      chapterId,
+      questionIds: [first.id, second.id, third.id],
+    };
+    await api.explorer.requestMissingPictures(missing);
+    await settle(third.id);
+
+    // The first one is not missing: it still waits for tomorrow, and says so.
+    expect(pauseReason).toBe('daily-limit');
+    expect(await stateOf(first.id)).toMatchObject({
+      state: 'waiting',
+      isBulk: false,
+    });
+    expect((await stateOf(second.id))?.state).toBe('ready');
+    expect((await stateOf(third.id))?.error).toBe('unsuitable');
+    // Neither the finished nor the needless one is asked for again.
+    await api.explorer.requestMissingPictures(missing);
+    expect(await stateOf(second.id)).toMatchObject({ state: 'ready' });
+    expect(await stateOf(third.id)).toMatchObject({ error: 'unsuitable' });
+    expect(illustrator.paint).toHaveBeenCalledTimes(21);
+  });
+
+  it('takes a limit of 0 at its word', () => {
+    const db = new Database(':memory:');
+    runMigrations(db);
+    const budget = createGenerationBudget(db, { text: 1, picture: 0 });
+    expect(budget.take('picture')).toBe(false);
+    expect(budget.take('text')).toBe(true);
+  });
+
   it('refuses a picture for a question of another chapter', async () => {
     const other = (await api.chapters.createChapter({ lectureId })).id;
     await expect(
@@ -634,6 +699,7 @@ describe('Explorer pictures', () => {
     expect((await settled()).proposal).toEqual({
       state: 'failed',
       isNewWanted: false,
+      isBulk: false,
       picture: null,
       error: 'refused',
     });

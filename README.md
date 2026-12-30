@@ -116,13 +116,13 @@ docker exec athena node dist/import-drafts.js /tmp/intros.json
 
 When someone accepts an intro and the chapter has no picture yet, Athena looks for one. AI first checks whether an accepted picture of another chapter already shows this topic; a healthy organ is not enough for a disease. If not, it describes a new one, has it painted and labels it. Where a chapter compares two things, the picture shows both side by side. Someone then corrects the labels and accepts the picture, for each chapter separately. Accepting an intro again never starts another picture; a new one takes a click.
 
-One picture cannot show every disease of a long chapter. So each question can have its own, too: below the intro, "Create picture" starts one from that question alone. Once accepted, it stands beside the answer in the exam knowledge step.
+One picture cannot show every disease of a long chapter. So each question can have its own, too: below the intro, "Create picture" starts one from that question alone. Once accepted, it stands beside the answer in the exam knowledge step. "Create missing pictures" starts them for all questions of the chapter that have none. It first shows what that costs at most; AI skips questions where a picture would not help, such as overviews.
 
 Pictures are stored in the `explorer` folder next to the database, in Docker on the `/data` volume. Back up the whole folder, not only `athena.db`.
 
 ### Costs
 
-Athena drafts at most 50 texts and paints at most 20 pictures a day (UTC). In December 2026, a text cost about 1 cent and a picture with its labels about 8 cents (USD). Also set a monthly limit for the key at OpenAI.
+Athena drafts at most 50 texts and paints at most 20 pictures a day (UTC). `EXPLORER_PICTURES_PER_DAY` sets another limit for pictures. It does not apply to "Create missing pictures", where the author confirms the costs. In December 2026, a text cost about 1 cent and a picture with its labels about 8 cents (USD). Also set a monthly limit for the key at OpenAI.
 
 ## **📄 License**
 
