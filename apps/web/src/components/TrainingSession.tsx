@@ -374,7 +374,11 @@ const TrainingSessionContent = ({
             // it began on: the turning card covers the buttons around it for
             // a moment. Capture, as the card stops some clicks.
             onClickCapture={releaseFocus}
-            className="min-w-0 outline-none"
+            // Below the list, it is as high as the window while it loads: a
+            // shorter page would scroll and move the list.
+            className={`min-w-0 outline-none ${
+              status === 'loading' ? 'max-lg:min-h-dvh' : ''
+            }`}
           >
             {session.savesWhenOnline && (
               <p role="status" className="mb-3 text-sm font-medium text-error">
