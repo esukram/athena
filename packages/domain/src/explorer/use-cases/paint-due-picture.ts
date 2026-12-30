@@ -61,7 +61,12 @@ async function paint(
       const library = due.isNewWanted
         ? []
         : illustrationRepository.getAccepted();
-      const found = await illustrator.plan(questions, library, due.isBulk);
+      const found = await illustrator.plan(
+        questions,
+        library,
+        due.isBulk,
+        due.blockedPrompt,
+      );
       if (isStopped()) return { result: 'idle' };
       if (!found) {
         update({ dueAt: null, error: 'unsuitable' });

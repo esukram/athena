@@ -29,7 +29,16 @@ export interface PictureDeps {
 export const newProposal = (
   { chapterId, questionId }: PicturePlace,
   now: number,
-  { isNewWanted = false, isBulk = false } = {},
+  {
+    isNewWanted = false,
+    isBulk = false,
+    previous,
+  }: {
+    isNewWanted?: boolean;
+    isBulk?: boolean;
+    /** The proposal that this one replaces. */
+    previous?: PictureProposal;
+  } = {},
 ): PictureProposal => ({
   chapterId,
   questionId,
@@ -37,6 +46,10 @@ export const newProposal = (
   isNewWanted,
   isBulk,
   plan: null,
+  // Without it, the same cards lead to the same picture, refused again.
+  blockedPrompt:
+    (previous?.error === 'refused' && previous.plan?.prompt) ||
+    (previous?.blockedPrompt ?? null),
   isPainting: false,
   illustrationId: null,
   error: null,
@@ -176,7 +189,9 @@ export async function requestPicture(
     const existing = deps.proposalRepository.getByPlace(place);
     if (!isNewWanted && existing && !existing.error) return null;
     const id = dropProposal(deps, place);
-    deps.proposalRepository.save(newProposal(place, now, { isNewWanted }));
+    deps.proposalRepository.save(
+      newProposal(place, now, { isNewWanted, previous: existing }),
+    );
     return id;
   });
   if (unwantedId) await deps.pictureFiles.delete(unwantedId);
@@ -199,7 +214,10 @@ export function requestMissingPictures(
       const place = { chapterId, questionId };
       assertPlace(deps, place);
       if (!isPictureMissing(getPicture(deps, place))) continue;
-      deps.proposalRepository.save(newProposal(place, now, { isBulk: true }));
+      const previous = deps.proposalRepository.getByPlace(place);
+      deps.proposalRepository.save(
+        newProposal(place, now, { isBulk: true, previous }),
+      );
     }
   });
 }

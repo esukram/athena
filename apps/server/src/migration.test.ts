@@ -106,6 +106,7 @@ describe('runMigrations picture proposals', () => {
       isNewWanted: true,
       isBulk: false,
       plan: null,
+      blockedPrompt: null,
       isPainting: false,
       illustrationId: null,
       error: 'refused',

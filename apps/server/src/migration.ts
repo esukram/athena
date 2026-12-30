@@ -220,6 +220,12 @@ export function runMigrations(db: Database) {
           ADD COLUMN isBulk INTEGER NOT NULL DEFAULT 0;
       `);
     },
+    // Migration 11: What the safety filter refused, for the next try
+    (db: Database) => {
+      db.exec(`
+        ALTER TABLE explorer_picture_proposals ADD COLUMN blockedPrompt TEXT;
+      `);
+    },
   ];
 
   for (let i = currentVersion; i < migrations.length; i++) {

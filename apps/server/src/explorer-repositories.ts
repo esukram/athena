@@ -250,9 +250,9 @@ export function createPictureProposalRepository(
     save: (proposal) => {
       db.prepare(
         `INSERT OR REPLACE INTO explorer_picture_proposals
-           (chapterId, questionId, dueAt, isNewWanted, isBulk, plan, isPainting, illustrationId, error)
+           (chapterId, questionId, dueAt, isNewWanted, isBulk, plan, blockedPrompt, isPainting, illustrationId, error)
          VALUES
-           (@chapterId, @questionId, @dueAt, @isNewWanted, @isBulk, @plan, @isPainting, @illustrationId, @error)`,
+           (@chapterId, @questionId, @dueAt, @isNewWanted, @isBulk, @plan, @blockedPrompt, @isPainting, @illustrationId, @error)`,
       ).run({
         ...proposal,
         isNewWanted: proposal.isNewWanted ? 1 : 0,
