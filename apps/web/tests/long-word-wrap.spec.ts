@@ -55,6 +55,8 @@ test('Learn breaks a long word and keeps the menu on the card', async ({
   for (const text of [...(await headings.all()), ...(await answers.all())]) {
     expect(await overflow(text)).toBeLessThanOrEqual(1);
   }
+  // The first heading would grow with its text, beyond the card.
+  await expect(headings.first()).toBeInViewport({ ratio: 1 });
   await expect(page.getByRole('main').getByText('Kardiologie')).toBeInViewport({
     ratio: 1,
   });
