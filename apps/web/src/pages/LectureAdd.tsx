@@ -78,9 +78,7 @@ export const AddLecture = () => {
 
         {createLecture.error && (
           <div className="rounded-lg bg-red-50 px-4 py-3 border border-red-200">
-            <p className="text-sm text-error">
-              {t('common.error')}: {createLecture.error.message}
-            </p>
+            <p className="text-sm text-error">{t('lectureEdit.saveFailed')}</p>
           </div>
         )}
 
