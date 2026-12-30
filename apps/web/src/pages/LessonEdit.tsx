@@ -21,6 +21,7 @@ import { Button } from '../components/buttons/Button';
 import { DraftPanel } from '../components/explorer/DraftPanel';
 import { ExplorerGate } from '../components/explorer/ExplorerGate';
 import { PictureSection } from '../components/explorer/PictureSection';
+import { QuestionPictures } from '../components/explorer/QuestionPictures';
 import { useConfirmLeave } from '../hooks/useConfirmLeave';
 import { useLoadedFresh } from '../hooks/useLoadedFresh';
 import { useReviewList } from '../hooks/useReviewList';
@@ -138,8 +139,10 @@ const LessonForm = ({
   };
   const isStart = title.trim() === start.title && intro.trim() === start.intro;
   if (hasNewStart && (!isDirty || isStart)) startOver();
-  // Text and picture are saved apart. Saving one must not lose the other.
-  const [isPictureDirty, setIsPictureDirty] = useState(false);
+  // Text and pictures are saved apart. Saving one must not lose the others.
+  const [isChapterPictureDirty, setIsChapterPictureDirty] = useState(false);
+  const [isQuestionPictureDirty, setIsQuestionPictureDirty] = useState(false);
+  const isPictureDirty = isChapterPictureDirty || isQuestionPictureDirty;
   const [isPartlySaved, setIsPartlySaved] = useState(false);
   if (isPartlySaved && !isDirty && !isPictureDirty) setIsPartlySaved(false);
 
@@ -476,12 +479,26 @@ const LessonForm = ({
         <PictureSection
           lectureId={lectureId}
           chapterId={chapterId}
-          isDirty={isPictureDirty}
+          isDirty={isChapterPictureDirty}
           onStart={startAction}
-          onAccepted={() => (isDirty ? setIsPartlySaved(true) : leave())}
-          onDirtyChange={setIsPictureDirty}
+          onAccepted={() =>
+            isDirty || isQuestionPictureDirty ? setIsPartlySaved(true) : leave()
+          }
+          onDirtyChange={setIsChapterPictureDirty}
         />
       )}
+      <QuestionPictures
+        lectureId={lectureId}
+        chapterId={chapterId}
+        questions={questions}
+        isDirty={isQuestionPictureDirty}
+        onStart={startAction}
+        // There may be more to check, so the author stays.
+        onAccepted={(next) => {
+          focusedRef.current = next;
+        }}
+        onDirtyChange={setIsQuestionPictureDirty}
+      />
     </main>
   );
 };

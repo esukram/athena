@@ -23,7 +23,8 @@ export {
 export {
   deleteLesson,
   discardPicture,
-  getChapterPicture,
+  getPicture,
+  getQuestionPictures,
   removePicture,
   requestPicture,
   savePicture,

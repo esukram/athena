@@ -1,3 +1,5 @@
+import { QuestionNotFoundError } from '../../curriculum/errors.js';
+import type { QuestionRepository } from '../../curriculum/ports.js';
 import type { UnitOfWork } from '../../shared/unit-of-work.js';
 import { LessonNotFoundError, PictureNotFoundError } from '../errors.js';
 import type {
@@ -7,13 +9,15 @@ import type {
   PictureProposalRepository,
 } from '../ports.js';
 import type {
-  ChapterPictureView,
   PictureLabel,
+  PicturePlace,
   PictureProposal,
   PictureView,
+  PlacePictureView,
 } from '../types.js';
 
 export interface PictureDeps {
+  questionRepository: QuestionRepository;
   lessonRepository: ExplorerLessonRepository;
   illustrationRepository: IllustrationRepository;
   proposalRepository: PictureProposalRepository;
@@ -22,11 +26,12 @@ export interface PictureDeps {
 }
 
 export const newProposal = (
-  chapterId: string,
+  { chapterId, questionId }: PicturePlace,
   now: number,
   isNewWanted = false,
 ): PictureProposal => ({
   chapterId,
+  questionId,
   dueAt: now,
   isNewWanted,
   plan: null,
@@ -43,26 +48,61 @@ export function viewPicture(
   return found ? { id: found.id, alt: found.alt, labels: found.labels } : null;
 }
 
-export function getChapterPicture(
+type ShownDeps = Pick<
+  PictureDeps,
+  'lessonRepository' | 'illustrationRepository'
+>;
+
+const getShownId = (
+  { lessonRepository, illustrationRepository }: ShownDeps,
+  { chapterId, questionId }: PicturePlace,
+): string | null =>
+  questionId === null
+    ? (lessonRepository.getByChapterId(chapterId)?.illustrationId ?? null)
+    : illustrationRepository.getIdForQuestion(questionId);
+
+function setShownId(
+  { lessonRepository, illustrationRepository }: ShownDeps,
+  { chapterId, questionId }: PicturePlace,
+  illustrationId: string | null,
+): void {
+  if (questionId !== null) {
+    illustrationRepository.setForQuestion(questionId, illustrationId);
+    return;
+  }
+  const lesson = lessonRepository.getByChapterId(chapterId);
+  if (lesson) lessonRepository.save({ ...lesson, illustrationId });
+}
+
+/** A Chapter shows a picture only with a lesson, a Question always can. */
+function assertPlace(
   {
     lessonRepository,
-    illustrationRepository,
-    proposalRepository,
-  }: Omit<PictureDeps, 'pictureFiles' | 'unitOfWork'>,
-  { chapterId }: { chapterId: string },
-): ChapterPictureView {
-  const current = viewPicture(
-    illustrationRepository,
-    lessonRepository.getByChapterId(chapterId)?.illustrationId ?? null,
-  );
-  const proposal = proposalRepository.getByChapterId(chapterId);
+    questionRepository,
+  }: Pick<PictureDeps, 'lessonRepository' | 'questionRepository'>,
+  { chapterId, questionId }: PicturePlace,
+): void {
+  if (questionId === null) {
+    if (!lessonRepository.getByChapterId(chapterId)) {
+      throw new LessonNotFoundError(chapterId);
+    }
+  } else if (questionRepository.getById(questionId)?.chapterId !== chapterId) {
+    throw new QuestionNotFoundError(questionId);
+  }
+}
+
+export function getPicture(
+  deps: ShownDeps & Pick<PictureDeps, 'proposalRepository'>,
+  place: PicturePlace,
+): PlacePictureView {
+  const { illustrationRepository, proposalRepository } = deps;
+  const current = viewPicture(illustrationRepository, getShownId(deps, place));
+  const proposal = proposalRepository.getByPlace(place);
   if (!proposal) {
     return {
       current,
       proposal: null,
-      usedInChapters: current
-        ? illustrationRepository.countLessons(current.id)
-        : 0,
+      placeCount: current ? illustrationRepository.countPlaces(current.id) : 0,
     };
   }
   const isDone = proposal.dueAt === null;
@@ -77,10 +117,25 @@ export function getChapterPicture(
       picture,
       error: proposal.error,
     },
-    usedInChapters: picture
-      ? illustrationRepository.countLessons(picture.id)
-      : 0,
+    placeCount: picture ? illustrationRepository.countPlaces(picture.id) : 0,
   };
+}
+
+/** By Question id, for the Questions that have a picture or a proposal. */
+export function getQuestionPictures(
+  deps: ShownDeps &
+    Pick<PictureDeps, 'proposalRepository' | 'questionRepository'>,
+  { chapterId }: { chapterId: string },
+): Record<string, PlacePictureView> {
+  return Object.fromEntries(
+    deps.questionRepository
+      .getByChapterId(chapterId)
+      .map(({ id }): [string, PlacePictureView] => [
+        id,
+        getPicture(deps, { chapterId, questionId: id }),
+      ])
+      .filter(([, { current, proposal }]) => current || proposal),
+  );
 }
 
 /**
@@ -92,10 +147,10 @@ function dropProposal(
     proposalRepository,
     illustrationRepository,
   }: Pick<PictureDeps, 'proposalRepository' | 'illustrationRepository'>,
-  chapterId: string,
+  place: PicturePlace,
 ): string | null {
-  const id = proposalRepository.getByChapterId(chapterId)?.illustrationId;
-  proposalRepository.delete(chapterId);
+  const id = proposalRepository.getByPlace(place)?.illustrationId;
+  proposalRepository.delete(place);
   if (!id || illustrationRepository.getById(id)?.isAccepted) return null;
   illustrationRepository.delete(id);
   return id;
@@ -104,17 +159,15 @@ function dropProposal(
 export async function requestPicture(
   deps: PictureDeps,
   {
-    chapterId,
     isNewWanted,
     now,
-  }: { chapterId: string; isNewWanted: boolean; now: number },
+    ...place
+  }: PicturePlace & { isNewWanted: boolean; now: number },
 ): Promise<void> {
   const unwantedId = deps.unitOfWork.run(() => {
-    if (!deps.lessonRepository.getByChapterId(chapterId)) {
-      throw new LessonNotFoundError(chapterId);
-    }
-    const id = dropProposal(deps, chapterId);
-    deps.proposalRepository.save(newProposal(chapterId, now, isNewWanted));
+    assertPlace(deps, place);
+    const id = dropProposal(deps, place);
+    deps.proposalRepository.save(newProposal(place, now, isNewWanted));
     return id;
   });
   if (unwantedId) await deps.pictureFiles.delete(unwantedId);
@@ -122,46 +175,40 @@ export async function requestPicture(
 
 export async function discardPicture(
   deps: PictureDeps,
-  { chapterId }: { chapterId: string },
+  place: PicturePlace,
 ): Promise<void> {
-  const unwantedId = deps.unitOfWork.run(() => dropProposal(deps, chapterId));
+  const unwantedId = deps.unitOfWork.run(() => dropProposal(deps, place));
   if (unwantedId) await deps.pictureFiles.delete(unwantedId);
 }
 
 /**
- * Accepts the proposed picture for this Chapter, or corrects the current one.
+ * Accepts the proposed picture for this place, or corrects the current one.
  * Its description and labels belong to the picture, so they change wherever it
  * is shown.
  */
 export function savePicture(
+  deps: PictureDeps,
   {
-    lessonRepository,
-    illustrationRepository,
-    proposalRepository,
-    unitOfWork,
-  }: PictureDeps,
-  {
-    chapterId,
     illustrationId,
     alt,
     labels,
-  }: {
-    chapterId: string;
+    ...place
+  }: PicturePlace & {
     illustrationId: string;
     alt: string;
     labels: PictureLabel[];
   },
 ): void {
-  unitOfWork.run(() => {
-    const lesson = lessonRepository.getByChapterId(chapterId);
-    if (!lesson) throw new LessonNotFoundError(chapterId);
-    const proposal = proposalRepository.getByChapterId(chapterId);
+  const { illustrationRepository, proposalRepository } = deps;
+  deps.unitOfWork.run(() => {
+    assertPlace(deps, place);
+    const proposal = proposalRepository.getByPlace(place);
     const isProposed =
       proposal?.dueAt === null && proposal.illustrationId === illustrationId;
     const illustration = illustrationRepository.getById(illustrationId);
     if (
       !illustration ||
-      (!isProposed && lesson.illustrationId !== illustrationId)
+      (!isProposed && getShownId(deps, place) !== illustrationId)
     ) {
       throw new PictureNotFoundError(illustrationId);
     }
@@ -171,28 +218,27 @@ export function savePicture(
       labels,
       isAccepted: true,
     });
-    lessonRepository.save({ ...lesson, illustrationId });
-    if (isProposed) proposalRepository.delete(chapterId);
+    setShownId(deps, place, illustrationId);
+    if (isProposed) proposalRepository.delete(place);
   });
 }
 
-/** Takes the picture off this Chapter. Others may still show it. */
-export function removePicture(
-  { lessonRepository }: Pick<PictureDeps, 'lessonRepository'>,
-  { chapterId }: { chapterId: string },
-): void {
-  const lesson = lessonRepository.getByChapterId(chapterId);
-  if (lesson) lessonRepository.save({ ...lesson, illustrationId: null });
+/** Takes the picture off this place. Others may still show it. */
+export function removePicture(deps: ShownDeps, place: PicturePlace): void {
+  setShownId(deps, place, null);
 }
 
-/** Without its lesson, a Chapter has no place for a picture either. */
+/**
+ * Without its lesson, a Chapter has no place for a picture either. The pictures
+ * of its Questions stay.
+ */
 export async function deleteLesson(
   deps: PictureDeps,
   { chapterId }: { chapterId: string },
 ): Promise<void> {
   const unwantedId = deps.unitOfWork.run(() => {
     deps.lessonRepository.delete(chapterId);
-    return dropProposal(deps, chapterId);
+    return dropProposal(deps, { chapterId, questionId: null });
   });
   if (unwantedId) await deps.pictureFiles.delete(unwantedId);
 }

@@ -5,6 +5,7 @@ import {
   type KeyboardEvent,
   type PointerEvent,
   useEffect,
+  useId,
   useRef,
   useState,
 } from 'react';
@@ -59,6 +60,7 @@ export const PictureForm = ({
   children,
 }: PictureFormProps) => {
   const { t } = useTranslation();
+  const altId = useId();
   const imageRef = useRef<HTMLImageElement>(null);
   /** By pointer: how far from the center of its label it went down. */
   const gripsRef = useRef(new Map<number, { x: number; y: number }>());
@@ -161,13 +163,13 @@ export const PictureForm = ({
         <div className="space-y-4">
           <div>
             <label
-              htmlFor="picture-alt"
+              htmlFor={altId}
               className="mb-1.5 block text-sm font-semibold"
             >
               {t('pictureEdit.alt')}
             </label>
             <textarea
-              id="picture-alt"
+              id={altId}
               value={alt}
               rows={2}
               maxLength={300}

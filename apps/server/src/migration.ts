@@ -179,6 +179,40 @@ export function runMigrations(db: Database) {
           ADD COLUMN illustrationId TEXT REFERENCES explorer_illustrations(id);
       `);
     },
+    // Migration 9: Explorer pictures for single questions. A proposal without a
+    // question is for the chapter. SQLite cannot change a primary key, so the
+    // table is built anew.
+    (db: Database) => {
+      db.exec(`
+        CREATE TABLE explorer_question_pictures (
+          questionId TEXT PRIMARY KEY,
+          illustrationId TEXT NOT NULL,
+          FOREIGN KEY (questionId) REFERENCES questions(id) ON DELETE CASCADE,
+          FOREIGN KEY (illustrationId) REFERENCES explorer_illustrations(id)
+        );
+        ALTER TABLE explorer_picture_proposals RENAME TO old_picture_proposals;
+        CREATE TABLE explorer_picture_proposals (
+          chapterId TEXT NOT NULL,
+          questionId TEXT,
+          dueAt INTEGER,
+          isNewWanted INTEGER NOT NULL,
+          plan TEXT,
+          isPainting INTEGER NOT NULL,
+          illustrationId TEXT,
+          error TEXT,
+          FOREIGN KEY (chapterId) REFERENCES chapters(id) ON DELETE CASCADE,
+          FOREIGN KEY (questionId) REFERENCES questions(id) ON DELETE CASCADE,
+          FOREIGN KEY (illustrationId) REFERENCES explorer_illustrations(id)
+        );
+        INSERT INTO explorer_picture_proposals
+          SELECT chapterId, NULL, dueAt, isNewWanted, plan, isPainting,
+                 illustrationId, error
+          FROM old_picture_proposals;
+        DROP TABLE old_picture_proposals;
+        CREATE UNIQUE INDEX explorer_picture_proposals_place
+          ON explorer_picture_proposals (chapterId, COALESCE(questionId, ''));
+      `);
+    },
   ];
 
   for (let i = currentVersion; i < migrations.length; i++) {

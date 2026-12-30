@@ -1,10 +1,10 @@
 import { type Page, expect, test } from '@playwright/test';
 
 import {
-  type ChapterPictureView,
   type DraftView,
   type ExplorerLessonView,
   type PictureLabel,
+  type PlacePictureView,
   sourceTextOf,
 } from '@athena/domain/explorer';
 
@@ -58,10 +58,11 @@ async function mockApi(
   const cards = questions.map((question) => ({ ...question }));
   const drafts = new Map<string, DraftView>();
   let lesson: ExplorerLessonView | null = null;
-  const picture: ChapterPictureView = {
+  const questionPictures: Record<string, PlacePictureView> = {};
+  const picture: PlacePictureView = {
     current: null,
     proposal: null,
-    usedInChapters: 0,
+    placeCount: 0,
   };
   await page.route('**/api/explorer/pictures/*', (route) =>
     route.fulfill({ contentType: 'image/png', body: PIXEL }),
@@ -95,10 +96,35 @@ async function mockApi(
         });
       case 'explorer.getPicture':
         return reply({ ...picture, pauseReason: null });
+      case 'explorer.getQuestionPictures':
+        return reply({
+          pictures: input.chapterId === 'c1' ? questionPictures : {},
+          pauseReason: null,
+        });
+      case 'explorer.requestPicture': {
+        const { questionId } = route.request().postDataJSON();
+        questionPictures[questionId] = {
+          current: null,
+          proposal: {
+            state: 'ready',
+            isNewWanted: false,
+            error: null,
+            picture: {
+              id: 'q-picture',
+              alt: 'Eine verschlossene Vene',
+              labels: [{ x: 40, y: 50, name: 'Thrombus', text: 'Er haftet.' }],
+            },
+          },
+          placeCount: 0,
+        };
+        return reply(null);
+      }
       case 'explorer.savePicture': {
-        const { illustrationId, alt, labels } = route.request().postDataJSON();
+        const { questionId, illustrationId, alt, labels } = route
+          .request()
+          .postDataJSON();
         // The server trims the texts.
-        picture.current = {
+        const saved = {
           id: illustrationId,
           alt: alt.trim(),
           labels: labels.map((label: PictureLabel) => ({
@@ -107,8 +133,17 @@ async function mockApi(
             text: label.text.trim(),
           })),
         };
+        if (questionId) {
+          questionPictures[questionId] = {
+            current: saved,
+            proposal: null,
+            placeCount: 1,
+          };
+          return reply(null);
+        }
+        picture.current = saved;
         picture.proposal = null;
-        lesson = lesson && { ...lesson, picture: picture.current };
+        lesson = lesson && { ...lesson, picture: saved };
         return reply(null);
       }
       case 'explorer.requestDraft':
@@ -165,6 +200,7 @@ async function mockApi(
     cards,
     drafts,
     picture,
+    questionPictures,
     statuses,
     setLesson: (value: ExplorerLessonView) => (lesson = value),
   };
@@ -529,6 +565,54 @@ test('a picture is corrected and accepted, then explains its parts', async ({
 });
 
 // Regression test for #474: the center of the label jumped to the pointer.
+test('a picture for one question is accepted and shown beside its answer', async ({
+  page,
+}) => {
+  const { cards } = await mockApi(page, 'ready');
+  const [first] = cards;
+  first.answer = Array.from({ length: 60 }, (_, i) => `Absatz ${i}`).join(
+    '\n\n',
+  );
+  await page.goto(`/#/explore/${lectureId}/c1/edit`);
+  const row = page.getByRole('listitem').filter({
+    has: page.getByRole('heading', { name: 'Thrombose', exact: true }),
+  });
+  await row.getByRole('button', { name: 'Create picture' }).click();
+  await expect(row.getByText('To review')).toBeVisible();
+
+  await row.getByRole('button', { name: 'Show' }).click();
+  await row.getByLabel('Name of label 1').fill('Gerinnsel');
+  // Closing it would lose the correction.
+  page.once('dialog', (dialog) => dialog.dismiss());
+  await row.getByRole('button', { name: 'Close' }).click();
+  await row.getByRole('button', { name: 'Accept picture' }).click();
+  // The author stays, as there can be more to check.
+  await expect(row.getByText('Accepted')).toBeVisible();
+  await expect(row.getByRole('button', { name: 'Show' })).toBeFocused();
+
+  await page.goto(`/#/explore/${lectureId}/c1?step=read`);
+  const image = page.getByRole('img', { name: 'Eine verschlossene Vene' });
+  await expect(image).toBeInViewport();
+  await page.getByRole('button', { name: 'Gerinnsel' }).click();
+  await expect(page.getByText('Er haftet.')).toBeVisible();
+  // It stays beside a long answer.
+  await page.getByText('Absatz 50').scrollIntoViewIfNeeded();
+  await expect(image).toBeInViewport({ ratio: 1 });
+
+  // On a phone it comes after the answer.
+  await page.setViewportSize({ width: 390, height: 800 });
+  const next = page.getByRole('button', { name: 'Next question' });
+  expect((await image.boundingBox())!.y).toBeGreaterThan(
+    (await next.boundingBox())!.y,
+  );
+  // The other question has no picture.
+  await next.click();
+  await expect(
+    page.getByRole('heading', { name: 'Virchow-Trias' }),
+  ).toBeVisible();
+  await expect(image).toHaveCount(0);
+});
+
 test('a label moves like the pointer, but not out of the picture', async ({
   page,
 }) => {

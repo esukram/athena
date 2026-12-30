@@ -1,6 +1,7 @@
 import Database from 'better-sqlite3';
 import { describe, expect, it } from 'vitest';
 
+import { createPictureProposalRepository } from './explorer-repositories.js';
 import { runMigrations } from './migration.js';
 
 describe('runMigrations lecture ordering', () => {
@@ -69,5 +70,44 @@ describe('runMigrations lecture ordering', () => {
       { id: 'lecture-a', order: 1 },
       { id: 'lecture-b', order: 2 },
     ]);
+  });
+});
+
+describe('runMigrations picture proposals', () => {
+  it('keeps the proposals of a version 8 database for their chapters', () => {
+    const db = new Database(':memory:');
+    runMigrations(db);
+    db.exec(`
+      INSERT INTO lectures (id, title, description) VALUES ('l', 'L', '');
+      INSERT INTO chapters (id, lectureId, "order") VALUES ('c', 'l', 0);
+      DROP TABLE explorer_question_pictures;
+      DROP TABLE explorer_picture_proposals;
+      CREATE TABLE explorer_picture_proposals (
+        chapterId TEXT PRIMARY KEY,
+        dueAt INTEGER,
+        isNewWanted INTEGER NOT NULL,
+        plan TEXT,
+        isPainting INTEGER NOT NULL,
+        illustrationId TEXT,
+        error TEXT,
+        FOREIGN KEY (chapterId) REFERENCES chapters(id) ON DELETE CASCADE
+      );
+      INSERT INTO explorer_picture_proposals
+      VALUES ('c', 5, 1, NULL, 0, NULL, 'refused');
+      UPDATE version SET version = 8;
+    `);
+
+    runMigrations(db);
+
+    const place = { chapterId: 'c', questionId: null };
+    expect(createPictureProposalRepository(db).getByPlace(place)).toEqual({
+      ...place,
+      dueAt: 5,
+      isNewWanted: true,
+      plan: null,
+      isPainting: false,
+      illustrationId: null,
+      error: 'refused',
+    });
   });
 });

@@ -139,13 +139,33 @@ export function createIllustrationRepository(
         )
         .pluck()
         .all() as string[],
-    countLessons: (id) =>
+    countPlaces: (id) =>
       db
         .prepare(
-          'SELECT COUNT(*) FROM explorer_lessons WHERE illustrationId = ?',
+          `SELECT (SELECT COUNT(*) FROM explorer_lessons WHERE illustrationId = @id)
+                + (SELECT COUNT(*) FROM explorer_question_pictures WHERE illustrationId = @id)`,
         )
         .pluck()
-        .get(id) as number,
+        .get({ id }) as number,
+    getIdForQuestion: (questionId) =>
+      (db
+        .prepare(
+          'SELECT illustrationId FROM explorer_question_pictures WHERE questionId = ?',
+        )
+        .pluck()
+        .get(questionId) as string | undefined) ?? null,
+    setForQuestion: (questionId, id) => {
+      if (id === null) {
+        db.prepare(
+          'DELETE FROM explorer_question_pictures WHERE questionId = ?',
+        ).run(questionId);
+        return;
+      }
+      db.prepare(
+        `INSERT OR REPLACE INTO explorer_question_pictures
+           (questionId, illustrationId) VALUES (?, ?)`,
+      ).run(questionId, id);
+    },
     save: (illustration) => {
       // Lessons refer to the row, so it is updated in place.
       db.prepare(
@@ -183,15 +203,17 @@ const toProposal = (row: ProposalRow): PictureProposal => ({
 export function createPictureProposalRepository(
   db: Database,
 ): PictureProposalRepository {
-  const one = (sql: string, param: string | number) => {
-    const row = db.prepare(sql).get(param) as ProposalRow | undefined;
+  const one = (sql: string, ...params: (string | number | null)[]) => {
+    const row = db.prepare(sql).get(...params) as ProposalRow | undefined;
     return row && toProposal(row);
   };
   return {
-    getByChapterId: (chapterId) =>
+    getByPlace: ({ chapterId, questionId }) =>
       one(
-        'SELECT * FROM explorer_picture_proposals WHERE chapterId = ?',
+        `SELECT * FROM explorer_picture_proposals
+         WHERE chapterId = ? AND questionId IS ?`,
         chapterId,
+        questionId,
       ),
     getByLectureId: (lectureId) =>
       (
@@ -219,9 +241,9 @@ export function createPictureProposalRepository(
     save: (proposal) => {
       db.prepare(
         `INSERT OR REPLACE INTO explorer_picture_proposals
-           (chapterId, dueAt, isNewWanted, plan, isPainting, illustrationId, error)
+           (chapterId, questionId, dueAt, isNewWanted, plan, isPainting, illustrationId, error)
          VALUES
-           (@chapterId, @dueAt, @isNewWanted, @plan, @isPainting, @illustrationId, @error)`,
+           (@chapterId, @questionId, @dueAt, @isNewWanted, @plan, @isPainting, @illustrationId, @error)`,
       ).run({
         ...proposal,
         isNewWanted: proposal.isNewWanted ? 1 : 0,
@@ -229,10 +251,13 @@ export function createPictureProposalRepository(
         plan: proposal.plan && JSON.stringify(proposal.plan),
       });
     },
-    delete: (chapterId) =>
+    delete: ({ chapterId, questionId }) =>
       db
-        .prepare('DELETE FROM explorer_picture_proposals WHERE chapterId = ?')
-        .run(chapterId).changes > 0,
+        .prepare(
+          `DELETE FROM explorer_picture_proposals
+           WHERE chapterId = ? AND questionId IS ?`,
+        )
+        .run(chapterId, questionId).changes > 0,
   };
 }
 
