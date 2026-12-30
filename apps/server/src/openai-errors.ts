@@ -1,4 +1,5 @@
 import { APICallError, NoObjectGeneratedError } from 'ai';
+import { z } from 'zod';
 
 import { GenerationError } from '@athena/domain';
 
@@ -44,6 +45,29 @@ export function toGenerationError(cause: unknown): GenerationError {
   return new GenerationError('failed', undefined, { cause });
 }
 
+const refusalSchema = z.object({
+  error: z.object({
+    moderation_details: z.object({
+      /** `input`: the prompt was blocked, `output`: the finished picture. */
+      moderation_stage: z.string().optional(),
+      categories: z.array(z.string()).optional(),
+    }),
+  }),
+});
+
+/** Why the safety filter said no, if OpenAI tells. */
+function refusalDetails({ responseBody }: APICallError) {
+  try {
+    const { error } = refusalSchema.parse(JSON.parse(responseBody ?? ''));
+    return {
+      stage: error.moderation_details.moderation_stage,
+      categories: error.moderation_details.categories,
+    };
+  } catch {
+    return {};
+  }
+}
+
 /**
  * The part of an error that is safe to log. Provider messages can quote the key
  * or the cards, so they are left out.
@@ -53,6 +77,10 @@ export function loggableCause(error: GenerationError) {
   return {
     reason: error.reason,
     cause: cause instanceof Error ? cause.name : undefined,
-    status: APICallError.isInstance(cause) ? cause.statusCode : undefined,
+    ...(APICallError.isInstance(cause) && {
+      status: cause.statusCode,
+      requestId: cause.responseHeaders?.['x-request-id'],
+      ...refusalDetails(cause),
+    }),
   };
 }

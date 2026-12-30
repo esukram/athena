@@ -118,6 +118,8 @@ When someone accepts an intro and the chapter has no picture yet, Athena looks f
 
 One picture cannot show every disease of a long chapter. So each question can have its own, too: below the intro, "Create picture" starts one from that question alone. Once accepted, it stands beside the answer in the exam knowledge step. "Create missing pictures" starts them for all questions of the chapter that have none. It first shows what that costs at most; AI skips questions where a picture would not help, such as overviews.
 
+OpenAI's safety filter sometimes rejects a medical picture. Athena therefore asks for the less strict filter. If a picture is still rejected, the server log says at which stage and for which categories, as far as OpenAI tells.
+
 Pictures are stored in the `explorer` folder next to the database, in Docker on the `/data` volume. Back up the whole folder, not only `athena.db`.
 
 ### Costs
