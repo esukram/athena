@@ -7,6 +7,7 @@ import type { Chapter } from '../types.js';
 import { deleteChapter } from './delete-chapter.js';
 import { moveChapter } from './move-chapter.js';
 import { reorderChapter } from './reorder-chapter.js';
+import { updateChapter } from './update-chapter.js';
 
 /** Minimal in-memory ChapterRepository for exercising the use cases. */
 function fakeChapterRepository(seed: Chapter[]): ChapterRepository {
@@ -154,5 +155,19 @@ describe('deleteChapter', () => {
         { id: 'x' },
       ),
     ).toBe(false);
+  });
+});
+
+describe('updateChapter', () => {
+  it('changes the association but not the position (#654)', () => {
+    const repo = fakeChapterRepository([chapter('b', 'L1', 1)]);
+    // A variable, because the compiler accepts its extra properties.
+    const stale = { ...chapter('b', 'L2', 0), association: 'Tag' };
+    expect(
+      updateChapter(
+        { chapterRepository: repo, unitOfWork: noopUnitOfWork },
+        stale,
+      ),
+    ).toEqual({ ...chapter('b', 'L1', 1), association: 'Tag' });
   });
 });
