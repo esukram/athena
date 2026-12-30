@@ -126,6 +126,10 @@ Pictures are stored in the `explorer` folder next to the database, in Docker on 
 
 Athena drafts at most 50 texts and paints at most 20 pictures a day (UTC). `EXPLORER_PICTURES_PER_DAY` sets another limit for pictures. It does not apply to "Create missing pictures", where the author confirms the costs. In December 2026, a text cost about 1 cent and a picture with its labels about 8 cents (USD). Also set a monthly limit for the key at OpenAI.
 
+## **📝 Changelog**
+
+The versions follow [Semantic Versioning](https://semver.org/). [CHANGELOG.md](CHANGELOG.md) describes what changed in each one.
+
 ## **📄 License**
 
 Distributed under the GNU Affero General Public License v3.0. See [LICENSE](LICENSE) for more information.
