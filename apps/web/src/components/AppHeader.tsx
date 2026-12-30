@@ -1,6 +1,13 @@
 import { ArrowLeft } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
-import { Link, generatePath, useMatches } from 'react-router-dom';
+import {
+  Link,
+  type LinkProps,
+  type Location,
+  type Params,
+  useLocation,
+  useMatches,
+} from 'react-router-dom';
 
 import logoSoftDark from '../../assets/logo-mark-soft-dark.png';
 import logoSoftLight from '../../assets/logo-mark-soft-light.png';
@@ -13,8 +20,10 @@ import { ThemeToggle } from './ThemeToggle';
 /** The `handle` of a route whose page has a back link in the header. */
 export interface BackLinkHandle {
   back: {
-    /** Can contain the parameters of the route. */
-    to: string;
+    link: (
+      params: Params,
+      location: Location,
+    ) => Pick<LinkProps, 'to' | 'state'>;
     /** A translation key. */
     label: string;
   };
@@ -27,6 +36,7 @@ export interface BackLinkHandle {
 export const AppHeader = () => {
   const { t } = useTranslation();
   const matches = useMatches();
+  const location = useLocation();
   const match = matches[matches.length - 1];
   const back = (match.handle as BackLinkHandle | undefined)?.back;
   const { theme } = useTheme();
@@ -38,7 +48,7 @@ export const AppHeader = () => {
         <div className="flex items-center gap-2 sm:gap-3.5">
           {back && (
             <Link
-              to={generatePath(back.to, match.params)}
+              {...back.link(match.params, location)}
               className="inline-flex items-center gap-2 rounded-full border border-border bg-surface px-3.5 py-2 text-sm font-semibold text-ink-soft transition-colors hover:text-ink hover:border-accent hover:bg-surface-2 shrink-0"
             >
               <ArrowLeft size={18} />

@@ -17,9 +17,15 @@ import { IconButtonEdit } from './buttons/IconButtonEdit';
 interface ChapterMenuProps {
   chapter: Chapter;
   lectureId: string;
+  /** Where the learner is in Explorer. The lesson editor leads back there. */
+  explorerPosition?: { search: string; state: unknown };
 }
 
-export const ChapterMenu = ({ chapter, lectureId }: ChapterMenuProps) => {
+export const ChapterMenu = ({
+  chapter,
+  lectureId,
+  explorerPosition,
+}: ChapterMenuProps) => {
   const { t } = useTranslation();
   const editor = useChapterEditor({ lectureId, chapterId: chapter.id });
   const { edit, openExisting } = editor;
@@ -58,7 +64,12 @@ export const ChapterMenu = ({ chapter, lectureId }: ChapterMenuProps) => {
       {hasExplorer && (
         <IconButton
           icon={NotebookPen}
-          onClick={() => navigate(`/explore/${lectureId}/${chapter.id}/edit`)}
+          onClick={() =>
+            navigate(
+              `/explore/${lectureId}/${chapter.id}/edit${explorerPosition?.search ?? ''}`,
+              { state: explorerPosition?.state },
+            )
+          }
           aria-label={t('chapterMenu.editLesson')}
         />
       )}

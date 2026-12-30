@@ -354,6 +354,91 @@ test('opening what is already open adds no history entry', async ({ page }) => {
   await expect(heading).toBeVisible();
 });
 
+test('a question of the read step has an address of its own', async ({
+  page,
+}) => {
+  await mockApi(page, 'ready');
+  const heading = (name: string) =>
+    page.getByRole('heading', { level: 2, name, exact: true });
+  await page.goto(`/#/explore/${lectureId}/c1?step=read`);
+  await expect(heading('Thrombose')).toBeVisible();
+  await page.getByRole('button', { name: 'Next question' }).click();
+  await expect(page).toHaveURL(/c1\?step=read&question=q2$/);
+  await expect(heading('Virchow-Trias')).toBeVisible();
+
+  await page.reload();
+  await expect(heading('Virchow-Trias')).toBeVisible();
+  // The step that is open stays at its question.
+  await page
+    .getByRole('button', { name: 'Exam knowledge', exact: true })
+    .click();
+  await expect(page).toHaveURL(/question=q2$/);
+
+  await page.goBack();
+  await expect(heading('Thrombose')).toBeVisible();
+  await page.goForward();
+  await expect(heading('Virchow-Trias')).toBeVisible();
+
+  // A question that is gone.
+  await page.goto(`/#/explore/${lectureId}/c1?step=read&question=gone`);
+  await expect(heading('Thrombose')).toBeVisible();
+});
+
+for (const [step, first] of [
+  ['read', 'Next question'],
+  ['recall', 'Reveal answer'],
+] as const) {
+  test(`the lesson editor leads back to the question of the ${step} step`, async ({
+    page,
+  }) => {
+    await mockApi(page, 'ready');
+    const heading = page.getByRole('heading', {
+      level: 2,
+      name: 'Virchow-Trias',
+    });
+    const address = new RegExp(`c1\\?step=${step}&question=q2$`);
+    await page.goto(`/#/explore/${lectureId}/c1?step=${step}`);
+    await page.getByRole('button', { name: first }).click();
+    if (step === 'recall') {
+      await page.getByRole('button', { name: 'Review again' }).click();
+    }
+    await expect(page).toHaveURL(address);
+
+    const intro = page.getByLabel('Intro', { exact: true });
+    for (const leave of [
+      () => page.getByRole('button', { name: 'Cancel' }).click(),
+      () => page.getByRole('link', { name: 'Back to chapter' }).click(),
+      () => page.goBack(),
+      async () => {
+        await page.getByLabel('Title', { exact: true }).fill('Thrombose');
+        await intro.fill('Ein Gerinnsel.');
+        await page.getByRole('button', { name: 'Accept' }).click();
+      },
+    ]) {
+      await page
+        .getByRole('button', { name: 'Edit intro and pictures' })
+        .click();
+      await expect(intro).toBeVisible();
+      await leave();
+      await expect(page).toHaveURL(address);
+      await expect(heading).toBeVisible();
+    }
+
+    if (step === 'recall') {
+      // What was marked before the editor still counts.
+      await page.getByRole('button', { name: 'Reveal answer' }).click();
+      await page.getByRole('button', { name: 'Got it' }).click();
+      await expect(
+        page.getByRole('heading', { name: '1 of 2 marked for practice' }),
+      ).toBeVisible();
+      await page.getByRole('button', { name: 'Once more' }).click();
+      await expect(
+        page.getByRole('heading', { level: 2, name: 'Thrombose' }),
+      ).toBeVisible();
+    }
+  });
+}
+
 test('a mark that waits for the network says so, then leads on', async ({
   page,
   context,
@@ -525,13 +610,40 @@ test('reviewing goes from one draft to the next', async ({ page }) => {
   await expect(page.getByLabel('Title')).toHaveValue('Thrombose');
   await page.getByRole('button', { name: 'Accept' }).click();
 
-  await expect(page).toHaveURL(/c2\/edit\?review$/);
+  await expect(page).toHaveURL(/c2\/edit\?review&from=c2$/);
   await expect(
     page.getByText('Chapter 2 · 1 chapter left to review'),
   ).toBeVisible();
   await expect(page.getByLabel('Title')).toHaveValue('Embolie');
   await page.getByRole('button', { name: 'Skip' }).click();
   await expect(page).toHaveURL(new RegExp(`#/explore/${lectureId}/c2$`));
+});
+
+test('a review ends at the question where it was started', async ({ page }) => {
+  const { drafts } = await mockApi(page, 'ready');
+  const address = /c1\?step=read&question=q2$/;
+  const start = async () => {
+    drafts.set('c1', readyDraft('Thrombose'));
+    drafts.set('c2', readyDraft('Embolie'));
+    await page.goto('/');
+    await page.goto(`/#/explore/${lectureId}/c1?step=read&question=q2`);
+    await page.getByRole('button', { name: '2 chapters to review' }).click();
+    await page.getByRole('button', { name: 'Accept' }).click();
+    // The last draft is one of another chapter.
+    await expect(page.getByText('1 chapter left to review')).toBeVisible();
+    await expect(page.getByLabel('Title')).toHaveValue('Embolie');
+  };
+  const heading = page.getByRole('heading', { name: 'Virchow-Trias' });
+
+  await start();
+  await page.getByRole('button', { name: 'Skip' }).click();
+  await expect(page).toHaveURL(address);
+  await expect(heading).toBeVisible();
+
+  await start();
+  await page.getByRole('link', { name: 'Back to chapter' }).click();
+  await expect(page).toHaveURL(address);
+  await expect(heading).toBeVisible();
 });
 
 test('reviewing stays in a chapter until its pictures are checked, too', async ({
