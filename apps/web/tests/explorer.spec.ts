@@ -642,12 +642,17 @@ test('a correction reaches the other form of the same picture', async ({
   });
   const show = list.getByRole('button', { name: 'Show' });
   await show.click();
+  // What is not saved here yet stays, but must not bring the old label back.
+  const alt = page.getByLabel('Description').first();
+  await alt.fill('Eine Beinvene');
   await name.last().fill('Thrombus');
   await list.getByRole('button', { name: 'Save' }).click();
   await expect(show).toBeFocused();
   await expect(name).toHaveValue('Thrombus');
+  await expect(alt).toHaveValue('Eine Beinvene');
 
-  // Nothing is unsaved now, so leaving asks nothing.
+  // With nothing unsaved, leaving asks nothing.
+  await alt.fill('Eine Vene');
   await page.getByRole('link', { name: 'Back to chapter' }).click();
   await expect(page).toHaveURL(/c1$/);
 

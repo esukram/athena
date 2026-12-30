@@ -249,7 +249,9 @@ const LessonForm = ({
   useEffect(() => {
     const focused = focusedRef.current;
     if (isLocked || document.activeElement !== document.body) return;
-    if (focused instanceof HTMLElement && focused.isConnected) {
+    // Safari does not focus a button that is clicked.
+    const isLost = focused === document.body || !focused?.isConnected;
+    if (focused instanceof HTMLElement && !isLost) {
       focused.focus({ preventScroll: true });
     } else if (fallbackRef.current) {
       // What was open has closed, so this can be far above the screen.

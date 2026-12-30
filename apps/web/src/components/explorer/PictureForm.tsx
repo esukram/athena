@@ -37,6 +37,9 @@ const changesOf = ({ alt, labels }: Pick<PictureView, 'alt' | 'labels'>) => ({
   })),
 });
 
+const isEqual = (a: unknown, b: unknown) =>
+  JSON.stringify(a) === JSON.stringify(b);
+
 const withKeys = (labels: readonly PictureLabel[]) =>
   labels.map((label) => ({ ...label, key: newClientKey() }));
 
@@ -70,15 +73,15 @@ export const PictureForm = ({
   const [alt, setAlt] = useState(picture.alt);
   const [labels, setLabels] = useState(() => withKeys(picture.labels));
   const changes = changesOf({ alt, labels });
-  const saved = JSON.stringify(changesOf(picture));
-  const isDirty = JSON.stringify(changes) !== saved;
-  // The same picture can be corrected in another place, also on this page. The
-  // form follows, unless the author has changed something here.
+  const saved = changesOf(picture);
+  const isDirty = !isEqual(changes, saved);
+  // The same picture can be corrected in another place, also on this page. What
+  // the author has not changed here follows.
   const [base, setBase] = useState(saved);
-  if (saved !== base) {
+  if (!isEqual(saved, base)) {
     setBase(saved);
-    if (JSON.stringify(changes) === base) {
-      setAlt(picture.alt);
+    if (changes.alt === base.alt) setAlt(picture.alt);
+    if (isEqual(changes.labels, base.labels)) {
       setLabels(withKeys(picture.labels));
     }
   }
