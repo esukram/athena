@@ -2,7 +2,7 @@ import { NotebookPen } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { useNavigate } from 'react-router-dom';
 
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 
 import type { Chapter } from '@athena/api';
 
@@ -17,6 +17,8 @@ import { IconButtonEdit } from './buttons/IconButtonEdit';
 interface ChapterMenuProps {
   chapter: Chapter;
   lectureId: string;
+  /** The Question that the page shows, if it is only one. */
+  questionId?: string;
   /** Where the learner is in Explorer. The lesson editor leads back there. */
   explorerPosition?: { search: string; state: unknown };
 }
@@ -24,12 +26,15 @@ interface ChapterMenuProps {
 export const ChapterMenu = ({
   chapter,
   lectureId,
+  questionId,
   explorerPosition,
 }: ChapterMenuProps) => {
   const { t } = useTranslation();
   const editor = useChapterEditor({ lectureId, chapterId: chapter.id });
   const { edit, openExisting } = editor;
   const isEditing = edit !== null;
+  // As of the click: the page can change while the editor loads.
+  const [initialQuestionId, setInitialQuestionId] = useState<string>();
   const navigate = useNavigate();
   const { isAvailable: hasExplorer } = useExplorerStatus();
 
@@ -55,6 +60,7 @@ export const ChapterMenu = ({
       <IconButtonEdit
         onClick={(e) => {
           e.stopPropagation();
+          setInitialQuestionId(questionId);
           openExisting(chapter);
         }}
         aria-label={t('chapterMenu.editChapter')}
@@ -78,6 +84,7 @@ export const ChapterMenu = ({
       {edit && (
         <EditChapterModal
           edit={edit}
+          initialQuestionId={initialQuestionId}
           existingAssociations={existingAssociations}
         />
       )}

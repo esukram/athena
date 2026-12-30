@@ -248,6 +248,11 @@ const Explorer = () => {
               key={`${lectureId}/${chapterId ?? ''}`}
               chapter={chapter}
               lectureId={lectureId}
+              questionId={
+                step === 'discover' || recallProgress?.isFinished
+                  ? undefined
+                  : question?.id
+              }
               explorerPosition={{ search: position, state: recallProgress }}
             />
             <Button
