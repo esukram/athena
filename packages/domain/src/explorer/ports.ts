@@ -75,9 +75,13 @@ export interface Illustrator {
   ) => Promise<{ reuseId: string } | PicturePlan>;
   /** Paints one object on a transparent background. */
   paint: (prompt: string) => Promise<Uint8Array>;
-  /** Names what can be seen on the finished picture. */
+  /**
+   * Names what can be seen on the finished picture. `alt` says what it shows:
+   * by its looks alone, a tumour can pass for healthy tissue.
+   */
   label: (
     questions: readonly Question[],
     image: Uint8Array,
+    alt: string,
   ) => Promise<PictureLabel[]>;
 }

@@ -75,7 +75,9 @@ export async function paintDuePicture(
     }
 
     // A picture without labels is still a picture; the author can add them.
-    const labels = await illustrator.label(questions, image).catch(() => []);
+    const labels = await illustrator
+      .label(questions, image, plan.alt)
+      .catch(() => []);
     if (isStopped()) return { result: 'idle' };
     deps.unitOfWork.run(() => {
       if (!update({ dueAt: null, isPainting: false })) return;
