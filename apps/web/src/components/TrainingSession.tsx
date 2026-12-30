@@ -72,17 +72,11 @@ const TrainingSessionContent = ({
   const [searchQuery, setSearchQuery] = useState('');
   const [isSearchOpen, setIsSearchOpen] = useState(false);
   const [flipping, setFlipping] = useState(false);
-  const flipTimersRef = useRef<number[]>([]);
   const searchInputRef = useRef<HTMLInputElement>(null);
   const chapterButtonsRef = useRef<Map<number, HTMLButtonElement>>(new Map());
   const reviewButtonRef = useRef<HTMLButtonElement>(null);
   const paneRef = useRef<HTMLDivElement>(null);
   const cardTextId = useId();
-
-  const clearFlipTimers = useCallback(() => {
-    flipTimersRef.current.forEach((id) => window.clearTimeout(id));
-    flipTimersRef.current = [];
-  }, []);
 
   const session = useTrainingSession({
     lectureId,
@@ -172,26 +166,8 @@ const TrainingSessionContent = ({
   const flip = useCallback(() => {
     if (flipping) return;
     setFlipping(true);
-    flipTimersRef.current.push(
-      window.setTimeout(
-        // React can already be rendering the next card when this runs, and would
-        // then apply the update to that one.
-        () =>
-          setSide((current) =>
-            current.cardKey === cardKey
-              ? { cardKey, flipped: !current.flipped }
-              : current,
-          ),
-        190,
-      ),
-      window.setTimeout(() => setFlipping(false), 410),
-    );
-  }, [flipping, cardKey]);
-
-  // The timers of a card end with it. A layout effect, because a passive one runs
-  // later and would also clear the timers of a flip already started on the next
-  // card, which could then not be flipped any more.
-  useLayoutEffect(() => clearFlipTimers, [cardKey, clearFlipTimers]);
+    setSide({ cardKey, flipped: !flipped });
+  }, [flipping, cardKey, flipped]);
 
   // A layout effect, so that no key press on the new card reaches the handler of
   // the old one: that would add the same history entry again.
@@ -446,6 +422,7 @@ const TrainingSessionContent = ({
 
                     <div className="mt-5">
                       <FlashCard
+                        key={cardKey}
                         textId={cardTextId}
                         question={question.question}
                         answer={question.answer || null}
@@ -453,6 +430,7 @@ const TrainingSessionContent = ({
                         flipped={flipped}
                         onFlip={handleFlipClick}
                         flipping={flipping}
+                        onFlipEnd={() => setFlipping(false)}
                         annotateButton={
                           <button
                             onClick={handleAnnotateClick}

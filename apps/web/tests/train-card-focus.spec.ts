@@ -404,6 +404,50 @@ test.describe('Lecture Train - card focus', () => {
     await expect(page.getByText('A2')).toBeVisible();
   });
 
+  test('the card turns past its edge with only the new side accessible', async ({
+    page,
+  }) => {
+    // Sample the turn without racing the browser's frame rate.
+    await page.addStyleTag({
+      content: '.flip-card.flipping { animation-play-state: paused; }',
+    });
+    await page.keyboard.press('Space');
+    const card = page.locator('.flip-card');
+    await expect(card.locator('.flip-face')).toHaveCount(2);
+    await expect(page.getByRole('group', { name: 'A1' })).toBeVisible();
+    // Tab skips the question's highlight button during the turn.
+    await page.getByRole('button', { name: 'Shuffle' }).focus();
+    await page.keyboard.press('Tab');
+    await expect(
+      page.getByRole('button', { name: 'Review again' }),
+    ).toBeFocused();
+
+    const [before, after] = await card.evaluate((element) => {
+      const [turn] = element.getAnimations();
+      const duration = Number(turn.effect!.getComputedTiming().duration);
+      return [0.25, 0.75].map((fraction) => {
+        turn.currentTime = duration * fraction;
+        // The horizontal axis points left once the card passes 90 degrees.
+        return new DOMMatrix(getComputedStyle(element).transform).m11;
+      });
+    });
+    expect(before).toBeGreaterThan(0);
+    expect(after).toBeLessThan(0);
+    await card.evaluate((element) => element.getAnimations()[0].finish());
+    await expect(card.locator('.flip-face')).toHaveCount(1);
+    await expect(card.getByText('A1')).toBeVisible();
+  });
+
+  test('Space can flip back with reduced motion', async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await page.keyboard.press('Space');
+    await expect(page.getByText('A1')).toBeVisible();
+    await expect(page.locator('.flipping')).toHaveCount(0);
+    await page.keyboard.press('Space');
+    await expect(page.getByText('A1')).toBeHidden();
+    await expect(page.getByRole('button', { name: 'Flip card' })).toBeVisible();
+  });
+
   test('holding Space flips the card once', async ({ page }) => {
     await page.setViewportSize({ width: 1280, height: 300 });
     const answer = page.getByText('A1');

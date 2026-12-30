@@ -50,7 +50,8 @@ function renderButton() {
       answer="Answer"
       flipped={flipped}
       onFlip={() => {}}
-      flipping={false}
+      flipping={flipped}
+      onFlipEnd={() => {}}
       voice={<SpeechPlayButton text="Question 1" language="en" />}
     />
   );

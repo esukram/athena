@@ -12,6 +12,7 @@ export interface FlashCardProps {
   flipped: boolean;
   onFlip: (event: React.MouseEvent) => void;
   flipping: boolean;
+  onFlipEnd: () => void;
   voice?: ReactNode;
   annotateButton?: ReactNode;
 }
@@ -24,6 +25,7 @@ export const FlashCard = ({
   flipped,
   onFlip,
   flipping,
+  onFlipEnd,
   voice,
   annotateButton,
 }: FlashCardProps) => {
@@ -38,9 +40,14 @@ export const FlashCard = ({
       <div
         className={'flip-card ' + (flipping ? 'flipping' : '')}
         onClick={onFlip}
+        onAnimationEnd={(event) => {
+          if (event.target === event.currentTarget) onFlipEnd();
+        }}
       >
-        {!flipped ? (
-          <div className="flip-face">
+        {/* During the turn the browser needs both faces, but only the new
+            side can receive focus or name the training pane. */}
+        {(!flipped || flipping) && (
+          <div className="flip-face" inert={flipped}>
             <div className="flex justify-between items-center mb-5 gap-4">
               <div className="flex items-center gap-2 min-w-0">
                 {association && (
@@ -51,14 +58,16 @@ export const FlashCard = ({
                 {annotateButton && (
                   <span onClick={stopPropagation}>{annotateButton}</span>
                 )}
-                {voice && <span onClick={stopPropagation}>{voice}</span>}
+                {!flipped && voice && (
+                  <span onClick={stopPropagation}>{voice}</span>
+                )}
               </div>
               <span className="text-xs font-bold uppercase tracking-[0.14em] text-ink-faint shrink-0">
                 {t('lectureTrain.sideQuestion')}
               </span>
             </div>
             <div
-              id={textId}
+              id={flipped ? undefined : textId}
               className="flex-1 flex items-center justify-center text-center text-2xl md:text-3xl font-medium leading-tight wrap-anywhere text-ink hyphens-auto"
             >
               {question}
@@ -70,8 +79,9 @@ export const FlashCard = ({
               {t('lectureTrain.tapToReveal')}
             </div>
           </div>
-        ) : (
-          <div className="flip-face">
+        )}
+        {(flipped || flipping) && (
+          <div className="flip-face" inert={!flipped}>
             <div className="flex justify-between items-center mb-5 gap-4">
               <span className="inline-flex items-center rounded-full bg-surface-2 px-3 py-1 text-xs font-semibold text-ink-soft truncate max-w-[70%]">
                 {question}
@@ -81,7 +91,7 @@ export const FlashCard = ({
               </span>
             </div>
             <div
-              id={textId}
+              id={flipped ? textId : undefined}
               className="flex-1 overflow-y-auto prose prose-lg dark:prose-invert max-w-none wrap-anywhere hyphens-auto"
             >
               {answer ? (
