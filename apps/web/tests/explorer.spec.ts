@@ -89,8 +89,13 @@ async function mockApi(
       case 'explorer.getReviewList':
         return reply({
           chapterIds: ['c1', 'c2'].filter((id) => {
-            const state = drafts.get(id)?.state;
-            return state === 'ready' || state === 'failed';
+            const pictures = id === 'c1' ? Object.values(questionPictures) : [];
+            return [
+              drafts.get(id),
+              ...pictures.map(({ proposal }) => proposal),
+            ].some(
+              (item) => item?.state === 'ready' || item?.state === 'failed',
+            );
           }),
           nextDueAt: null,
         });
@@ -527,6 +532,43 @@ test('reviewing goes from one draft to the next', async ({ page }) => {
   await expect(page.getByLabel('Title')).toHaveValue('Embolie');
   await page.getByRole('button', { name: 'Skip' }).click();
   await expect(page).toHaveURL(new RegExp(`#/explore/${lectureId}/c2$`));
+});
+
+test('reviewing stays in a chapter until its pictures are checked, too', async ({
+  page,
+}) => {
+  const { drafts, picture, questionPictures } = await mockApi(page, 'ready');
+  drafts.set('c1', readyDraft('Thrombose'));
+  drafts.set('c2', readyDraft('Embolie'));
+  questionPictures.q1 = {
+    current: null,
+    proposal: {
+      state: 'ready',
+      isNewWanted: false,
+      isBulk: false,
+      error: null,
+      picture: { id: 'p1', alt: 'Eine Vene', labels: [] },
+    },
+    placeCount: 0,
+  };
+  picture.proposal = questionPictures.q1.proposal;
+  await page.goto(`/#/explore/${lectureId}/c1/edit?review`);
+  await page.getByRole('button', { name: 'Accept', exact: true }).click();
+  await expect(
+    page.getByText('Saved. There is more to review in this chapter.'),
+  ).toBeInViewport();
+  await expect(page).toHaveURL(/c1\/edit\?review$/);
+
+  // The picture of the chapter is accepted, the one of the question still waits.
+  await page.getByRole('button', { name: 'Accept picture' }).click();
+  await expect(
+    page.getByRole('heading', { name: 'Picture', exact: true }),
+  ).toBeFocused();
+  await expect(page).toHaveURL(/c1\/edit\?review$/);
+
+  await page.getByRole('button', { name: 'Show' }).click();
+  await page.getByRole('button', { name: 'Accept picture' }).click();
+  await expect(page).toHaveURL(/c2\/edit\?review$/);
 });
 
 test('a picture is corrected and accepted, then explains its parts', async ({

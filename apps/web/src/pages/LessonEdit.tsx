@@ -145,6 +145,7 @@ const LessonForm = ({
   const [isQuestionPictureDirty, setIsQuestionPictureDirty] = useState(false);
   const isPictureDirty = isChapterPictureDirty || isQuestionPictureDirty;
   const [isPartlySaved, setIsPartlySaved] = useState(false);
+  const [isMoreToReview, setIsMoreToReview] = useState(false);
   if (isPartlySaved && !isDirty && !isPictureDirty) setIsPartlySaved(false);
 
   // The cards can change while the author writes. What they accept must rest on
@@ -201,6 +202,15 @@ const LessonForm = ({
     leaveFreely();
     goOn();
   };
+  /** After a refresh. A review goes on once nothing awaits the author here. */
+  const isReviewed = () =>
+    !utils.explorer.getReviewList
+      .getData({ lectureId })
+      ?.chapterIds.includes(chapterId);
+  const leaveIfReviewed = () => {
+    if (isReview && !isReviewed()) setIsMoreToReview(true);
+    else leave();
+  };
   const refresh = () =>
     Promise.all([
       utils.explorer.getLesson.invalidate({ chapterId }),
@@ -218,7 +228,7 @@ const LessonForm = ({
     onSuccess: async () => {
       await refresh();
       if (isPictureDirty) setIsPartlySaved(true);
-      else leave();
+      else leaveIfReviewed();
     },
     onError: (error) => {
       // Show the cards as they are now, and no accepted intro for the old ones.
@@ -269,6 +279,7 @@ const LessonForm = ({
     focusedRef.current = document.activeElement;
     fallbackRef.current = fallback;
     setIsPartlySaved(false);
+    setIsMoreToReview(false);
   };
 
   // Two actions can share one message. Starting one removes the message of the
@@ -496,14 +507,27 @@ const LessonForm = ({
           {t('lessonEdit.savedPartly')}
         </p>
       )}
+      {isMoreToReview && (
+        <p
+          ref={revealMessage}
+          role="status"
+          className="mt-5 rounded-lg bg-success-soft px-4 py-3 text-sm font-medium"
+        >
+          {t('lessonEdit.moreToReview')}
+        </p>
+      )}
       {lesson && (
         <PictureSection
           lectureId={lectureId}
           chapterId={chapterId}
           isDirty={isChapterPictureDirty}
-          onStart={startAction}
+          onStart={() =>
+            startAction(document.getElementById('lesson-picture') ?? undefined)
+          }
           onAccepted={() =>
-            isDirty || isQuestionPictureDirty ? setIsPartlySaved(true) : leave()
+            isDirty || isQuestionPictureDirty
+              ? setIsPartlySaved(true)
+              : leaveIfReviewed()
           }
           onDirtyChange={setIsChapterPictureDirty}
         />
@@ -514,6 +538,11 @@ const LessonForm = ({
         questions={questions}
         isDirty={isQuestionPictureDirty}
         onStart={startAction}
+        onAccepted={() => {
+          if (isReview && !isDirty && !isChapterPictureDirty && isReviewed()) {
+            leave();
+          }
+        }}
         onDirtyChange={setIsQuestionPictureDirty}
       />
     </main>

@@ -21,7 +21,7 @@ import { PictureEditor, type PictureEditorProps } from './PictureEditor';
 
 type QuestionPicturesProps = Omit<
   PictureEditorProps,
-  'place' | 'view' | 'pauseReason' | 'onStart' | 'onAccepted'
+  'place' | 'view' | 'pauseReason' | 'onStart'
 > & {
   chapterId: string;
   questions: Question[];
@@ -206,7 +206,10 @@ export const QuestionPictures = ({
                     pauseReason={pause}
                     {...props}
                     onStart={() => onStart(buttonsRef.current.get(id))}
-                    onAccepted={() => setOpenId(null)}
+                    onAccepted={() => {
+                      setOpenId(null);
+                      props.onAccepted();
+                    }}
                   />
                 </div>
               )}
