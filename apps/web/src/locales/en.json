@@ -237,6 +237,7 @@
     "recallAgain": "Once more",
     "nextChapter": "Next: {{title}}",
     "explored": "Completed",
+    "chapterToReview": "To review",
     "loadFailed": "The chapter could not be loaded.",
     "listen": "Read intro aloud",
     "toReview_one": "1 chapter to review",

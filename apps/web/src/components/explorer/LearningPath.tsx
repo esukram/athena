@@ -1,4 +1,4 @@
-import { Check, X } from 'lucide-react';
+import { Check, Sparkles, X } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 
 import { useEffect, useRef, useState } from 'react';
@@ -9,6 +9,8 @@ export interface LearningPathChapter {
   id: string;
   title: string;
   isExplored: boolean;
+  /** A text or picture awaits the author. */
+  isToReview: boolean;
 }
 
 interface LearningPathProps {
@@ -107,6 +109,13 @@ export const LearningPath = ({
                   <span className="min-w-0 flex-1 wrap-break-word">
                     {chapter.title}
                   </span>
+                  {chapter.isToReview && (
+                    <Sparkles
+                      size={16}
+                      className="shrink-0 self-center text-accent-soft-ink"
+                      aria-label={t('explorer.chapterToReview')}
+                    />
+                  )}
                   {chapter.isExplored && (
                     <Check
                       size={17}

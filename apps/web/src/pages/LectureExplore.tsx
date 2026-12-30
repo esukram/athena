@@ -299,6 +299,7 @@ const Explorer = () => {
             id: c.id,
             title: titleOf(c),
             isExplored: explored.has(c.id),
+            isToReview: toReview.includes(c.id),
           }))}
           currentId={chapter.id}
           onSelect={(target) => {

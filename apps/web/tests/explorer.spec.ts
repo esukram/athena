@@ -249,7 +249,8 @@ test('a page opened while the server still checks its key gets Explorer', async 
 });
 
 test('leads through a chapter: discover, read, recall', async ({ page }) => {
-  const { updates } = await mockApi(page, 'paused');
+  const { updates, drafts } = await mockApi(page, 'paused');
+  drafts.set('c2', readyDraft('Embolie'));
   await page.goto('/');
   await page.getByRole('button', { name: 'Explore' }).click();
 
@@ -283,6 +284,9 @@ test('leads through a chapter: discover, read, recall', async ({ page }) => {
   await page.getByRole('button', { name: 'Learning path' }).click();
   const path = page.getByRole('dialog', { name: 'Learning path' });
   await expect(path.getByLabel('Completed')).toHaveCount(1);
+  await expect(path.getByRole('button', { name: /To review/ })).toHaveText(
+    /Embolie/,
+  );
   await path.getByRole('button', { name: /Embolie/ }).click();
   await expect(path).toBeHidden();
   await expect(
