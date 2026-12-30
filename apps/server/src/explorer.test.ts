@@ -480,6 +480,10 @@ describe('Explorer pictures', () => {
       error: null,
     });
     expect([...files]).toEqual([[proposal?.picture?.id, image]]);
+    expect(illustrator.label.mock.lastCall?.slice(1)).toEqual([
+      image,
+      plan.alt,
+    ]);
     expect(await shown()).toBeNull();
     expect(
       (await api.explorer.getReviewList({ lectureId })).chapterIds,
