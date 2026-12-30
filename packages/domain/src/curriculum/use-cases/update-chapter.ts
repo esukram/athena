@@ -15,15 +15,15 @@ export function updateChapter(
   { chapterRepository, unitOfWork }: UpdateChapterDeps,
   {
     id,
+    association,
     replaces,
-    ...changes
-  }: { id: string; replaces?: string[] } & Partial<Omit<Chapter, 'id'>>,
+  }: { id: string; association: string; replaces?: string[] },
 ): Chapter | undefined {
   return unitOfWork.run(() => {
     const before = chapterRepository.getById(id);
     if (before && replaces && !replaces.includes(before.association)) {
       return before;
     }
-    return chapterRepository.update(id, changes);
+    return chapterRepository.update(id, { association });
   });
 }

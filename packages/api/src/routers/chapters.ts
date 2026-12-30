@@ -51,10 +51,9 @@ export const chaptersRouter = router({
     .input(
       z.object({
         id: z.string(),
-        association: z.string().optional(),
+        association: z.string(),
         /** The Tags that may be replaced. Any other one stays. */
         replaces: z.array(z.string()).optional(),
-        order: z.number().int().min(0).optional(),
       }),
     )
     .mutation(({ ctx, input: { writeOrder, ...changes } }) => {
