@@ -159,10 +159,7 @@ const TrainingSessionContent = ({
   // arrow navigation and the __last__ replace-redirect can all switch questions
   // outside the flip-button path, so this guards every transition. We adjust
   // state during render (React's recommended pattern) instead of in an effect
-  // so the reset is applied before paint. The previous key lives in state, not
-  // a ref: navigations render as transitions, and an interrupted render that
-  // had already written a ref would skip the reset when it restarts, leaving
-  // the next card on its answer side.
+  // so the reset is applied before paint.
   const [side, setSide] = useState({ cardKey, flipped: false });
   if (side.cardKey !== cardKey) {
     setSide({ cardKey, flipped: false });

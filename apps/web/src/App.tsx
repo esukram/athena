@@ -96,7 +96,8 @@ export default function App() {
     <trpc.Provider client={trpcClient} queryClient={queryClient}>
       <QueryClientProvider client={queryClient}>
         {/* As a transition, a clicked link would render later than an update of
-            the old page, whose redirect would then replace the new entry. */}
+            the old page, whose redirect would then replace the new entry. The
+            training also relies on it: a second click finds the new card. */}
         <RouterProvider router={router} useTransitions={false} />
       </QueryClientProvider>
     </trpc.Provider>
