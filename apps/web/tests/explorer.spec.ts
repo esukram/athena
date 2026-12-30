@@ -146,6 +146,9 @@ async function mockApi(
         lesson = lesson && { ...lesson, picture: saved };
         return reply(null);
       }
+      case 'explorer.removePicture':
+        delete questionPictures[route.request().postDataJSON().questionId];
+        return reply(null);
       case 'explorer.requestDraft':
         drafts.set(route.request().postDataJSON().chapterId, {
           state: 'waiting',
@@ -611,6 +614,50 @@ test('a picture for one question is accepted and shown beside its answer', async
     page.getByRole('heading', { name: 'Virchow-Trias' }),
   ).toBeVisible();
   await expect(image).toHaveCount(0);
+});
+
+test('a correction reaches the other form of the same picture', async ({
+  page,
+}) => {
+  const { picture, questionPictures, setLesson } = await mockApi(page, 'ready');
+  const shared = {
+    id: 'p1',
+    alt: 'Eine Vene',
+    labels: [{ x: 40, y: 50, name: 'Falsch', text: '' }],
+  };
+  picture.current = shared;
+  questionPictures.q1 = { current: shared, proposal: null, placeCount: 2 };
+  setLesson({ title: 'T', intro: 'I', isStale: false, picture: shared });
+  await page.route('**/explorer.savePicture', async (route) => {
+    const { labels } = route.request().postDataJSON();
+    picture.current = { ...shared, labels };
+    questionPictures.q1.current = picture.current;
+    await route.fulfill({ json: { result: { data: null } } });
+  });
+  await page.goto(`/#/explore/${lectureId}/c1/edit`);
+  const name = page.getByLabel('Name of label 1');
+  await expect(name).toHaveValue('Falsch');
+  const list = page.getByRole('region', {
+    name: 'Pictures for the exam knowledge',
+  });
+  const show = list.getByRole('button', { name: 'Show' });
+  await show.click();
+  await name.last().fill('Thrombus');
+  await list.getByRole('button', { name: 'Save' }).click();
+  await expect(show).toBeFocused();
+  await expect(name).toHaveValue('Thrombus');
+
+  // Nothing is unsaved now, so leaving asks nothing.
+  await page.getByRole('link', { name: 'Back to chapter' }).click();
+  await expect(page).toHaveURL(/c1$/);
+
+  // Removing takes its own button away, too.
+  await page.goBack();
+  await show.click();
+  await list.getByRole('button', { name: 'Remove picture' }).click();
+  await expect(
+    list.getByRole('button', { name: 'Create picture' }).first(),
+  ).toBeFocused();
 });
 
 test('a label moves like the pointer, but not out of the picture', async ({

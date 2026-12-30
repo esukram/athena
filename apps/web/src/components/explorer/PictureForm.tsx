@@ -37,6 +37,9 @@ const changesOf = ({ alt, labels }: Pick<PictureView, 'alt' | 'labels'>) => ({
   })),
 });
 
+const withKeys = (labels: readonly PictureLabel[]) =>
+  labels.map((label) => ({ ...label, key: newClientKey() }));
+
 interface PictureFormProps {
   picture: PictureView;
   saveLabel: string;
@@ -65,12 +68,20 @@ export const PictureForm = ({
   /** By pointer: how far from the center of its label it went down. */
   const gripsRef = useRef(new Map<number, { x: number; y: number }>());
   const [alt, setAlt] = useState(picture.alt);
-  const [labels, setLabels] = useState(() =>
-    picture.labels.map((label) => ({ ...label, key: newClientKey() })),
-  );
+  const [labels, setLabels] = useState(() => withKeys(picture.labels));
   const changes = changesOf({ alt, labels });
-  const isDirty =
-    JSON.stringify(changes) !== JSON.stringify(changesOf(picture));
+  const saved = JSON.stringify(changesOf(picture));
+  const isDirty = JSON.stringify(changes) !== saved;
+  // The same picture can be corrected in another place, also on this page. The
+  // form follows, unless the author has changed something here.
+  const [base, setBase] = useState(saved);
+  if (saved !== base) {
+    setBase(saved);
+    if (JSON.stringify(changes) === base) {
+      setAlt(picture.alt);
+      setLabels(withKeys(picture.labels));
+    }
+  }
   useEffect(() => {
     onDirtyChange(isDirty);
     return () => onDirtyChange(false);

@@ -14,12 +14,12 @@ import { PictureEditor, type PictureEditorProps } from './PictureEditor';
 
 type QuestionPicturesProps = Omit<
   PictureEditorProps,
-  'place' | 'view' | 'pauseReason' | 'onAccepted'
+  'place' | 'view' | 'pauseReason' | 'onStart' | 'onAccepted'
 > & {
   chapterId: string;
   questions: Question[];
-  /** A picture was accepted; `next` is where the author goes on. */
-  onAccepted: (next: HTMLElement | null) => void;
+  /** An action starts. The author goes on at `fallback` if its button goes. */
+  onStart: (fallback?: HTMLElement) => void;
 };
 
 const stateOf = ({ current, proposal }: PlacePictureView) =>
@@ -29,11 +29,11 @@ const stateOf = ({ current, proposal }: PlacePictureView) =>
 export const QuestionPictures = ({
   chapterId,
   questions,
-  onAccepted,
+  onStart,
   ...props
 }: QuestionPicturesProps) => {
   const { t } = useTranslation();
-  const { lectureId, isDirty, onStart } = props;
+  const { lectureId, isDirty } = props;
   // One at a time: a Chapter can have dozens of Questions.
   const [openId, setOpenId] = useState<string | null>(null);
   const buttonsRef = useRef(new Map<string, HTMLButtonElement>());
@@ -88,27 +88,29 @@ export const QuestionPictures = ({
           const isOpen = view !== undefined && id === openId;
           return (
             <li key={id} className="py-3">
-              <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
-                <h3
-                  id={`picture-of-${id}`}
-                  className="min-w-0 flex-1 basis-48 text-base wrap-break-word"
-                >
-                  {cardTitle(question)}
-                </h3>
-                {state !== 'none' && (
-                  <span
-                    id={`picture-state-${id}`}
-                    className={`text-sm font-semibold ${
-                      state === 'failed'
-                        ? 'text-error'
-                        : state === 'ready'
-                          ? 'text-accent-soft-ink'
-                          : 'text-ink-soft'
-                    }`}
+              <div className="flex items-center gap-4">
+                <div className="min-w-0 flex-1">
+                  <h3
+                    id={`picture-of-${id}`}
+                    className="text-base wrap-break-word"
                   >
-                    {t(`questionPictures.state.${state}`)}
-                  </span>
-                )}
+                    {cardTitle(question)}
+                  </h3>
+                  {state !== 'none' && (
+                    <p
+                      id={`picture-state-${id}`}
+                      className={`text-sm font-semibold ${
+                        state === 'failed'
+                          ? 'text-error'
+                          : state === 'ready'
+                            ? 'text-accent-soft-ink'
+                            : 'text-ink-soft'
+                      }`}
+                    >
+                      {t(`questionPictures.state.${state}`)}
+                    </p>
+                  )}
+                </div>
                 {/* One button for all states, so that it keeps the focus. */}
                 <Button
                   ref={(button) => {
@@ -116,6 +118,7 @@ export const QuestionPictures = ({
                     else buttonsRef.current.delete(id);
                   }}
                   size="sm"
+                  className="shrink-0 scroll-mt-below-app-header"
                   variant={state === 'none' ? 'secondary' : 'ghost'}
                   disabled={request.isPending}
                   aria-expanded={view && isOpen}
@@ -146,10 +149,8 @@ export const QuestionPictures = ({
                     view={view}
                     pauseReason={pauseReason}
                     {...props}
-                    onAccepted={() => {
-                      setOpenId(null);
-                      onAccepted(buttonsRef.current.get(id) ?? null);
-                    }}
+                    onStart={() => onStart(buttonsRef.current.get(id))}
+                    onAccepted={() => setOpenId(null)}
                   />
                 </div>
               )}

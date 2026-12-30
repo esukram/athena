@@ -555,6 +555,9 @@ describe('Explorer pictures', () => {
     await vi.waitFor(async () =>
       expect((await pictures())[first.id]?.proposal?.state).toBe('ready'),
     );
+    // Asking again, such as from another tab, must not pay again.
+    await api.explorer.requestPicture({ ...place, isNewWanted: false });
+    expect((await pictures())[first.id].proposal?.state).toBe('ready');
     expect(illustrator.plan.mock.lastCall?.[0]).toMatchObject([
       { id: first.id },
     ]);

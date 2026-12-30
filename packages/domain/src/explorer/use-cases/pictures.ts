@@ -156,6 +156,10 @@ function dropProposal(
   return id;
 }
 
+/**
+ * Asks for a picture. Unless a new one is wanted, one that is on its way or
+ * awaits the author stays: asking twice must not pay twice.
+ */
 export async function requestPicture(
   deps: PictureDeps,
   {
@@ -166,6 +170,8 @@ export async function requestPicture(
 ): Promise<void> {
   const unwantedId = deps.unitOfWork.run(() => {
     assertPlace(deps, place);
+    const existing = deps.proposalRepository.getByPlace(place);
+    if (!isNewWanted && existing && !existing.error) return null;
     const id = dropProposal(deps, place);
     deps.proposalRepository.save(newProposal(place, now, isNewWanted));
     return id;

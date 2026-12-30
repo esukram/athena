@@ -245,14 +245,22 @@ const LessonForm = ({
   // The locked page loses the focus. If the author is still here afterwards,
   // they go on where they were, without scrolling away from the message.
   const focusedRef = useRef<Element | null>(null);
+  const fallbackRef = useRef<HTMLElement | undefined>(undefined);
   useEffect(() => {
     const focused = focusedRef.current;
     if (isLocked || document.activeElement !== document.body) return;
-    if (focused instanceof HTMLElement) focused.focus({ preventScroll: true });
+    if (focused instanceof HTMLElement && focused.isConnected) {
+      focused.focus({ preventScroll: true });
+    } else if (fallbackRef.current) {
+      // What was open has closed, so this can be far above the screen.
+      fallbackRef.current.scrollIntoView({ block: 'nearest' });
+      fallbackRef.current.focus({ preventScroll: true });
+    }
   }, [isLocked]);
   /** Call it before each action, in either form. */
-  const startAction = () => {
+  const startAction = (fallback?: HTMLElement) => {
     focusedRef.current = document.activeElement;
+    fallbackRef.current = fallback;
     setIsPartlySaved(false);
   };
 
@@ -493,10 +501,6 @@ const LessonForm = ({
         questions={questions}
         isDirty={isQuestionPictureDirty}
         onStart={startAction}
-        // There may be more to check, so the author stays.
-        onAccepted={(next) => {
-          focusedRef.current = next;
-        }}
         onDirtyChange={setIsQuestionPictureDirty}
       />
     </main>
