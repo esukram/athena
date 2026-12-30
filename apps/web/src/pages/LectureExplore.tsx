@@ -1,6 +1,11 @@
 import { ArrowRight, ListTree, Sparkles } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
-import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
+import {
+  useLocation,
+  useNavigate,
+  useParams,
+  useSearchParams,
+} from 'react-router-dom';
 
 import { useEffect, useState } from 'react';
 
@@ -22,13 +27,18 @@ import { ExplorerPicture } from '../components/explorer/ExplorerPicture';
 import { ExplorerRecall } from '../components/explorer/ExplorerRecall';
 import { ExplorerSteps } from '../components/explorer/ExplorerSteps';
 import { LearningPath } from '../components/explorer/LearningPath';
-import { type ExplorerStep, parseStep } from '../components/explorer/steps';
+import {
+  type ExplorerStep,
+  type RecallProgress,
+  explorerSearch,
+  parseStep,
+} from '../components/explorer/steps';
 import { useExploredChapters } from '../hooks/useExploredChapters';
 import { useReviewList } from '../hooks/useReviewList';
 import { hasModifierKey } from '../utils/hasModifierKey';
 import { trpc } from '../utils/trpc';
 
-/** `#/explore/:id/:chapterId?step=` */
+/** `#/explore/:id/:chapterId?step=&question=` */
 export const LectureExplore = () => (
   <ExplorerGate>
     <Explorer />
@@ -42,6 +52,8 @@ const Explorer = () => {
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
   const step = parseStep(searchParams.get('step'));
+  const questionId = searchParams.get('question') ?? undefined;
+  const recallProgress = useLocation().state as RecallProgress | null;
   const [isPathOpen, setIsPathOpen] = useState(false);
   const { explored, markExplored } = useExploredChapters();
   const toReview = useReviewList(lectureId);
@@ -89,6 +101,13 @@ const Explorer = () => {
     !!chapter &&
     queries.every((query) => query.data !== undefined);
 
+  const questions = questionsQuery.data ?? [];
+  const answered = questions.filter((q) => q.answer.trim());
+  const stepQuestions = step === 'recall' ? answered : questions;
+  // As with the Chapter, a missing or unknown id selects the first one.
+  const question: Question | undefined =
+    stepQuestions.find((q) => q.id === questionId) ?? stepQuestions[0];
+
   const titleOf = (c: Chapter) => {
     const lessonTitle = titlesQuery.data?.[c.id];
     if (lessonTitle) return lessonTitle;
@@ -97,12 +116,23 @@ const Explorer = () => {
   };
   // `goTo` and the arrow keys render within the event, so an arrow key right after
   // it starts from the new Chapter. What is already open gets no new history entry.
-  const goTo = (target: string, targetStep: ExplorerStep = 'discover') =>
+  const goTo = (
+    target: string,
+    targetStep: ExplorerStep = 'discover',
+    targetQuestionId?: string,
+    state?: RecallProgress | null,
+  ) =>
     navigate(
-      `/explore/${lectureId}/${target}${targetStep === 'discover' ? '' : `?step=${targetStep}`}`,
+      `/explore/${lectureId}/${target}${explorerSearch(targetStep, targetQuestionId)}`,
       {
         flushSync: true,
-        replace: target === chapter?.id && targetStep === step,
+        // The recall step is one entry: Back must not rate a Question again.
+        replace:
+          target === chapter?.id &&
+          targetStep === step &&
+          (step === 'recall' ||
+            (targetQuestionId ?? questions[0]?.id) === question?.id),
+        state,
       },
     );
 
@@ -169,8 +199,6 @@ const Explorer = () => {
     );
   }
 
-  const questions = questionsQuery.data ?? [];
-  const answered = questions.filter((question) => question.answer.trim());
   const title = titleOf(chapter);
   const picture = lessonQuery.data?.picture ?? null;
 
@@ -212,6 +240,13 @@ const Explorer = () => {
               key={`${lectureId}/${chapterId ?? ''}`}
               chapter={chapter}
               lectureId={lectureId}
+              explorerPosition={{
+                search: explorerSearch(
+                  step,
+                  step === 'discover' ? undefined : question?.id,
+                ),
+                state: recallProgress,
+              }}
             />
             <Button
               variant="ghost"
@@ -262,19 +297,23 @@ const Explorer = () => {
             )}
             {step === 'read' && (
               <Read
-                // Editing the cards starts the step again.
-                key={questions.map((q) => q.id).join()}
                 questions={questions}
+                question={question}
                 pictures={questionPicturesQuery.data?.pictures ?? {}}
+                onSelect={(target) => goTo(chapter.id, 'read', target)}
                 onContinue={() => goTo(chapter.id, 'recall')}
               />
             )}
             {step === 'recall' && (
               <ExplorerRecall
-                key={answered.map((q) => q.id).join()}
                 lectureId={lectureId}
                 chapterId={chapter.id}
                 questions={answered}
+                question={question}
+                progress={recallProgress ?? undefined}
+                onProgress={(target, progress) =>
+                  goTo(chapter.id, 'recall', target, progress)
+                }
                 nextTitle={next && titleOf(next)}
                 onNext={() => next && goTo(next.id)}
                 onRead={() => goTo(chapter.id, 'read')}
@@ -287,7 +326,12 @@ const Explorer = () => {
         <div className="container mx-auto px-4 pb-6">
           <ExplorerSteps
             current={step}
-            onSelect={(target) => goTo(chapter.id, target)}
+            onSelect={(target) =>
+              // The open step stays where it is.
+              target === step
+                ? goTo(chapter.id, target, questionId, recallProgress)
+                : goTo(chapter.id, target)
+            }
           />
         </div>
       </main>
@@ -392,24 +436,27 @@ const QuestionOutline = ({ questions }: { questions: Question[] }) => {
 
 const Read = ({
   questions,
+  question,
   pictures,
+  onSelect,
   onContinue,
 }: {
   questions: Question[];
+  /** The open one. None if the Chapter has no Questions. */
+  question: Question | undefined;
   /** By Question id. */
   pictures: Record<string, PlacePictureView>;
+  onSelect: (questionId: string) => void;
   onContinue: () => void;
 }) => {
   const { t } = useTranslation();
-  const [index, setIndex] = useState(0);
-  const question: Question | undefined = questions[index];
-  const isLast = index >= questions.length - 1;
-
   if (!question) {
     return (
       <p className="explorer-lead italic">{t('lectureTrain.noContentYet')}</p>
     );
   }
+  const index = questions.indexOf(question);
+  const next: Question | undefined = questions[index + 1];
   const picture = pictures[question.id]?.current;
   return (
     <>
@@ -423,7 +470,7 @@ const Read = ({
               key={q.id}
               type="button"
               aria-current={i === index ? 'true' : undefined}
-              onClick={() => setIndex(i)}
+              onClick={() => onSelect(q.id)}
               className={`min-h-9 rounded-2xl border px-4 py-1.5 text-left text-sm font-semibold transition-colors ${
                 i === index
                   ? 'border-transparent bg-accent-soft text-accent-soft-ink'
@@ -448,10 +495,10 @@ const Read = ({
           <div className="mt-7 flex flex-wrap items-center gap-4">
             <Button
               size="lg"
-              onClick={() => (isLast ? onContinue() : setIndex(index + 1))}
+              onClick={() => (next ? onSelect(next.id) : onContinue())}
               className="flex items-center gap-2"
             >
-              {isLast ? t('explorer.startRecall') : t('explorer.nextQuestion')}
+              {next ? t('explorer.nextQuestion') : t('explorer.startRecall')}
               <ArrowRight size={18} />
             </Button>
             <span className="text-sm font-semibold text-ink-soft">

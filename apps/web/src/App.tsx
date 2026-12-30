@@ -15,6 +15,7 @@ import { AppHeader, type BackLinkHandle } from './components/AppHeader';
 import { FlagSaveFailedToast } from './components/FlagSaveFailedToast';
 import { ToastRegion } from './components/ToastRegion';
 import { UnsavedChapterNotice } from './components/UnsavedChapterNotice';
+import { pathFromEditor } from './components/explorer/steps';
 import { AddLecture } from './pages/LectureAdd';
 import { EditLecture } from './pages/LectureEdit';
 import { LectureExplore } from './pages/LectureExplore';
@@ -26,10 +27,16 @@ import { Overview } from './pages/Overview';
 import { trpc } from './utils/trpc';
 
 const backToLectures: BackLinkHandle = {
-  back: { to: '/', label: 'lectureTrain.backToLectures' },
+  back: { link: () => ({ to: '/' }), label: 'lectureTrain.backToLectures' },
 };
 const backToChapter: BackLinkHandle = {
-  back: { to: '/explore/:id/:chapterId', label: 'lessonEdit.back' },
+  back: {
+    link: ({ id, chapterId }, { search, state }) => ({
+      to: pathFromEditor(id!, chapterId!, new URLSearchParams(search)),
+      state,
+    }),
+    label: 'lessonEdit.back',
+  },
 };
 
 const router = createHashRouter(

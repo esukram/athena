@@ -9,12 +9,21 @@ import { cardTitle } from '@athena/domain/explorer';
 import { trpc } from '../../utils/trpc';
 import { Button } from '../buttons/Button';
 import { ExplorerAnswer } from './ExplorerAnswer';
+import type { RecallProgress } from './steps';
 
 interface ExplorerRecallProps {
   lectureId: string;
   chapterId: string;
   /** The answered Questions of the Chapter. */
   questions: Question[];
+  /** The one to recall. None if there are no answered Questions. */
+  question: Question | undefined;
+  progress?: RecallProgress;
+  /** Goes to a Question, by default the first, with what was achieved so far. */
+  onProgress: (
+    questionId: string | undefined,
+    progress?: RecallProgress,
+  ) => void;
   /** Title of the next Chapter, if there is one. */
   nextTitle?: string;
   onNext: () => void;
@@ -32,18 +41,22 @@ export const ExplorerRecall = ({
   lectureId,
   chapterId,
   questions,
+  question,
+  progress: { flaggedCount, isFinished } = {
+    flaggedCount: 0,
+    isFinished: false,
+  },
+  onProgress,
   nextTitle,
   onNext,
   onRead,
   onFinished,
 }: ExplorerRecallProps) => {
   const { t } = useTranslation();
-  const [index, setIndex] = useState(0);
-  const [isRevealed, setIsRevealed] = useState(false);
-  const [flaggedCount, setFlaggedCount] = useState(0);
+  const [revealedId, setRevealedId] = useState<string | null>(null);
+  const isRevealed = question !== undefined && question.id === revealedId;
+  const index = question ? questions.indexOf(question) : 0;
   const utils = trpc.useUtils();
-
-  const question: Question | undefined = questions[index];
 
   // `FlagSaveFailedToast` reports a failure, also after the step is left.
   const annotate = trpc.questions.updateQuestion.useMutation({
@@ -52,15 +65,14 @@ export const ExplorerRecall = ({
         lectureId,
       });
       void utils.questions.getQuestions.invalidate({ chapterId });
-      setFlaggedCount(flaggedCount + 1);
-      advance();
     },
   });
 
-  const advance = () => {
-    setIsRevealed(false);
-    setIndex(index + 1);
-    if (index + 1 === questions.length) onFinished();
+  const advance = (newFlaggedCount: number) => {
+    const next: Question | undefined = questions[index + 1];
+    setRevealedId(null);
+    onProgress(next?.id, { flaggedCount: newFlaggedCount, isFinished: !next });
+    if (!next) onFinished();
   };
 
   const nextButton = nextTitle !== undefined && (
@@ -82,7 +94,7 @@ export const ExplorerRecall = ({
     );
   }
 
-  if (!question) {
+  if (isFinished || !question) {
     return (
       <div role="status">
         <h2 className="explorer-heading">
@@ -103,10 +115,7 @@ export const ExplorerRecall = ({
           <Button
             variant="ghost"
             size="lg"
-            onClick={() => {
-              setIndex(0);
-              setFlaggedCount(0);
-            }}
+            onClick={() => onProgress(undefined)}
             className="flex items-center gap-2"
           >
             <RotateCcw size={17} />
@@ -137,7 +146,7 @@ export const ExplorerRecall = ({
           <div className="mt-7 flex flex-wrap gap-3">
             <Button
               size="lg"
-              onClick={advance}
+              onClick={() => advance(flaggedCount)}
               disabled={annotate.isPending}
               className="flex items-center gap-2"
             >
@@ -148,7 +157,11 @@ export const ExplorerRecall = ({
               variant="secondary"
               size="lg"
               onClick={() =>
-                annotate.mutate({ id: question.id, isAnnotated: true })
+                annotate.mutate(
+                  { id: question.id, isAnnotated: true },
+                  // Not called once the learner has left the step.
+                  { onSuccess: () => advance(flaggedCount + 1) },
+                )
               }
               disabled={annotate.isPending}
               className="flex items-center gap-2"
@@ -162,7 +175,7 @@ export const ExplorerRecall = ({
         <>
           <p className="explorer-lead">{t('explorer.recallHint')}</p>
           <div className="mt-7 flex flex-wrap gap-3">
-            <Button size="lg" onClick={() => setIsRevealed(true)}>
+            <Button size="lg" onClick={() => setRevealedId(question.id)}>
               {t('explorer.reveal')}
             </Button>
             <Button variant="ghost" size="lg" onClick={onRead}>

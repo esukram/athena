@@ -1,6 +1,11 @@
 import { useTranslation } from 'react-i18next';
 import ReactMarkdown from 'react-markdown';
-import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
+import {
+  useLocation,
+  useNavigate,
+  useParams,
+  useSearchParams,
+} from 'react-router-dom';
 
 import { type FormEvent, useEffect, useRef, useState } from 'react';
 
@@ -22,6 +27,7 @@ import { DraftPanel } from '../components/explorer/DraftPanel';
 import { ExplorerGate } from '../components/explorer/ExplorerGate';
 import { PictureSection } from '../components/explorer/PictureSection';
 import { QuestionPictures } from '../components/explorer/QuestionPictures';
+import { pathFromEditor } from '../components/explorer/steps';
 import { useConfirmLeave } from '../hooks/useConfirmLeave';
 import { useLoadedFresh } from '../hooks/useLoadedFresh';
 import { useReviewList } from '../hooks/useReviewList';
@@ -33,7 +39,8 @@ const INTRO_MAX = 600;
 
 /**
  * `#/explore/:id/:chapterId/edit`: writes the way into one Chapter. With
- * `?review`, it goes on to the next draft that awaits the author.
+ * `?review`, it goes on to the next draft that awaits the author. It
+ * leads back to the `?step=&question=` it was opened from.
  */
 export const LessonEdit = () => {
   const { id, chapterId } = useParams<{ id: string; chapterId: string }>();
@@ -162,8 +169,8 @@ const LessonForm = ({
     isDirty || isPictureDirty,
     t('lessonEdit.confirmDiscard'),
   );
-  const chapterUrl = `/explore/${lectureId}/${chapterId}`;
   const [searchParams] = useSearchParams();
+  const { state } = useLocation();
   const isReview = searchParams.has('review');
   const toReview = useReviewList(lectureId);
   const goOn = () => {
@@ -172,11 +179,11 @@ const LessonForm = ({
       ...toReview.slice(position + 1),
       ...toReview.slice(0, Math.max(position, 0)),
     ][0];
-    navigate(
-      isReview && next
-        ? `/explore/${lectureId}/${next}/edit?review`
-        : chapterUrl,
-    );
+    if (isReview && next) {
+      navigate(`/explore/${lectureId}/${next}/edit?review`);
+    } else {
+      navigate(pathFromEditor(lectureId, chapterId, searchParams), { state });
+    }
   };
   const refreshDraft = () =>
     Promise.all([
