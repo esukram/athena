@@ -261,11 +261,12 @@ export const LectureLearn = () => {
               <>
                 <div className="mb-6">
                   {/* Title row: keep it compact so it stays clean on narrow
-                        screens — only the chapter pill, voice icon, and menu. */}
-                  <div className="flex justify-between items-start gap-3">
+                        screens — only the chapter pill, voice icon, and menu. They
+                        go below a title that would get too narrow. */}
+                  <div className="flex flex-wrap items-start gap-3">
                     <h2
                       ref={chapterHeadingRef}
-                      className="text-2xl font-bold text-on-background"
+                      className="flex-1 basis-32 text-2xl font-bold wrap-anywhere text-on-background hyphens-auto"
                     >
                       {currentFirstQuestion?.question || t('common.untitled')}
                     </h2>
@@ -353,12 +354,12 @@ export const LectureLearn = () => {
                         }`.trim()}
                       >
                         {index > 0 && (
-                          <h2 className="text-2xl font-bold text-on-background mb-4">
+                          <h2 className="mb-4 text-2xl font-bold wrap-anywhere text-on-background hyphens-auto">
                             {question.question}
                           </h2>
                         )}
                         {question.answer ? (
-                          <div className="prose prose-lg dark:prose-invert max-w-none">
+                          <div className="prose prose-lg dark:prose-invert max-w-none wrap-anywhere hyphens-auto">
                             <ReactMarkdown>{question.answer}</ReactMarkdown>
                           </div>
                         ) : (

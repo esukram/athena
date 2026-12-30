@@ -54,7 +54,7 @@ export const FlashCard = ({
                 {t('lectureTrain.sideQuestion')}
               </span>
             </div>
-            <div className="flex-1 flex items-center justify-center text-center text-2xl md:text-3xl font-medium leading-tight text-ink">
+            <div className="flex-1 flex items-center justify-center text-center text-2xl md:text-3xl font-medium leading-tight wrap-anywhere text-ink hyphens-auto">
               {question}
             </div>
             <div className="mt-5 flex items-center justify-center gap-2 text-sm text-ink-faint">
@@ -74,7 +74,7 @@ export const FlashCard = ({
                 {t('lectureTrain.sideAnswer')}
               </span>
             </div>
-            <div className="flex-1 overflow-y-auto prose prose-lg dark:prose-invert max-w-none">
+            <div className="flex-1 overflow-y-auto prose prose-lg dark:prose-invert max-w-none wrap-anywhere hyphens-auto">
               {answer ? (
                 <ReactMarkdown>{answer}</ReactMarkdown>
               ) : (
