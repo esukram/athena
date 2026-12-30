@@ -45,7 +45,10 @@ export function createExplorerWorker(
   /** Does one piece of work. False if there is nothing (left) to do. */
   const doNext = async (kind: PaidWork): Promise<boolean> => {
     const step = await steps[kind]();
-    pause[kind] = step.result === 'daily-limit' ? 'daily-limit' : null;
+    pause[kind] =
+      step.result === 'daily-limit' || step.isLimitReached
+        ? 'daily-limit'
+        : null;
     if (step.result === 'done') unavailableCount[kind] = 0;
     if (step.result !== 'failed') return step.result === 'done';
 

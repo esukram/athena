@@ -65,7 +65,8 @@ export const QuestionPictures = ({
   });
   const requests = [request, requestMissing];
   const isBusy = requests.some((mutation) => mutation.isPending);
-  const [isConfirming, setIsConfirming] = useState(false);
+  // As shown when the dialog opened: what is confirmed must not grow meanwhile.
+  const [toConfirm, setToConfirm] = useState<string[] | null>(null);
   const isLoaded = useLoadedFresh([query]);
   if (!isLoaded || !query.data || questions.length === 0) return null;
   const { pictures, pauseReason } = query.data;
@@ -94,25 +95,25 @@ export const QuestionPictures = ({
       <p className="mb-4 max-w-2xl text-sm text-ink-soft">
         {t('questionPictures.hint')}
       </p>
-      {missingIds.length > 1 && (
+      {missingIds.length > 0 && (
         <Button
           variant="secondary"
           disabled={isBusy}
-          onClick={() => setIsConfirming(true)}
+          onClick={() => setToConfirm(missingIds)}
           className="mb-4 flex items-center gap-2"
         >
           <ImagePlus size={17} />
           {t('questionPictures.createMissing', { count: missingIds.length })}
         </Button>
       )}
-      {isConfirming && (
+      {toConfirm && (
         <ConfirmCostsModal
-          count={missingIds.length}
-          onCancel={() => setIsConfirming(false)}
+          count={toConfirm.length}
+          onCancel={() => setToConfirm(null)}
           onConfirm={() => {
-            setIsConfirming(false);
-            start(buttonsRef.current.get(missingIds[0]));
-            requestMissing.mutate({ chapterId, questionIds: missingIds });
+            setToConfirm(null);
+            start(buttonsRef.current.get(toConfirm[0]));
+            requestMissing.mutate({ chapterId, questionIds: toConfirm });
           }}
         />
       )}

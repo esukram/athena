@@ -288,6 +288,7 @@ export function createGenerationBudget(
   const today = () => new Date().toISOString().slice(0, 10);
   return {
     take: (kind) =>
+      limits[kind] > 0 &&
       db
         .prepare(
           `INSERT INTO explorer_usage (day, kind, calls) VALUES (?, ?, 1)
