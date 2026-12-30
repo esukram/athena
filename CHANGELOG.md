@@ -30,7 +30,6 @@ Reviewing drafts and pictures in Explorer is easier to follow, and editing leads
 ## [1.0.0] - 2026-12-30
 
 Flagged questions get their own review, and each question can have its own picture in Explorer.
-This release has a breaking change for clients that call the API directly.
 
 ### Added
 
@@ -41,7 +40,6 @@ This release has a breaking change for clients that call the API directly.
 
 ### Changed
 
-- API (breaking): `chapters.updateChapter` ignores `order` and requires `association`. Use `chapters.reorderChapter` to change the position of a chapter.
 - Training: chapters with flagged questions keep their place in the list instead of moving to the top.
 - Explorer: an answer keeps its fact list if a list follows a fact.
 
@@ -53,6 +51,7 @@ This release has a breaking change for clients that call the API directly.
 - Failed loads, saves and deletes are reported instead of passing unnoticed.
 - Phones and accessibility: the header search, the chapter lists and long words fit on narrow screens, and Android screen readers get the text of the cards.
 - Explorer: the labels of a picture that compares two things name the right one.
+- API: `chapters.updateChapter` no longer changes the position of a chapter, which could create duplicate positions or gaps. It ignores `order` and requires `association`. Use `chapters.reorderChapter` to change the position.
 
 [Unreleased]: https://github.com/esukram/athena/compare/v1.1.0...HEAD
 [1.1.0]: https://github.com/esukram/athena/compare/v1.0.0...v1.1.0

@@ -89,7 +89,7 @@ Athena follows [Semantic Versioning 2.0.0](https://semver.org/). Version numbers
 - **MINOR**: Adding functionality in a backwards-compatible manner (e.g., new features).
 - **PATCH**: Backwards-compatible bug fixes.
 
-A change is breaking if someone who runs Athena has to act on an update, or if a client of the API stops working. This includes the environment variables, the `/data` volume, the port and the format of `intros.json`.
+A change is breaking if someone who runs Athena has to act on an update, or if a client of the API stops working. This includes the environment variables, the `/data` volume, the port and the format of `intros.json`. Correcting behaviour that was a bug is not breaking.
 
 The git tag of a release (e.g., `v1.2.3`) is the only source of the version. Every `package.json` in this repository stays at `0.0.0`; do not update it for a release.
 
