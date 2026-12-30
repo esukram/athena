@@ -38,6 +38,10 @@ test('the header search fits on a small phone', async ({ page }) => {
   const icon = header.locator('.lucide-search');
   const menu = header.getByTestId('nav-menu-button');
 
+  // Only the icon of the back link is visible, but the link keeps its name.
+  await expect(
+    header.getByRole('link', { name: 'Back to Lectures' }),
+  ).toBeInViewport({ ratio: 1 });
   const logo = await box(header.getByRole('link', { name: 'Athena' }));
   await expect(menu).toBeInViewport({ ratio: 1 });
 
