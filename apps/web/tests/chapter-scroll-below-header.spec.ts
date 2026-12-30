@@ -251,3 +251,69 @@ for (const view of ['learn', 'train']) {
     await expectSamePlace();
   });
 }
+
+// Regression test for #643: the titles make the rows above the active entry
+// higher, which pushed it out of the list.
+for (const leavesActive of [false, true]) {
+  test(`titles that arrive late ${leavesActive ? 'leave the list where the user scrolled it' : 'keep the active entry in the list'}`, async ({
+    page,
+  }) => {
+    const loaded = Promise.withResolvers<void>();
+    await page.route(
+      '**/questions.getFirstQuestionsByLecture?*',
+      async (route) => {
+        await loaded.promise;
+        await route.fulfill({
+          json: {
+            result: {
+              data: Object.fromEntries(
+                chapterIds.map((id) => [
+                  id,
+                  { ...question(id), question: 'A long title '.repeat(8) },
+                ]),
+              ),
+            },
+          },
+        });
+      },
+    );
+    // The text would move by a pixel when the font comes in.
+    await page.route('https://fonts.googleapis.com/**', (route) =>
+      route.abort(),
+    );
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await page.goto(`/#/train/${lectureId}/c5`);
+    const main = page.getByRole('main');
+    const list = main.getByRole('navigation');
+    const active = chapterEntry(page, 5);
+    await expect(active).toHaveText('5. …');
+    await expect(active).toBeInViewport({ ratio: 1 });
+    await page.getByRole('button', { name: 'Flip card' }).click();
+    await expect(main.getByText('Long answer').first()).toBeVisible();
+
+    if (leavesActive) {
+      await list.hover();
+      await page.mouse.wheel(0, 1000);
+      await expect(active).not.toBeInViewport();
+      await expect(chapterEntry(page, 12)).toBeInViewport({ ratio: 1 });
+    }
+    await page.evaluate(() => window.scrollTo(0, 700));
+    await expect.poll(() => page.evaluate(() => window.scrollY)).toBe(700);
+
+    loaded.resolve();
+    await expect(active).toContainText('A long title');
+    // The browser corrects the position only with the next layout.
+    await page.evaluate(() => new Promise(requestAnimationFrame));
+    expect(await page.evaluate(() => window.scrollY)).toBe(700);
+    const listBox = (await list.boundingBox())!;
+    const activeBox = (await active.boundingBox())!;
+    if (leavesActive) {
+      expect(activeBox.y + activeBox.height).toBeLessThanOrEqual(listBox.y);
+    } else {
+      expect(activeBox.y).toBeGreaterThanOrEqual(listBox.y - 1);
+      expect(activeBox.y + activeBox.height).toBeLessThanOrEqual(
+        listBox.y + listBox.height + 1,
+      );
+    }
+  });
+}
