@@ -237,6 +237,7 @@
     "recallAgain": "Noch einmal",
     "nextChapter": "Weiter: {{title}}",
     "explored": "Abgeschlossen",
+    "chapterToReview": "Zu prüfen",
     "loadFailed": "Das Kapitel konnte nicht geladen werden.",
     "listen": "Einstieg vorlesen",
     "toReview_one": "1 Kapitel zu prüfen",
@@ -269,6 +270,7 @@
     "toReview_other": "Noch {{count}} Kapitel zu prüfen",
     "picturesToReview_one": "1 Bild in diesem Kapitel zu prüfen",
     "picturesToReview_other": "{{count}} Bilder in diesem Kapitel zu prüfen",
+    "moreToReview": "Gespeichert. In diesem Kapitel gibt es noch mehr zu prüfen.",
     "savedPartly": "Gespeichert. Auf dieser Seite gibt es noch weitere Änderungen, die nicht gespeichert sind."
   },
   "lessonDraft": {

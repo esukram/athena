@@ -237,6 +237,7 @@
     "recallAgain": "Once more",
     "nextChapter": "Next: {{title}}",
     "explored": "Completed",
+    "chapterToReview": "To review",
     "loadFailed": "The chapter could not be loaded.",
     "listen": "Read intro aloud",
     "toReview_one": "1 chapter to review",
@@ -269,6 +270,7 @@
     "toReview_other": "{{count}} chapters left to review",
     "picturesToReview_one": "1 picture to review in this chapter",
     "picturesToReview_other": "{{count}} pictures to review in this chapter",
+    "moreToReview": "Saved. There is more to review in this chapter.",
     "savedPartly": "Saved. There are more changes on this page that are not saved yet."
   },
   "lessonDraft": {

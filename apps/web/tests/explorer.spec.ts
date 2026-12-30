@@ -89,8 +89,13 @@ async function mockApi(
       case 'explorer.getReviewList':
         return reply({
           chapterIds: ['c1', 'c2'].filter((id) => {
-            const state = drafts.get(id)?.state;
-            return state === 'ready' || state === 'failed';
+            const pictures = id === 'c1' ? Object.values(questionPictures) : [];
+            return [
+              drafts.get(id),
+              ...pictures.map(({ proposal }) => proposal),
+            ].some(
+              (item) => item?.state === 'ready' || item?.state === 'failed',
+            );
           }),
           nextDueAt: null,
         });
@@ -249,7 +254,8 @@ test('a page opened while the server still checks its key gets Explorer', async 
 });
 
 test('leads through a chapter: discover, read, recall', async ({ page }) => {
-  const { updates } = await mockApi(page, 'paused');
+  const { updates, drafts } = await mockApi(page, 'paused');
+  drafts.set('c2', readyDraft('Embolie'));
   await page.goto('/');
   await page.getByRole('button', { name: 'Explore' }).click();
 
@@ -283,6 +289,9 @@ test('leads through a chapter: discover, read, recall', async ({ page }) => {
   await page.getByRole('button', { name: 'Learning path' }).click();
   const path = page.getByRole('dialog', { name: 'Learning path' });
   await expect(path.getByLabel('Completed')).toHaveCount(1);
+  await expect(path.getByRole('button', { name: /To review/ })).toHaveText(
+    /Embolie/,
+  );
   await path.getByRole('button', { name: /Embolie/ }).click();
   await expect(path).toBeHidden();
   await expect(
@@ -635,6 +644,43 @@ test('a review ends at the question where it was started', async ({ page }) => {
   await page.getByRole('link', { name: 'Back to chapter' }).click();
   await expect(page).toHaveURL(address);
   await expect(heading).toBeVisible();
+});
+
+test('reviewing stays in a chapter until its pictures are checked, too', async ({
+  page,
+}) => {
+  const { drafts, picture, questionPictures } = await mockApi(page, 'ready');
+  drafts.set('c1', readyDraft('Thrombose'));
+  drafts.set('c2', readyDraft('Embolie'));
+  questionPictures.q1 = {
+    current: null,
+    proposal: {
+      state: 'ready',
+      isNewWanted: false,
+      isBulk: false,
+      error: null,
+      picture: { id: 'p1', alt: 'Eine Vene', labels: [] },
+    },
+    placeCount: 0,
+  };
+  picture.proposal = questionPictures.q1.proposal;
+  await page.goto(`/#/explore/${lectureId}/c1/edit?review`);
+  await page.getByRole('button', { name: 'Accept', exact: true }).click();
+  await expect(
+    page.getByText('Saved. There is more to review in this chapter.'),
+  ).toBeInViewport();
+  await expect(page).toHaveURL(/c1\/edit\?review$/);
+
+  // The picture of the chapter is accepted, the one of the question still waits.
+  await page.getByRole('button', { name: 'Accept picture' }).click();
+  await expect(
+    page.getByRole('heading', { name: 'Picture', exact: true }),
+  ).toBeFocused();
+  await expect(page).toHaveURL(/c1\/edit\?review$/);
+
+  await page.getByRole('button', { name: 'Show' }).click();
+  await page.getByRole('button', { name: 'Accept picture' }).click();
+  await expect(page).toHaveURL(/c2\/edit\?review$/);
 });
 
 test('a picture is corrected and accepted, then explains its parts', async ({
