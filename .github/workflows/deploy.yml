@@ -28,6 +28,12 @@ jobs:
       GH_REPO: ${{ github.repository }}
 
     steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Check that the changelog describes this version
+        run: scripts/release-notes.sh "$GITHUB_REF_NAME"
+
       - name: Check that the commit is on main
         run: |
           status=$(gh api "repos/$GH_REPO/compare/main...$GITHUB_SHA" --jq .status)
@@ -121,5 +127,12 @@ jobs:
       GH_REPO: ${{ github.repository }}
 
     steps:
-      - name: Create GitHub release with generated notes
-        run: gh release create "$GITHUB_REF_NAME" --verify-tag --generate-notes
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      # GitHub adds the list of merged PRs below the notes from the changelog.
+      - name: Create GitHub release with the notes from CHANGELOG.md
+        run: |
+          scripts/release-notes.sh "$GITHUB_REF_NAME" > "$RUNNER_TEMP/notes.md"
+          gh release create "$GITHUB_REF_NAME" --verify-tag \
+            --notes-file "$RUNNER_TEMP/notes.md" --generate-notes

@@ -23,7 +23,8 @@ git checkout -b feat/your-feature-name
 
 3.  **Implement Changes**: Follow our [Coding Standards](#-coding-standards).
 4.  **Add Tests**: Ensure your changes are covered by [E2E tests](#-testing-policy).
-5.  **Submit a PR**: Create a Pull Request with a clear description and link to any relevant issues.
+5.  **Update the Changelog**: Describe notable changes in the [changelog](#changelog).
+6.  **Submit a PR**: Create a Pull Request with a clear description and link to any relevant issues.
 
 ## 🎨 Coding Standards
 
@@ -88,41 +89,61 @@ Athena follows [Semantic Versioning 2.0.0](https://semver.org/). Version numbers
 - **MINOR**: Adding functionality in a backwards-compatible manner (e.g., new features).
 - **PATCH**: Backwards-compatible bug fixes.
 
-We use our commit messages to help determine version increments during the release process.
+A change is breaking if someone who runs Athena has to act on an update, or if a client of the API stops working. This includes the environment variables, the `/data` volume, the port and the format of `intros.json`.
 
 The git tag of a release (e.g., `v1.2.3`) is the only source of the version. Every `package.json` in this repository stays at `0.0.0`; do not update it for a release.
 
+### Changelog
+
+[CHANGELOG.md](CHANGELOG.md) describes each version for the people who use or run
+Athena. Every PR with a change that they notice adds an entry below
+`## [Unreleased]`, under a [Keep a Changelog](https://keepachangelog.com/en/1.1.0/)
+heading (`### Added`, `### Changed`, `### Fixed`, ...). Mark breaking changes with
+"(breaking)". Refactorings, tests and CI changes need no entry.
+
 ### Making a Release
 
-1.  Check that CI passed for the head of `main`:
+1.  Choose the version from the entries below `## [Unreleased]` and the commits
+    since the last tag: a breaking change is major, `feat` is minor, anything
+    else is patch.
 
 ```bash
 git fetch origin --tags
-gh run list --workflow ci.yml --branch main --commit "$(git rev-parse origin/main)"
-```
-
-2.  Choose the version from the commits since the last tag: a breaking change is
-    major, `feat` is minor, anything else is patch.
-
-```bash
 git log --oneline "$(git describe --tags --abbrev=0 origin/main)..origin/main"
 ```
 
-3.  Tag that commit and push the tag:
+2.  Open a PR `chore(release): X.Y.Z` that changes only `CHANGELOG.md`: move the
+    entries to a new heading `## [X.Y.Z] - YYYY-MM-DD`, add missing ones, and
+    update the links at the end of the file. This prints the release notes:
 
 ```bash
-git tag vX.Y.Z <commit>
+scripts/release-notes.sh vX.Y.Z
+```
+
+3.  Merge the PR and check that CI passed for its merge commit on `main`:
+
+```bash
+git fetch origin
+gh run list --workflow ci.yml --branch main --commit <full SHA of the merge commit>
+```
+
+4.  Tag that commit and push the tag:
+
+```bash
+git tag vX.Y.Z <merge commit>
 git push origin vX.Y.Z
 ```
 
-4.  Check that the deploy workflow passed. It publishes the Docker image to GHCR
-    and then creates the GitHub release with notes generated from the merged PRs.
+5.  Check that the deploy workflow passed. It publishes the Docker image to GHCR
+    and then creates the GitHub release with the notes from the changelog and a
+    list of the merged PRs.
 
-Only tag a commit that is on `main`: the deploy workflow waits for the CI run of
-that commit on `main` and stops if there is none or if it fails. It also runs the
-smoke test before it pushes the image. If CI was fixed by a re-run, re-run the
-deploy workflow too. GitHub runs the `deploy.yml` of the tagged commit, so a tag
-on a commit without these checks skips them.
+Only tag a commit that is on `main`: the deploy workflow stops if the changelog has
+no notes for the tag. It then waits for the CI run of that commit on `main` and
+stops if there is none or if it fails. It also runs the smoke test before it pushes
+the image. If CI was fixed by a re-run, re-run the deploy workflow too. GitHub runs
+the `deploy.yml` of the tagged commit, so a tag on a commit without these checks
+skips them.
 
 ## 📜 Git Commit Guidelines
 
