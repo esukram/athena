@@ -27,6 +27,9 @@ RUN pnpm build
 RUN pnpm deploy --filter-prod=server --prod --legacy --ignore-scripts /prod/server
 
 FROM base AS runner
+# The server does not need npm, and image scanners report its dependencies.
+RUN rm -r /usr/local/lib/node_modules/npm /usr/local/bin/npm /usr/local/bin/npx
+
 RUN groupadd --system --gid 1001 nodejs && \
     useradd --system --uid 1001 --gid nodejs athena
 
