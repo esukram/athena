@@ -7,6 +7,10 @@ Versions before 1.0.0 are not described here. See the [tags](https://github.com/
 
 ## [Unreleased]
 
+## [1.1.1] - 2026-12-31
+
+Two fixes, for rejected pictures in Explorer and for stuck cards in the training.
+
 ### Fixed
 
 - Explorer: another try for a picture that OpenAI's safety filter rejected now asks for a different view of the topic. Before, it asked for almost the same picture, which was often rejected again.
@@ -58,6 +62,7 @@ Flagged questions get their own review, and each question can have its own pictu
 - Explorer: the labels of a picture that compares two things name the right one.
 - API: `chapters.updateChapter` no longer changes the position of a chapter, which could create duplicate positions or gaps. It ignores `order` and requires `association`. Use `chapters.reorderChapter` to change the position.
 
-[Unreleased]: https://github.com/esukram/athena/compare/v1.1.0...HEAD
+[Unreleased]: https://github.com/esukram/athena/compare/v1.1.1...HEAD
+[1.1.1]: https://github.com/esukram/athena/compare/v1.1.0...v1.1.1
 [1.1.0]: https://github.com/esukram/athena/compare/v1.0.0...v1.1.0
 [1.0.0]: https://github.com/esukram/athena/compare/v0.22.0...v1.0.0
