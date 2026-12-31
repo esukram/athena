@@ -2,13 +2,15 @@ packages:
   - "apps/*"
   - "packages/*"
 
-onlyBuiltDependencies:
-  - esbuild
+allowBuilds:
+  esbuild: true
+  # Ships prebuilt binaries. Its build only runs node-gyp, which compiles nothing
+  # but fails without Python, for example in the Playwright image.
+  better-sqlite3: false
 
-# Ships prebuilt binaries. Its build only runs node-gyp, which compiles nothing
-# but fails without Python, for example in the Playwright image.
-ignoredBuiltDependencies:
-  - better-sqlite3
+# pnpm's default of 1 day would also hold back urgent security updates. The cooldown
+# in .github/dependabot.yml delays only the other updates, by 7 days.
+minimumReleaseAge: 0
 
 overrides:
   eslint-plugin-react-hooks: 7.1.1
@@ -20,7 +22,3 @@ overrides:
   # still allows the vulnerable 14.0.0 and 14.0.1. Remove once its range excludes them
   # (e.g. ^14.0.2): pnpm matches declared ranges, so ^14.0.0 still triggers this.
   "glob@<14.0.2": ^14.0.3
-
-peerDependencyRules:
-  allowedVersions:
-    "@tailwindcss/vite>vite": "8"

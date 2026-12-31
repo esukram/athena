@@ -52,7 +52,7 @@ See [ARCHITECTURE.md](ARCHITECTURE.md) for more information on the architecture 
 ### **Prerequisites**
 
 - Node.js (v22.22.2+, v24.15+ or v26+; CI and the Docker image run on 26)
-- pnpm (v10)
+- pnpm (v12)
 
 ### **Installation**
 

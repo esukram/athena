@@ -9,7 +9,7 @@ Before you start, please ensure you have read the [README.md](README.md) for ins
 ### Prerequisites
 
 - **Node.js**: v22.22.2+, v24.15+ or v26+ (CI and the Docker image run on 26)
-- **pnpm**: v10 or higher
+- **pnpm**: v12
 - **GitHub CLI**: (Optional, but recommended)
 
 ## 🛠️ Development Workflow
