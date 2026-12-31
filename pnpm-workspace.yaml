@@ -8,6 +8,10 @@ allowBuilds:
   # but fails without Python, for example in the Playwright image.
   better-sqlite3: false
 
+# pnpm's default of 1 day would also hold back urgent security updates. The cooldown
+# in .github/dependabot.yml delays only the other updates, by 7 days.
+minimumReleaseAge: 0
+
 overrides:
   eslint-plugin-react-hooks: 7.1.1
   # GHSA-rj75-hqrm-r3gf (#289) / GHSA-67xj-gfww-g738: @tailwindcss/typography@0.5.20
@@ -18,7 +22,3 @@ overrides:
   # still allows the vulnerable 14.0.0 and 14.0.1. Remove once its range excludes them
   # (e.g. ^14.0.2): pnpm matches declared ranges, so ^14.0.0 still triggers this.
   "glob@<14.0.2": ^14.0.3
-
-peerDependencyRules:
-  allowedVersions:
-    "@tailwindcss/vite>vite": "8"
