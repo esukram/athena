@@ -7,6 +7,10 @@ Versions before 1.0.0 are not described here. See the [tags](https://github.com/
 
 ## [Unreleased]
 
+## [1.1.2] - 2026-12-31
+
+The Docker image comes without npm, whose dependencies had reported vulnerabilities.
+
 ### Removed
 
 - The Docker image no longer contains npm and `npx`. Athena does not use them, and image scanners reported vulnerabilities in the dependencies of npm.
@@ -66,7 +70,8 @@ Flagged questions get their own review, and each question can have its own pictu
 - Explorer: the labels of a picture that compares two things name the right one.
 - API: `chapters.updateChapter` no longer changes the position of a chapter, which could create duplicate positions or gaps. It ignores `order` and requires `association`. Use `chapters.reorderChapter` to change the position.
 
-[Unreleased]: https://github.com/esukram/athena/compare/v1.1.1...HEAD
+[Unreleased]: https://github.com/esukram/athena/compare/v1.1.2...HEAD
+[1.1.2]: https://github.com/esukram/athena/compare/v1.1.1...v1.1.2
 [1.1.1]: https://github.com/esukram/athena/compare/v1.1.0...v1.1.1
 [1.1.0]: https://github.com/esukram/athena/compare/v1.0.0...v1.1.0
 [1.0.0]: https://github.com/esukram/athena/compare/v0.22.0...v1.0.0
