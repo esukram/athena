@@ -318,15 +318,9 @@
   transform: none;
 }
 
-/* Respect users who prefer reduced motion: drop the card flip animation and
-   the nav-button scale so the train flow stays still. State still toggles —
-   only the motion is removed. */
+/* Respect users who prefer reduced motion: drop the nav-button scale so the
+   train flow stays still. TrainingSession does not turn the card then. */
 @media (prefers-reduced-motion: reduce) {
-  .flip-card.flipping {
-    /* Still fire animationend to release the outgoing face. */
-    animation-duration: 0s;
-  }
-
   .nav-round {
     transition: none;
   }

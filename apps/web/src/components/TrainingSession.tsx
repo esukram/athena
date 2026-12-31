@@ -165,7 +165,10 @@ const TrainingSessionContent = ({
 
   const flip = useCallback(() => {
     if (flipping) return;
-    setFlipping(true);
+    // With reduced motion the card does not turn. An animation of 0s is not
+    // enough: browsers sometimes fire no animationend for it, and the card
+    // would be stuck.
+    setFlipping(!window.matchMedia('(prefers-reduced-motion: reduce)').matches);
     setSide({ cardKey, flipped: !flipped });
   }, [flipping, cardKey, flipped]);
 
