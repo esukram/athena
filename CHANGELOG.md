@@ -10,6 +10,7 @@ Versions before 1.0.0 are not described here. See the [tags](https://github.com/
 ### Fixed
 
 - Explorer: another try for a picture that OpenAI's safety filter rejected now asks for a different view of the topic. Before, it asked for almost the same picture, which was often rejected again.
+- Training: with reduced motion, a card no longer gets stuck now and then after it was flipped.
 
 ## [1.1.0] - 2026-12-30
 
