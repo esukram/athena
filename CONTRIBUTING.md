@@ -9,7 +9,7 @@ Before you start, please ensure you have read the [README.md](README.md) for ins
 ### Prerequisites
 
 - **Node.js**: v22.22.2+, v24.15+ or v26+ (CI and the Docker image run on 26)
-- **pnpm**: v10 or higher
+- **pnpm**: v12
 - **GitHub CLI**: (Optional, but recommended)
 
 ## 🛠️ Development Workflow
@@ -80,6 +80,15 @@ before pushing:
 pnpm docker:build
 scripts/docker-smoke-test.sh athena:local
 ```
+
+### Very New Dependency Versions
+
+As protection against compromised releases, pnpm rejects versions that are less
+than one day old. An urgent security update can therefore fail in CI with
+`ERR_PNPM_MINIMUM_RELEASE_AGE_VIOLATION`. Re-run CI when the version is old enough.
+If the fix cannot wait, check the release and add the exact version (e.g.
+`minimatch@11.0.31`) to `minimumReleaseAgeExclude` in `pnpm-workspace.yaml`. Remove
+the entry later.
 
 ## 🔢 Versioning Policy
 

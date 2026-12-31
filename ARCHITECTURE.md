@@ -7,7 +7,7 @@ This document outlines the architectural design, directory structure, and techni
 | Component           | Technology | Version  | Description                                                                                                                 |
 | :------------------ | :--------- | :------- | :-------------------------------------------------------------------------------------------------------------------------- |
 | **Language**        | TypeScript | v5.9.x   | Unified language for typical Full Stack type-safety.                                                                        |
-| **Package Manager** | pnpm       | v10.26.x | Fast, disk-efficient package manager.                                                                                       |
+| **Package Manager** | pnpm       | v12.31.x | Fast, disk-efficient package manager.                                                                                       |
 | **Monorepo**        | Turborepo  | latest   | High-performance build system.                                                                                              |
 | **Frontend**        | React      | v19.2.x  | UI library using functional components and hooks.                                                                           |
 | **Build Tooling**   | Vite       | v8.x     | Fast frontend build tool.                                                                                                   |

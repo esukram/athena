@@ -2,13 +2,11 @@ packages:
   - "apps/*"
   - "packages/*"
 
-onlyBuiltDependencies:
-  - esbuild
-
-# Ships prebuilt binaries. Its build only runs node-gyp, which compiles nothing
-# but fails without Python, for example in the Playwright image.
-ignoredBuiltDependencies:
-  - better-sqlite3
+allowBuilds:
+  esbuild: true
+  # Ships prebuilt binaries. Its build only runs node-gyp, which compiles nothing
+  # but fails without Python, for example in the Playwright image.
+  better-sqlite3: false
 
 overrides:
   eslint-plugin-react-hooks: 7.1.1
