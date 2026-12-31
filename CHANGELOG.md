@@ -7,6 +7,10 @@ Versions before 1.0.0 are not described here. See the [tags](https://github.com/
 
 ## [Unreleased]
 
+### Removed
+
+- The Docker image no longer contains npm and `npx`. Athena does not use them, and image scanners reported vulnerabilities in the dependencies of npm.
+
 ## [1.1.1] - 2026-12-31
 
 Two fixes, for rejected pictures in Explorer and for stuck cards in the training.
